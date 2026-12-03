@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, clipboard, shell } = require('electron');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -20,8 +21,12 @@ const { CyberLabsSettings } = require('../shared/cyber-labs-settings.cjs');
 const { UnifiedCyberEventBus } = require('../shared/cyber-event-bus.cjs');
 const { StardustRpgManager } = require('../shared/stardust-rpg.cjs');
 const { LiveToolStreamWatcher } = require('../shared/repo-graph-scanner.cjs');
+const { PetChoreographer } = require('../shared/pet-choreographer.cjs');
+const { OpenRgbClient } = require('../shared/openrgb-client.cjs');
 const { createPixelRtsService } = require('../src-labs/pixel-rts/pixel-rts-service.cjs');
 const { createCodeGalaxyService } = require('../src-labs/code-galaxy/code-galaxy-service.cjs');
+const { createBallOverlayService } = require('../src-labs/pet-parkour/ball-overlay-service.cjs');
+const { createTacticalDeckService } = require('../src-labs/tactical-deck/tactical-deck-service.cjs');
 const { createCatWidgetService } = require('../Antigravity-Cat-Widget/src/main/widget-service.cjs');
 const { createHachimiPetService } = require('../Antigravity-Hachimi-Pet/plugin/app/electron/pet-service.cjs');
 const { syncHachimiPlugin } = require('../tools/sync-hachimi-plugin.cjs');
@@ -66,6 +71,8 @@ if (!app.requestSingleInstanceLock()) {
   const cyberLabs = new CyberLabsSettings(paths.cyberLabsPath);
   const cyberBus = new UnifiedCyberEventBus();
   const stardustRpg = new StardustRpgManager(paths.stardustPath);
+  const petChoreographer = new PetChoreographer();
+  const openRgbClient = new OpenRgbClient({ port: cyberLabs.get('openRgbPort') });
   const contextMonitor = new ContextMonitor();
   const hostGuard = new HostGuard({
     onEvent: () => {
@@ -78,9 +85,54 @@ if (!app.requestSingleInstanceLock()) {
   let hachimiService = null;
   let pixelRtsService = null;
   let codeGalaxyService = null;
+  let ballOverlayService = null;
+  let tacticalDeckService = null;
   let liveToolWatcher = null;
 
-  function syncSpatialServices() {
+  function notifyHachimiBubble(message, expression = 'happy', motion = 'hop') {
+    const hState = hachimiService?.getState?.();
+    if (!hState?.enabled || !hState.port) return;
+    try {
+      const body = Buffer.from(JSON.stringify({ message, expression, motion }), 'utf8');
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port: hState.port,
+        path: '/api/mcp/notify',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Length': body.length },
+      }, (res) => res.resume());
+      req.setTimeout(600, () => req.destroy());
+      req.on('error', () => {});
+      req.write(body);
+      req.end();
+    } catch {}
+  }
+
+  async function executePetStunt(stunt = 'toss-ball', extra = {}) {
+    if (stunt === 'toss-ball') {
+      const bubble = petChoreographer.pickBubble('ball_toss');
+      catService?.showComicBubble(bubble);
+      notifyHachimiBubble('嘿咻！稳稳接住星语抛来的代码球啦喵 ✨', 'excited', 'hop');
+      if (!process.argv.includes('--no-pets') && ballOverlayService) {
+        const cb = catService?.getWindowBounds?.();
+        const fromPt = cb ? { x: cb.x + Math.round(cb.width * 0.6), y: cb.y + Math.round(cb.height * 0.55) } : null;
+        await ballOverlayService.tossBall({ fromPt, label: extra.label || '🧶 代码毛线球' });
+      }
+      return { ok: true, stunt: 'toss-ball', bubble };
+    }
+    const category = ['test_pass', 'turn_done', 'error_slap', 'compact_done', 'composer_peek'].includes(stunt)
+      ? stunt
+      : 'composer_peek';
+    const bubble = petChoreographer.pickBubble(category);
+    catService?.showComicBubble(bubble);
+    if (cyberLabs.get('petParkourEnabled')) {
+      const targetKind = category === 'error_slap' ? 'alert' : category === 'composer_peek' ? 'composer' : 'scrollbar';
+      catService?.performParkourJump?.(targetKind);
+    }
+    return { ok: true, stunt: category, bubble };
+  }
+
+  async function syncSpatialServices() {
     const labs = cyberLabs.getAll();
     if (pixelRtsService) {
       if (pixelRtsService.isExpanded() !== Boolean(labs.pixelRtsExpanded)) {
@@ -96,8 +148,16 @@ if (!app.requestSingleInstanceLock()) {
         codeGalaxyService.setEnabled(wantGalaxy);
       }
     }
+    if (catService?.setParkourMode) {
+      catService.setParkourMode(Boolean(labs.petParkourEnabled));
+    }
+    if (tacticalDeckService) {
+      await tacticalDeckService.setEnabled(Boolean(labs.tacticalDeckEnabled));
+    }
+    openRgbClient.setPort(labs.openRgbPort || 6742);
+    await openRgbClient.setEnabled(Boolean(labs.openRgbEnabled));
     if (liveToolWatcher) {
-      if (labs.pixelRtsEnabled || (labs.codeGalaxyEnabled && labs.codeGalaxyConfirmed)) {
+      if (labs.pixelRtsEnabled || (labs.codeGalaxyEnabled && labs.codeGalaxyConfirmed) || labs.petParkourEnabled) {
         liveToolWatcher.start();
       } else {
         liveToolWatcher.stop();
@@ -231,6 +291,8 @@ if (!app.requestSingleInstanceLock()) {
       prompts: promptVault.list(),
       labs: cyberLabs.getAll(),
       rpg: stardustRpg.getSnapshot(),
+      deck: tacticalDeckService ? tacticalDeckService.getStatus() : { enabled: false, url: '', qrSvg: '', token: '' },
+      openRgb: openRgbClient.getStatus(),
       context: contextMonitor.snapshot,
       defaultCompactTemplate: DEFAULT_COMPACT_TEMPLATE,
       cat: catService ? catService.getSnapshot() : null,
@@ -498,7 +560,7 @@ if (!app.requestSingleInstanceLock()) {
             click: async () => {
               if (cyberLabs.get('codeGalaxyEnabled')) {
                 cyberLabs.setCodeGalaxy(false);
-                syncSpatialServices();
+                await syncSpatialServices();
                 pushHubState();
                 return;
               }
@@ -517,7 +579,43 @@ if (!app.requestSingleInstanceLock()) {
                 }
               }
               cyberLabs.setCodeGalaxy(true, { confirmed: true });
-              syncSpatialServices();
+              await syncSpatialServices();
+              pushHubState();
+            },
+          },
+          {
+            label: '🐾 启用双桌宠跨窗跑酷让路 & 静默气泡 (宇宙五)',
+            type: 'checkbox',
+            checked: Boolean(cyberLabs.get('petParkourEnabled')),
+            click: async () => {
+              cyberLabs.update({ petParkourEnabled: !cyberLabs.get('petParkourEnabled') });
+              await syncSpatialServices();
+              pushHubState();
+            },
+          },
+          {
+            label: '🧶 立即让双桌宠互抛一颗代码毛线球',
+            click: () => { executePetStunt('toss-ball').catch(() => {}); },
+          },
+          {
+            label: '📱 开启手机扫码 LCARS 星舰战术副屏 (宇宙八)',
+            type: 'checkbox',
+            checked: Boolean(cyberLabs.get('tacticalDeckEnabled')),
+            click: async () => {
+              const nextOn = !cyberLabs.get('tacticalDeckEnabled');
+              cyberLabs.update({ tacticalDeckEnabled: nextOn });
+              await syncSpatialServices();
+              pushHubState();
+              if (nextOn) openHub('labs');
+            },
+          },
+          {
+            label: '⌨️ 启用 OpenRGB 实体键盘神光同步 (宇宙八)',
+            type: 'checkbox',
+            checked: Boolean(cyberLabs.get('openRgbEnabled')),
+            click: async () => {
+              cyberLabs.update({ openRgbEnabled: !cyberLabs.get('openRgbEnabled') });
+              await syncSpatialServices();
               pushHubState();
             },
           },
@@ -931,17 +1029,27 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('tools:labs-save', async (e, partial) => {
     if (!trustedHub(e)) return null;
     cyberLabs.update(partial || {});
-    syncSpatialServices();
+    await syncSpatialServices();
     await hostController?.update(skinSettings.getAll());
     rebuildTrayMenu();
     return buildFullSnapshot();
   });
-  ipcMain.handle('tools:labs-code-galaxy', (e, enabled, confirmed) => {
+  ipcMain.handle('tools:labs-code-galaxy', async (e, enabled, confirmed) => {
     if (!trustedHub(e)) return null;
     const res = cyberLabs.setCodeGalaxy(Boolean(enabled), { confirmed: Boolean(confirmed) });
-    syncSpatialServices();
+    await syncSpatialServices();
     rebuildTrayMenu();
     return { ...buildFullSnapshot(), galaxyGateResult: res };
+  });
+  ipcMain.handle('tools:deck-rotate-token', (e) => {
+    if (!trustedHub(e)) return null;
+    tacticalDeckService?.rotateToken();
+    return buildFullSnapshot();
+  });
+  ipcMain.handle('tools:labs-pet-stunt', async (e, stunt) => {
+    if (!trustedHub(e)) return null;
+    const out = await executePetStunt(String(stunt || 'toss-ball'));
+    return { ...buildFullSnapshot(), stuntResult: out };
   });
   ipcMain.handle('tools:labs-trigger-effect', async (e, effectName) => {
     if (!trustedHub(e)) return null;
@@ -1151,9 +1259,18 @@ if (!app.requestSingleInstanceLock()) {
       onStepComplete: () => {
         const drop = stardustRpg.award('turn-complete', { cacheHitPercent: contextMonitor.snapshot?.cacheHitPercent });
         if (drop.ok) cyberBus.emitStardustDrop(drop);
+        if (cyberLabs.get('petParkourEnabled')) {
+          executePetStunt('turn_done').catch(() => {});
+        }
         pushHubState();
       },
-      onStateChange: () => pushHubState(),
+      onStateChange: (snap) => {
+        const phase = snap?.agentActivity?.phase || 'idle';
+        if (cyberLabs.get('openRgbEnabled')) {
+          openRgbClient.setPhase(phase).catch(() => {});
+        }
+        pushHubState();
+      },
     });
     catService.start();
 
@@ -1177,6 +1294,70 @@ if (!app.requestSingleInstanceLock()) {
         cyberBus.emitTool(ev);
         pixelRtsService?.pushLiveEvent(ev);
         codeGalaxyService?.pushLiveEvent(ev);
+        if (cyberLabs.get('petParkourEnabled')) {
+          if (ev.kind === 'write') {
+            executePetStunt('toss-ball', { label: '📄 ' + path.basename(ev.relPath || 'patch') }).catch(() => {});
+          } else if (ev.kind === 'exec-ok') {
+            executePetStunt('test_pass').catch(() => {});
+            openRgbClient.setPhase('success').catch(() => {});
+          } else if (ev.kind === 'exec-error') {
+            executePetStunt('error_slap').catch(() => {});
+            openRgbClient.setPhase('error').catch(() => {});
+          } else if (ev.kind === 'read') {
+            catService?.performParkourJump?.('scrollbar');
+          }
+        }
+      },
+    });
+
+    ballOverlayService = createBallOverlayService();
+    tacticalDeckService = createTacticalDeckService({
+      getSnapshot: () => {
+        const ctx = contextMonitor.snapshot || {};
+        const catSnap = catService?.getSnapshot?.() || {};
+        return {
+          contextPct: ctx.online ? ctx.contextPercent : null,
+          fiveHour: catSnap.quotaWindows?.fiveHour ?? null,
+          weekly: catSnap.quotaWindows?.weekly ?? null,
+          phase: catSnap.agentActivity?.phase || 'offline',
+          stardust: stardustRpg.getSnapshot().balance,
+          shaderEnabled: Boolean(cyberLabs.get('shaderEnabled')),
+        };
+      },
+      onAction: async (act) => {
+        if (act === 'compact') {
+          const txt = buildHighFidelityCompactPrompt({ customTemplate: catService?.getSnapshot()?.settings?.compactPromptTemplate });
+          const ins = await insertPromptTextOrCopy(txt);
+          stardustRpg.award('compact');
+          if (cyberLabs.get('shaderEnabled')) {
+            hostController?.triggerHostEffect('blackhole').catch(() => {});
+          }
+          executePetStunt('compact_done').catch(() => {});
+          pushHubState();
+          return { ok: true, message: ins?.method === 'host' ? '🚨 已直接填入高保真 /compact 并释放黑洞奇点！' : '🚨 已复制高保真 /compact 指令到桌面剪贴板！' };
+        }
+        if (act === 'toss-ball') {
+          await executePetStunt('toss-ball', { label: '📱 舰长远程投喂球' });
+          return { ok: true, message: '🐾 星语猫娘与哈基米正在桌面上抛接代码球！' };
+        }
+        if (act === 'export-report') {
+          const domRes = await hostController?.extractHostConversation?.();
+          const exp = exportConversation({ format: 'markdown', domTurns: domRes?.turns || [] });
+          if (!exp.ok) return { ok: false, message: exp.error || '当前暂无可导出的对话' };
+          const exportDir = path.join(paths.rootDir, 'exports');
+          fs.mkdirSync(exportDir, { recursive: true });
+          const outPath = path.join(exportDir, exp.suggestedFileName);
+          fs.writeFileSync(outPath, exp.content, 'utf8');
+          return { ok: true, message: `📝 已导出 ${exp.turnCount} 轮战报至 ~/.antigravity-tools/exports/` };
+        }
+        if (act === 'toggle-shader') {
+          const nextVal = !cyberLabs.get('shaderEnabled');
+          cyberLabs.update({ shaderEnabled: nextVal });
+          await hostController?.update(skinSettings.getAll());
+          pushHubState();
+          return { ok: true, message: nextVal ? '🛡️ 已开启宿主护眼 GPU 结界' : '🛡️ 已关闭宿主 GPU 结界' };
+        }
+        return { ok: false, message: '未知动作' };
       },
     });
 
@@ -1215,7 +1396,7 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
 
-    syncSpatialServices();
+    await syncSpatialServices();
 
     tray = new Tray(getAppIcon());
     tray.setToolTip('Antigravity-tools · 改造你的 Antigravity');
@@ -1243,8 +1424,11 @@ if (!app.requestSingleInstanceLock()) {
     try { liveToolWatcher?.stop(); } catch {}
     try { pixelRtsService?.stop(); } catch {}
     try { codeGalaxyService?.stop(); } catch {}
+    try { ballOverlayService?.stop(); } catch {}
+    try { openRgbClient?.stop(); } catch {}
     Promise.allSettled([
       hostController ? hostController.stop() : Promise.resolve(),
+      tacticalDeckService ? tacticalDeckService.stop() : Promise.resolve(),
       mediaServer.close(),
     ]).finally(() => {
       tray?.destroy();

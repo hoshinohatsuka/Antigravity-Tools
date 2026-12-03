@@ -10,6 +10,7 @@ const { TranscriptAdapter } = require("../adapters/transcript-adapter.cjs");
 const { AudioManager } = require("../domain/audio-manager.cjs");
 const { HostQuotaAdapter } = require("../adapters/host-quota.cjs");
 const { ForegroundMonitor, hostPlacement, characterPlacement, snapToEdges } = require("../domain/host-visibility.cjs");
+const { computeShyDodgePosition } = require("../../../shared/pet-choreographer.cjs");
 const { ContextMonitor, buildHighFidelityCompactPrompt } = require("../../../shared/context-monitor.cjs");
 
 function createCatWidgetService(options = {}) {
@@ -23,6 +24,9 @@ function createCatWidgetService(options = {}) {
 
   let enabled = options.enabled !== false;
   let cosmetics = options.initialCosmetics || { aura: null, furniture: null, badge: null };
+  let parkourEnabled = false;
+  let parkourTimer = null;
+  let savedPreDodgeBounds = null;
   let started = false;
   let quitting = false;
   let win = null;
@@ -650,6 +654,7 @@ function createCatWidgetService(options = {}) {
     clearInterval(uptimeCheckTimer);
     clearInterval(recoveryTimer);
     clearInterval(dragTimer);
+    clearInterval(parkourTimer);
     clearTimeout(saveTimer);
     powerMonitor.removeListener("resume", onResume);
     powerMonitor.removeListener("unlock-screen", onResume);
@@ -681,6 +686,63 @@ function createCatWidgetService(options = {}) {
       cosmetics = next && typeof next === "object" ? { ...next } : { aura: null, furniture: null, badge: null };
       publish();
     },
+    showComicBubble: (bubble) => {
+      if (!enabled || !bubble || !bubble.line) return false;
+      send("widget:comic-bubble", {
+        title: String(bubble.title || "🐾 喵喵播报"),
+        line: String(bubble.line),
+        expression: bubble.expression || "",
+      });
+      return true;
+    },
+    setParkourMode: (on) => {
+      parkourEnabled = Boolean(on);
+      clearInterval(parkourTimer);
+      parkourTimer = null;
+      if (!parkourEnabled) {
+        if (savedPreDodgeBounds && win && !win.isDestroyed()) {
+          try { win.setBounds(savedPreDodgeBounds); } catch {}
+        }
+        savedPreDodgeBounds = null;
+        return;
+      }
+      parkourTimer = setInterval(() => {
+        if (!parkourEnabled || !enabled || drag || !win || win.isDestroyed() || !win.isVisible()) return;
+        try {
+          const curBounds = win.getBounds();
+          const cursor = screen.getCursorScreenPoint();
+          const wa = hostArea || screen.getDisplayMatching(curBounds).workArea;
+          const res = computeShyDodgePosition(curBounds, cursor, wa);
+          if (res.dodging) {
+            if (!savedPreDodgeBounds) savedPreDodgeBounds = { ...curBounds };
+            win.setBounds({ x: res.x, y: res.y, width: curBounds.width, height: curBounds.height });
+          }
+        } catch {}
+      }, 120);
+      parkourTimer.unref?.();
+    },
+    performParkourJump: (targetKind = "composer") => {
+      if (!parkourEnabled || !enabled || drag || !win || win.isDestroyed()) return false;
+      const cur = win.getBounds();
+      const wa = hostArea || screen.getDisplayMatching(cur).workArea;
+      let tx = cur.x;
+      let ty = cur.y;
+      if (targetKind === "scrollbar") {
+        tx = wa.x + wa.width - cur.width - 14;
+        ty = wa.y + Math.round(wa.height * (0.25 + Math.random() * 0.45));
+      } else if (targetKind === "composer") {
+        tx = wa.x + Math.round(wa.width * 0.36);
+        ty = wa.y + wa.height - cur.height - 46;
+      } else if (targetKind === "alert") {
+        tx = wa.x + wa.width - cur.width - 36;
+        ty = wa.y + 48;
+      }
+      const cursor = screen.getCursorScreenPoint();
+      const safe = computeShyDodgePosition({ x: tx, y: ty, width: cur.width, height: cur.height }, cursor, wa);
+      win.setBounds({ x: safe.x, y: safe.y, width: cur.width, height: cur.height });
+      return true;
+    },
+    getWindowBounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
     copyCompactPrompt,
     previewReaction: () => send("widget:reaction", {}),
     refresh: () => { adapter.scan(); quotaAdapter.tick(); contextMonitor.scan(); publish(); },

@@ -563,6 +563,29 @@
     if ($('labs-code-galaxy')) $('labs-code-galaxy').checked = Boolean(labs.codeGalaxyEnabled);
     if ($('labs-tactical-deck')) $('labs-tactical-deck').checked = Boolean(labs.tacticalDeckEnabled);
     if ($('labs-openrgb')) $('labs-openrgb').checked = Boolean(labs.openRgbEnabled);
+    if ($('labs-openrgb-port') && document.activeElement !== $('labs-openrgb-port')) {
+      $('labs-openrgb-port').value = labs.openRgbPort || 6742;
+    }
+
+    const deckBox = $('deck-qr-box');
+    if (deckBox) {
+      const deckOn = Boolean(data.deck?.enabled && data.deck?.qrSvg);
+      deckBox.hidden = !deckOn;
+      if (deckOn) {
+        $('deck-qr-svg').innerHTML = data.deck.qrSvg;
+        $('deck-url-text').textContent = data.deck.url;
+        $('deck-url-text').title = data.deck.url;
+      }
+    }
+
+    const rgbNote = $('openrgb-status-note');
+    if (rgbNote && data.openRgb) {
+      rgbNote.textContent = data.openRgb.enabled
+        ? (data.openRgb.connected
+            ? `✅ 已连接 OpenRGB (${data.openRgb.controllerCount} 台设备 · ${data.openRgb.modeLabel})`
+            : `🌙 未检测到 OpenRGB SDK (${data.openRgb.port}) · 已降级使用下方虚拟神光灯带`)
+        : '开启后自动直连本机 OpenRGB (127.0.0.1:6742) 驱动实体键盘灯光';
+    }
 
     const rgbStrip = $('virtual-rgb-strip');
     if (rgbStrip) {
@@ -691,7 +714,7 @@
     const s = data.skin.settings;
     const st = data.skin.status || {};
 
-    $('version-badge').textContent = 'v' + (data.version || '0.4.1');
+    $('version-badge').textContent = 'v' + (data.version || '0.5.0');
     ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
     $('host-title').textContent = st.connected ? (st.applied ? '已接入 Antigravity' : '宿主已连接') : '未检测到宿主';
@@ -1188,9 +1211,50 @@
       toast(nextExp ? '🗺️ 已展开全景等距像素事务所大地图' : '▬ 已收起为透明微缩星舰甲板条');
     };
   }
-  bindLabsToggle('labs-pet-parkour', 'petParkourEnabled', '已登记开启双宠跨窗跑酷让路（第三纪元模块就绪）', '已关闭双宠跨窗跑酷');
-  bindLabsToggle('labs-tactical-deck', 'tacticalDeckEnabled', '已登记开启手机星舰战术副屏（第三纪元模块就绪）', '已关闭手机战术副屏');
-  bindLabsToggle('labs-openrgb', 'openRgbEnabled', '已登记开启 OpenRGB 神光同步（第三纪元模块就绪）', '已关闭 OpenRGB 同步');
+  bindLabsToggle('labs-pet-parkour', 'petParkourEnabled', '🐾 已开启双宠跨窗跑酷与 90px 智能让路（零语音纯气泡）', '已关闭双宠跨窗跑酷');
+  bindLabsToggle('labs-tactical-deck', 'tacticalDeckEnabled', '📱 手机星舰战术副屏已就绪，请扫码配对！', '已关闭手机战术副屏并断开连接');
+  bindLabsToggle('labs-openrgb', 'openRgbEnabled', '⌨️ 已启用 OpenRGB 键盘神光同步', '已关闭 OpenRGB 同步');
+
+  if ($('labs-stunt-ball')) {
+    $('labs-stunt-ball').onclick = async () => {
+      const res = await api.triggerPetStunt('toss-ball');
+      if (res) applyState(res);
+      toast('🧶 双桌宠已在桌面上划出代码毛线球抛物线！');
+    };
+  }
+  if ($('labs-stunt-bubble')) {
+    $('labs-stunt-bubble').onclick = async () => {
+      const res = await api.triggerPetStunt('test_pass');
+      if (res) applyState(res);
+      toast('🐾 已在星语猫娘弹出纯文字漫画气泡（零发声）');
+    };
+  }
+  if ($('deck-copy-url')) {
+    $('deck-copy-url').onclick = async () => {
+      const url = state?.deck?.url || '';
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        toast('已复制星舰副屏局域网配对链接');
+      } catch {
+        toast('复制失败');
+      }
+    };
+  }
+  if ($('deck-rotate-btn')) {
+    $('deck-rotate-btn').onclick = async () => {
+      const res = await api.rotateDeckToken();
+      if (res) applyState(res);
+      toast('🔄 已生成全新 256-bit 配对令牌，旧扫码设备已全部踢出');
+    };
+  }
+  if ($('labs-openrgb-port')) {
+    $('labs-openrgb-port').onchange = async (e) => {
+      const next = await api.saveLabs({ openRgbPort: Number(e.target.value) });
+      applyState(next);
+      toast('已更新 OpenRGB 端口');
+    };
+  }
 
   if ($('labs-test-blackhole')) {
     $('labs-test-blackhole').onclick = async () => {
@@ -1414,7 +1478,14 @@
   };
   $('sys-open-data').onclick = () => api.systemAction('open-data-dir');
   $('sys-disable-skin').onclick = async () => {
-    await api.saveLabs({ shaderEnabled: false, pixelRtsEnabled: false, petParkourEnabled: false, codeGalaxyEnabled: false });
+    await api.saveLabs({
+      shaderEnabled: false,
+      pixelRtsEnabled: false,
+      petParkourEnabled: false,
+      codeGalaxyEnabled: false,
+      tacticalDeckEnabled: false,
+      openRgbEnabled: false,
+    });
     applyState(await api.saveSkin({
       enabled: false,
       greetingsEnabled: false,

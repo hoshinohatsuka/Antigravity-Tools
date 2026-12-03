@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("widgetApi",{
  onPose:callback=>{const h=(_e,data)=>callback(data);ipcRenderer.on("widget:pose",h);return()=>ipcRenderer.removeListener("widget:pose",h);},
  onStep:callback=>{const h=(_e,data)=>callback(data);ipcRenderer.on("widget:step",h);return()=>ipcRenderer.removeListener("widget:step",h);},
  onReaction:callback=>{const h=()=>callback();ipcRenderer.on("widget:reaction",h);return()=>ipcRenderer.removeListener("widget:reaction",h);},
+ onComicBubble:callback=>{const h=(_e,data)=>callback(data);ipcRenderer.on("widget:comic-bubble",h);return()=>ipcRenderer.removeListener("widget:comic-bubble",h);},
  onPreloadFrames:callback=>{const h=()=>callback();ipcRenderer.on("widget:preload-frames",h);return()=>ipcRenderer.removeListener("widget:preload-frames",h);},
  onForceRepaint:callback=>{const h=()=>callback();ipcRenderer.on("widget:force-repaint",h);return()=>ipcRenderer.removeListener("widget:force-repaint",h);}
 });

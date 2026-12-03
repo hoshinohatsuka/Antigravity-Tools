@@ -119,7 +119,7 @@ test("suite package versions stay synchronized, installers avoid hardcoded old D
  const hachimiSrcPkg=require("../../Antigravity-Hachimi-Pet/src-app/package.json");
  const hachimiPluginPkg=require("../../Antigravity-Hachimi-Pet/plugin/plugin.json");
  const hachimiAppPkg=require("../../Antigravity-Hachimi-Pet/plugin/app/package.json");
- assert.equal(rootPkg.version,"0.4.1");
+ assert.equal(rootPkg.version,"0.5.0");
  assert.equal(widgetPkg.version,rootPkg.version);
  assert.equal(skinPkg.version,rootPkg.version);
  assert.equal(hachimiSrcPkg.version,rootPkg.version);
@@ -134,7 +134,7 @@ test("suite package versions stay synchronized, installers avoid hardcoded old D
  const startupCs=fs.readFileSync(path.resolve(__dirname,"../../tools/installer/StartupSettings.cs"),"utf8");
  assert.ok(setupCs.includes("StartupSettings.AppVersion"));
  assert.ok(!setupCs.includes('"DisplayVersion","0.2.13"'));
- assert.ok(startupCs.includes('"0.4.1"'));
+ assert.ok(startupCs.includes('"0.5.0"'));
 });
 
 test("strict local date validation rejects nonexistent calendar dates without rolling over",()=>{

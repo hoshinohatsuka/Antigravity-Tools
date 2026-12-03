@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('toolsApi', {
   triggerHostEffect: (effectName) => ipcRenderer.invoke('tools:labs-trigger-effect', effectName),
   rollGacha: () => ipcRenderer.invoke('tools:rpg-roll-gacha'),
   equipRpgItem: (slot, itemId) => ipcRenderer.invoke('tools:rpg-equip', slot, itemId),
+  rotateDeckToken: () => ipcRenderer.invoke('tools:deck-rotate-token'),
+  triggerPetStunt: (stunt) => ipcRenderer.invoke('tools:labs-pet-stunt', stunt),
   toggleCat: (enabled) => ipcRenderer.invoke('tools:cat-toggle', enabled),
   saveCat: (partial) => ipcRenderer.invoke('tools:cat-save', partial),
   catCommand: (cmd) => ipcRenderer.invoke('tools:cat-command', cmd),

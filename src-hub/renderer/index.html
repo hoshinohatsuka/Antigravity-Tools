@@ -47,7 +47,7 @@
       </div>
 
       <div class="rail-footer">
-        <span id="version-badge">v0.4.1</span>
+        <span id="version-badge">v0.5.0</span>
         <span id="saved-toast" role="status"></span>
       </div>
     </nav>
@@ -385,9 +385,28 @@
             <button id="labs-rts-expand-toggle" type="button" class="btn-sm">🗺️ 切换像素城：微缩条 / 全景大地图</button>
           </div>
           <label class="toggle compact"><span>🌌 宇宙六：独立悬浮窗 0-Token 3D 代码星系 + 15s 生长大片 <small class="badge gif">第二纪元 · 需二次确认</small></span><input type="checkbox" id="labs-code-galaxy"></label>
-          <label class="toggle compact"><span>🐾 宇宙五：双桌宠跨窗跑酷让路 + 纯文字俏皮漫画气泡 <small class="badge">纪元3</small></span><input type="checkbox" id="labs-pet-parkour"></label>
-          <label class="toggle compact"><span>📱 宇宙八：局域网动态令牌手机扫码星舰战术副屏 <small class="badge">纪元3</small></span><input type="checkbox" id="labs-tactical-deck"></label>
-          <label class="toggle compact"><span>⌨️ 宇宙八：OpenRGB (127.0.0.1:6742) 机械键盘神光同步 <small class="badge">纪元3</small></span><input type="checkbox" id="labs-openrgb"></label>
+          <label class="toggle compact"><span>🐾 宇宙五：双桌宠跨窗跑酷让路 (90px) + 24条静默漫画气泡 <small class="badge vid">第三纪元 · 已实装</small></span><input type="checkbox" id="labs-pet-parkour"></label>
+          <div class="row" style="margin:2px 0 6px">
+            <button id="labs-stunt-ball" type="button" class="btn-sm btn-primary">🧶 立即双宠互抛代码球</button>
+            <button id="labs-stunt-bubble" type="button" class="btn-sm">🐾 试弹静默俏皮气泡（零发声）</button>
+          </div>
+          <label class="toggle compact"><span>📱 宇宙八：局域网动态令牌手机扫码星舰战术副屏 <small class="badge vid">第三纪元 · 已实装</small></span><input type="checkbox" id="labs-tactical-deck"></label>
+          <div id="deck-qr-box" class="deck-qr-box" hidden>
+            <div class="deck-qr-svg" id="deck-qr-svg"></div>
+            <div class="deck-qr-meta">
+              <strong>📱 手机/平板局域网扫码即用（零装 App）</strong>
+              <code id="deck-url-text" class="deck-url">http://127.0.0.1</code>
+              <div class="row-inline" style="margin-top:6px">
+                <button id="deck-copy-url" type="button" class="btn-sm">📋 复制副屏链接</button>
+                <button id="deck-rotate-btn" type="button" class="btn-sm">🔄 重置令牌踢出设备</button>
+              </div>
+            </div>
+          </div>
+          <label class="toggle compact"><span>⌨️ 宇宙八：OpenRGB 实体机械键盘神光同步 <small class="badge vid">第三纪元 · 已实装</small></span><input type="checkbox" id="labs-openrgb"></label>
+          <div class="row-between" style="margin-top:4px">
+            <small class="hint" id="openrgb-status-note" style="margin:0">OpenRGB 默认端口 6742 · 未运行时自动使用下方虚拟灯带</small>
+            <label class="inline-num" style="font-size:11px">端口<input id="labs-openrgb-port" type="number" min="1024" max="65535" value="6742" style="width:68px"></label>
+          </div>
           <div class="virtual-rgb-wrap" style="margin-top:8px">
             <small class="hint" style="margin:0 0 4px;display:block">实时神光状态灯带预览（随 Agent 思考/空闲/告警同步流淌）：</small>
             <div class="virtual-rgb-strip" id="virtual-rgb-strip" data-phase="idle"></div>

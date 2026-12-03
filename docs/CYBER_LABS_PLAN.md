@@ -31,6 +31,6 @@
 - [x] **Task 2.1 — 【宇宙一】双形态像素事务所 / RTS 星际指挥部（微缩星舰悬浮条 ↔ 等距像素城框选安全空投）**（`src-labs/pixel-rts/`）
 - [x] **Task 2.2 — 【宇宙六】二次确认门禁 + 本地 0-Token Three.js 3D 代码星系悬浮窗 + 15s 1080p 生长大片导出**（`src-labs/code-galaxy/`、`shared/repo-graph-scanner.cjs`）
 
-### 🐾 第三纪元（Epoch 3 · 跨窗与跨硬件破壁，待开启）
-- [ ] **Task 3.1 — 【宇宙五】双桌宠跨窗跑酷让路（90px 害羞闪避）+ 24 条纯文字俏皮漫画气泡（零 TTS / 零麦克风）**（`shared/pet-choreographer.cjs`）
-- [ ] **Task 3.2 — 【宇宙八】局域网动态令牌手机扫码 LCARS 星舰战术副屏 + OpenRGB 实体键盘神光同步**（`src-labs/tactical-deck/`、`shared/qr-svg.cjs`、`shared/openrgb-client.cjs`）
+### 🐾 第三纪元（Epoch 3 · 跨窗与跨硬件破壁 · 已完成验收）
+- [x] **Task 3.1 — 【宇宙五】双桌宠跨窗跑酷让路（90px 害羞闪避）+ 24 条纯文字俏皮漫画气泡（零 TTS / 零麦克风）**（`shared/pet-choreographer.cjs`、`src-labs/pet-parkour/ball-overlay-service.cjs`）
+- [x] **Task 3.2 — 【宇宙八】局域网动态令牌手机扫码 LCARS 星舰战术副屏 + OpenRGB 实体键盘神光同步**（`src-labs/tactical-deck/tactical-deck-service.cjs`、`shared/qr-svg.cjs`、`shared/openrgb-client.cjs`）
