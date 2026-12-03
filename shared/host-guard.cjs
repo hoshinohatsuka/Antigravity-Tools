@@ -180,6 +180,7 @@ class HostGuard {
     this.baselined = false;
     this.timer = null;
     this.busy = false;
+    this.idleTicks = 0;
     this.hint = null;
     this.lastLogged = null;
     this.status = { state: "unknown", connected: false, hostRunning: false, repaired: 0, message: "等待检测宿主连接" };
@@ -198,16 +199,33 @@ class HostGuard {
     } catch {}
   }
 
+  _nextDelay() {
+    if (this.status.state !== "host-down" || this.idleTicks < 2) return this.intervalMs;
+    return Math.min(Math.max(this.intervalMs, 120000), this.intervalMs * 2);
+  }
+
+  _schedule() {
+    if (!this.running) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(async () => {
+      if (!this.running) return;
+      await this.tick();
+      this._schedule();
+    }, this._nextDelay());
+    this.timer.unref?.();
+  }
+
   start() {
     this.stop();
-    this.tick();
-    this.timer = setInterval(() => this.tick(), this.intervalMs);
-    this.timer.unref?.();
+    this.running = true;
+    this.idleTicks = 0;
+    Promise.resolve(this.tick()).finally(() => this._schedule());
     return this;
   }
 
   stop() {
-    if (this.timer) clearInterval(this.timer);
+    this.running = false;
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
 
@@ -260,10 +278,12 @@ class HostGuard {
       const found = await this.discover().catch(() => null);
       if (found) {
         this.tried.clear();
+        this.idleTicks = 0;
         this.report({ state: "connected", connected: true, hostRunning: true, repaired: 0, message: "已连接 Antigravity" });
         return this.status;
       }
       const hosts = await this.probe().catch(() => []);
+      this.idleTicks = hosts.length === 0 ? this.idleTicks + 1 : 0;
       const hostExe = this.hostExe || hosts.map(host => host.exe).find(Boolean) || knownHostPaths().find(file => fs.existsSync(file)) || knownHostPaths()[0];
       for (const pid of [...this.known]) if (!hosts.some(host => host.pid === pid)) this.known.delete(pid);
       if (!this.baselined) {

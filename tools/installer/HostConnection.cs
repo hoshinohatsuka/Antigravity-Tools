@@ -7,13 +7,12 @@ using System.Windows.Forms;
 using System.Net;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using System.Security.Cryptography;
 using Microsoft.Win32;
 
 internal static class HostConnection {
- static string Store=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AntigravityStarSuite","HostConnection");
+ static string Store=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AntigravityTools","HostConnection");
  static string Manifest {get{return Path.Combine(Store,"shortcuts.xml");}}
- static string DesktopLink {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"Antigravity（星语连接）.lnk");}}
+ static string DesktopLink {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"Antigravity（Tools 连接）.lnk");}}
  static bool IsHost(string file){return !String.IsNullOrEmpty(file)&&File.Exists(file)&&String.Equals(Path.GetFileName(file),"Antigravity.exe",StringComparison.OrdinalIgnoreCase);}
  static Process[] Hosts(){return Process.GetProcessesByName("Antigravity").Where(p=>{try{return p.SessionId==Process.GetCurrentProcess().SessionId;}catch{p.Dispose();return false;}}).ToArray();}
  static bool Running(){var all=Hosts();try{return all.Length>0;}finally{foreach(var p in all)p.Dispose();}}
@@ -35,7 +34,7 @@ internal static class HostConnection {
   return (args.Length>0?args+" ":"")+"--remote-debugging-address=127.0.0.1 --remote-debugging-port=0";
  }
  static void Configure(string host,System.Collections.Generic.IEnumerable<string> paths,string dedicated){
-  using(var mutex=new Mutex(false,"Local\\StarSuiteHostConnection")){try{if(!mutex.WaitOne(10000))throw new Exception("另一个连接设置正在运行，请稍后重试。");}catch(AbandonedMutexException){}try{ConfigureCore(host,paths,dedicated);}finally{mutex.ReleaseMutex();}}
+  using(var mutex=new Mutex(false,"Local\\AntigravityToolsHostConnection")){try{if(!mutex.WaitOne(10000))throw new Exception("另一个连接设置正在运行，请稍后重试。");}catch(AbandonedMutexException){}try{ConfigureCore(host,paths,dedicated);}finally{mutex.ReleaseMutex();}}
  }
  static void ConfigureCore(string host,System.Collections.Generic.IEnumerable<string> paths,string dedicated){
   Directory.CreateDirectory(Store);var doc=File.Exists(Manifest)?XDocument.Load(Manifest):new XDocument(new XElement("Shortcuts"));
@@ -50,16 +49,15 @@ internal static class HostConnection {
     }
     string args=ConnectedArguments(exists?(string)link.Arguments:"");
     entry.SetAttributeValue("target",host);entry.SetAttributeValue("applied",args);
-    // Persist backup ownership before changing the shortcut, so interrupted setup remains reversible.
     doc.Save(Manifest);link.TargetPath=host;link.Arguments=args;if(!exists){link.WorkingDirectory=Path.GetDirectoryName(host);link.IconLocation=host+",0";}link.Save();
-   }catch{ /* Keep the dedicated writable desktop entry as fallback for locked shortcuts. */ }
+   }catch{}
   }
   if(!File.Exists(dedicated))throw new Exception("无法创建连接入口，请检查桌面文件夹权限。");
   dynamic created=shell.CreateShortcut(dedicated);if(!String.Equals((string)created.TargetPath,host,StringComparison.OrdinalIgnoreCase)||(string)created.Arguments!=ConnectedArguments((string)created.Arguments))throw new Exception("桌面存在无法更新的同名入口，请重命名后重试连接。");
   File.WriteAllText(Path.Combine(Store,"host.txt"),host);
  }
  static int Restore(){
-  using(var mutex=new Mutex(false,"Local\\StarSuiteHostConnection")){try{if(!mutex.WaitOne(10000))throw new Exception("另一个连接设置正在运行，请稍后重试。");}catch(AbandonedMutexException){}try{return RestoreCore();}finally{mutex.ReleaseMutex();}}
+  using(var mutex=new Mutex(false,"Local\\AntigravityToolsHostConnection")){try{if(!mutex.WaitOne(10000))throw new Exception("另一个连接设置正在运行，请稍后重试。");}catch(AbandonedMutexException){}try{return RestoreCore();}finally{mutex.ReleaseMutex();}}
  }
  static int RestoreCore(){
   if(!File.Exists(Manifest))return 0;int restored=0;var doc=XDocument.Load(Manifest);dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -76,10 +74,8 @@ internal static class HostConnection {
  }
  static bool Available(){
   string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Antigravity/DevToolsActivePort");
-  try{int port=Int32.Parse(File.ReadLines(file).First());if(port<1||port>65535)return false;var request=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+port+"/json/list");request.Timeout=1500;request.Proxy=null;using(var response=request.GetResponse())using(var reader=new StreamReader(response.GetResponseStream())){string text=reader.ReadToEnd();return text.Contains("webSocketDebuggerUrl")&&text.Contains("127.0.0.1");}}catch{return false;}
+  try{int port=Int32.Parse(File.ReadLines(file).First());if(port<1||port>65535)return false;var request=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+port+"/json/list");request.Timeout=1500;request.Proxy=null;using(var response=request.GetResponse())using(var reader=new StreamReader(response.GetResponseStream())){string text=reader.ReadToEnd();return text.Contains("webSocketDebuggerUrl")&&(text.Contains("127.0.0.1")||text.Contains("localhost"));}}catch{return false;}
  }
- // ShellExecute keeps the host detached: UseShellExecute=false makes it inherit our stdio handles, and
- // it dies with "EPIPE: broken pipe" on the first console write after we exit.
  static void StartHost(string host){var info=new ProcessStartInfo(host,ConnectedArguments("")){WorkingDirectory=Path.GetDirectoryName(host),UseShellExecute=true};Process.Start(info);}
  public static void Connect(){
   string host=Locate();if(host==null)return;Configure(host,Links(),DesktopLink);
@@ -88,21 +84,18 @@ internal static class HostConnection {
     if(MessageBox.Show("连接配置已保存，需要正常重启 Antigravity 一次。\n\n请先保存任务，再点“是”请求退出并重新打开；不会强制结束进程。", "保存后重启并连接",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
     var all=Hosts();try{foreach(var p in all)try{if(p.MainWindowHandle!=IntPtr.Zero)p.CloseMainWindow();}catch{}}finally{foreach(var p in all)p.Dispose();}
     for(int i=0;i<30&&Running();i++)Thread.Sleep(300);
-    if(Running()){MessageBox.Show("Antigravity 尚未完全退出。请从它的托盘或退出菜单正常退出，再点“一键连接”。\n连接配置已经保存，不会强制结束你的任务。");return;}
+    if(Running()){MessageBox.Show("Antigravity 尚未完全退出。请从托盘或退出菜单正常退出，再点“一键连接”。\n连接配置已保存，不会强制结束你的任务。");return;}
    }
    StartHost(host);for(int i=0;i<30&&!Available();i++)Thread.Sleep(500);
   }
-  if(!Available()){MessageBox.Show("已用连接入口启动 Antigravity，暂未检测到连接。\n请等待宿主完成启动后再点“一键连接”；插件会自动重试。\n若宿主版本不支持此方式，请反馈版本信息。");return;}
-  StartupSettings.StartApp(true);MessageBox.Show("连接已就绪，插件已后台启动。\n以后从桌面“Antigravity（星语连接）”打开即可；已识别的原启动快捷方式也已配置。\n宿主更新或重新固定快捷方式后，可再次点“一键连接”修复。",StartupSettings.Title);
+  if(!Available()){MessageBox.Show("已用连接入口启动 Antigravity，暂未检测到连接。\n请等待宿主完成启动后再点“一键连接”；Antigravity-tools 会自动重试。");return;}
+  StartupSettings.StartApp(false);
+  MessageBox.Show("连接已就绪，Antigravity-tools 主控台与双桌宠已启动！\n以后从桌面“Antigravity（Tools 连接）”打开即可；原启动快捷方式也已同步配置。",StartupSettings.Title);
  }
- public static void RestoreWithNotice(){MessageBox.Show("已恢复 "+Restore()+" 个自有连接入口。下次正常重启宿主后生效。\n你后来手动修改过的快捷方式会保留，不强行覆盖。");}
- public static void ReleaseIfLast(){
-  string other=StartupSettings.Kind=="Widget"?"Skin":"Widget";
-  using(var key=Registry.CurrentUser.OpenSubKey("Software\\AntigravityStarSuite\\"+other)){string root=key==null?null:key.GetValue("InstallPath") as string;if(!String.IsNullOrEmpty(root)&&File.Exists(Path.Combine(root,".starsuite-install")))return;}
-  Restore();
- }
+ public static void RestoreWithNotice(){MessageBox.Show("已恢复 "+Restore()+" 个自有连接入口。下次正常重启宿主后生效。\n你后来手动修改过的快捷方式会保留，不强行覆盖。",StartupSettings.Title);}
+ public static void ReleaseIfLast(){Restore();}
  public static void SelfTest(){
-  string old=Store;Store=Path.Combine(Path.GetTempPath(),"StarSuite-connection-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(Store);
+  string old=Store;Store=Path.Combine(Path.GetTempPath(),"AntigravityTools-connection-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(Store);
   try{
    string host=Path.Combine(Store,"Antigravity.exe"),file=Path.Combine(Store,"original.lnk"),dedicated=Path.Combine(Store,"connected.lnk");File.WriteAllText(host,"");
    StartupSettings.CreateShortcut(file,host,"--profile \"测试 用户\" --remote-debugging-port=9222");byte[] before=File.ReadAllBytes(file);

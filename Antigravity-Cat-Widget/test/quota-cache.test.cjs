@@ -1,5 +1,5 @@
-const test=require('node:test'),assert=require('node:assert/strict');
-const {HostQuotaAdapter}=require('../src/adapters/host-quota.cjs');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {HostQuotaAdapter,readHostQuota,queryHostQuota,parseResetTime,formatResetCountdown}=require('../src/adapters/host-quota.cjs');
 test('closed Models cache and transient errors retain labelled last observation; host switch clears it',async()=>{
  let now=1000,id='ws://127.0.0.1:1/one',sample={cacheAvailable:true,fiveHour:0,weekly:76,fetchedAt:null},fail=false;
  class Client{async evaluate(){if(fail)throw Error('timeout');return sample;}close(){}}
@@ -64,4 +64,95 @@ test('late response after stop cannot overwrite or publish quota',async()=>{
 test('stopping inside change listener cannot leave a scheduled poll',async()=>{
  let schedules=0;class Client{async evaluate(){return {cacheAvailable:true,fiveHour:100};}close(){}}
  const a=new HostQuotaAdapter({discover:async()=>({target:{webSocketDebuggerUrl:'ws://127.0.0.1/test'}}),Client,setTimer:()=>schedules++,clearTimer:()=>{}});a.once('change',()=>a.stop());a.start();while(a.busy)await new Promise(r=>setImmediate(r));assert.equal(schedules,0);
+});
+
+test('queryHostQuota caches discovered service to avoid repeated full-DOM fiber walks and clears on failure',async()=>{
+ const vm=require('node:vm'),{queryHostQuota}=require('../src/adapters/host-quota.cjs');
+ let domScans=0,fail=false;
+ const el={__reactFiber$test:{memoizedProps:{value:{core:{cloudCodeService:{retrieveUserQuotaSummary:async()=>{
+  if(fail)throw Error('dropped');
+  return {response:{groups:[{displayName:'Gemini Models',buckets:[{bucketId:'gemini-5h',remaining:{case:'remainingFraction',value:.5}},{bucketId:'gemini-weekly',remaining:{case:'remainingFraction',value:.8}}]}]}};
+ }}}}}}};
+ const ctx={document:{querySelectorAll:()=>{domScans++;return [el];}}};
+ ctx.globalThis=ctx;
+ const run=()=>vm.runInNewContext('('+queryHostQuota.toString()+')(()=>({}))',ctx);
+ const first=await run();const second=await run();
+ assert.equal(first.fiveHour,50);assert.equal(second.weekly,80);
+ assert.equal(domScans,1,'second query should reuse cached service without rescanning body *');
+ fail=true;
+ await assert.rejects(run(),/dropped/);
+ assert.equal(ctx.__agyQuotaService,null,'failed cached service must be cleared');
+});
+
+test('readHostQuota and queryHostQuota extract ISO and protobuf reset timestamps',async()=>{
+ const vm=require('node:vm');
+ const iso='2026-12-03T10:30:00.000Z';
+ const expectedIso=Date.parse(iso);
+ const cached=vm.runInNewContext('('+readHostQuota.toString()+')()',{
+  nY:[{displayName:'Gemini Models',buckets:[
+   {bucketId:'gemini-5h',remaining:{case:'remainingFraction',value:.6},resetTime:iso},
+   {bucketId:'gemini-weekly',remaining:{case:'remainingFraction',value:.9},resetTime:{seconds:'1796500000',nanos:500000000}}
+  ]}],mFb:1000,jFb:()=>{}
+ });
+ assert.equal(cached.fiveHourResetAt,expectedIso);
+ assert.equal(cached.weeklyResetAt,1796500000500);
+ const el={__reactFiber$t:{memoizedProps:{value:{core:{cloudCodeService:{retrieveUserQuotaSummary:async()=>({
+  response:{groups:[{displayName:'Gemini Models',buckets:[
+   {bucketId:'gemini-5h',remaining:{case:'remainingFraction',value:.4},resetTime:{seconds:1796600000,nanos:0}},
+   {bucketId:'gemini-weekly',remaining:{case:'remainingFraction',value:.8},resetTime:iso}
+  ]}]}
+ })}}}}}};
+ const queried=await vm.runInNewContext('('+queryHostQuota.toString()+')(()=>({}))',{document:{querySelectorAll:()=>[el]}});
+ assert.equal(queried.fiveHourResetAt,1796600000000);
+ assert.equal(queried.weeklyResetAt,expectedIso);
+});
+
+test('reset timestamps persist across restarts, survive transient errors, clear on host switch, and support LS fallback',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'quota-cache-'));
+ const storagePath=path.join(dir,'quota-cache.json');
+ const r5h=1800005000000,rwk=1800500000000;
+ let id='ws://127.0.0.1:1/host-a',fail=false,unavailable=false;
+ class Client{
+  async evaluate(){if(fail)throw Error('dropped');if(unavailable)return {fiveHour:null,weekly:null};return {cacheAvailable:true,fiveHour:75,weekly:88,fiveHourResetAt:r5h,weeklyResetAt:rwk};}
+  close(){}
+ }
+ const a1=new HostQuotaAdapter({discover:async()=>({target:{webSocketDebuggerUrl:id}}),Client,storagePath,now:()=>1800000000000});
+ a1.active=true;
+ await a1.tick();
+ assert.equal(a1.snapshot.fiveHourResetAt,r5h);
+ assert.equal(a1.snapshot.weeklyResetAt,rwk);
+ fail=true;await a1.tick();
+ assert.equal(a1.snapshot.fiveHourResetAt,r5h,'transient error must preserve previous reset timestamps');
+ fail=false;unavailable=true;id='ws://127.0.0.1:1/host-b';await a1.tick();
+ assert.equal(a1.snapshot.fiveHourResetAt,null,'host switch must clear stale reset timestamps');
+ assert.equal(a1.snapshot.weeklyResetAt,null);
+ a1.stop();
+ const a2=new HostQuotaAdapter({discover:async()=>null,Client,storagePath,lsFallback:null});
+ assert.equal(a2.snapshot.fiveHour,75);
+ assert.equal(a2.snapshot.fiveHourResetAt,r5h);
+ assert.equal(a2.snapshot.weeklyResetAt,rwk);
+ assert.equal(a2.snapshot.cached,true);
+ // LS fallback kicks in when CDP discover returns null
+ const a3=new HostQuotaAdapter({
+  discover:async()=>null,
+  lsFallback:async()=>({cacheAvailable:true,fiveHour:42,weekly:64,fiveHourResetAt:r5h+1000,weeklyResetAt:rwk+2000})
+ });
+ a3.active=true;
+ await a3.tick();
+ assert.equal(a3.snapshot.status,'ready');
+ assert.equal(a3.snapshot.fiveHour,42);
+ assert.equal(a3.snapshot.fiveHourResetAt,r5h+1000);
+ a3.stop();
+});
+
+test('parseResetTime and formatResetCountdown handle boundary durations without negative output',()=>{
+ const now=1800000000000;
+ assert.equal(parseResetTime('2026-12-03T00:00:00Z'),Date.parse('2026-12-03T00:00:00Z'));
+ assert.equal(parseResetTime({seconds:'1800000001',nanos:0}),1800000001000);
+ assert.equal(parseResetTime(null),null);
+ assert.equal(formatResetCountdown(null,now),'');
+ assert.equal(formatResetCountdown(now-120000,now),'即将重置');
+ assert.equal(formatResetCountdown(now+30000,now),'<1分钟后重置');
+ assert.equal(formatResetCountdown(now+(2*60+14)*60000,now),'2小时14分后重置');
+ assert.equal(formatResetCountdown(now+(4*24*60+6*60)*60000,now),'4天6小时后重置');
 });

@@ -18,7 +18,9 @@ class AudioManager {
     
     // Cooldown management to prevent audio pile-up on rapid clicking
     this.lastPlayTime = 0;
-    this.minIntervalMs = 60; 
+    this.lastPlayByType = new Map();
+    this.minIntervalMs = Number.isFinite(options.minIntervalMs) ? Math.max(0, options.minIntervalMs) : 60;
+    this.now = options.now || (() => Date.now());
   }
 
   _loadManifest() {
@@ -62,6 +64,17 @@ class AudioManager {
       gain: preset.gain ?? 1.0,
       effectiveVolume: Math.max(0, Math.min(1, this.volume * (preset.gain ?? 1.0)))
     };
+  }
+
+  acquireAudio(type = "press", presetId = null) {
+    const payload = this.getAudioFile(type, presetId);
+    if (!payload) return null;
+    const now = this.now();
+    const last = this.lastPlayByType.get(type) ?? -Infinity;
+    if (this.minIntervalMs > 0 && now - last < this.minIntervalMs) return null;
+    this.lastPlayByType.set(type, now);
+    this.lastPlayTime = now;
+    return payload;
   }
 
   setPreset(id) {

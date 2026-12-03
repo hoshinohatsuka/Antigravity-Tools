@@ -1,44 +1,29 @@
-# Windows 独立安装包
+# Windows 一体化安装包说明 (`Antigravity-Tools-Setup-<version>-x64.exe`)
 
-两个插件各自使用一个安装EXE，不依赖另一个插件或工程目录。安装程序使用Windows自带C#/.NET Framework编译器；启动器、安装器和卸载源码位于tools/installer/。
+v0.4.x 起，套件由过去的双独立安装包升级为**单文件一体化 Windows x64 安装包**（`Antigravity-Tools-Setup-0.4.1-x64.exe`），共享同一份 Electron 运行时与 `AntigravityTools.exe` 主控中心，同时覆盖「织梦皮肤 + 星语猫娘 + 哈基米桌宠 + 可选 `/hachimi` Antigravity 插件」。安装器、启动设置与宿主连接助手源码位于 `tools/installer/`，使用 Windows 自带 .NET Framework C# 编译器构建。
 
-## 构建
+## 构建与校验
 
-在Windows x64及.NET Framework 4.x环境，按根README准备Node.js依赖后运行：
+在 Windows 10/11 x64（含 .NET Framework 4.x）环境下，准备 Node.js（推荐 Node 24 LTS）后运行：
 
 ```powershell
 npm ci
 npm run build:native
+npm test
 npm run build:installers
 npm run verify:installers
 ```
 
-输出位于dist/installers/。仅从已脱敏公开目录构建，包含各自的src/assets、shared、许可和npm锁定Electron运行时。编译后的原生窗口跟随程序只放入挂件包。不要从含私人参考图和运行配置的目录打包。
+输出安装包位于 `dist/installers/Antigravity-Tools-Setup-<version>-x64.exe`。构建过程会自动编译 `ForegroundHost.exe` 与带品牌 `.ico` 的 `StartupSettings.exe`，打包核心运行时、`src-hub`、`shared`、`assets`（会校验不含 `assets/references` 等私人参考图）、`Antigravity-Cat-Widget`、`Antigravity-Dream-Skin` 与 `Antigravity-Hachimi-Pet`。
 
-## 自启动与联动
+## 安装选项、自启动与联动
 
-配置位于HKCU\Software\AntigravityStarSuite\Widget或Skin；登录项位于HKCU\Software\Microsoft\Windows\CurrentVersion\Run，名称为AntigravityStarSuiteWidget或Skin。两个插件独立配置。
+- **安装路径**：默认安装至当前用户本地目录，无需管理员权限；内置 `.antigravity-tools-install` 目录标记，防止误覆盖非空无关目录。
+- **可选部署 `/hachimi` 插件**：勾选后将 `Antigravity-Hachimi-Pet/plugin` 同步至 `%USERPROFILE%\.gemini\config\plugins\hachimi-pet`。
+- **可选开机启动 / 宿主进程联动**：配置位于 `HKCU\Software\AntigravityTools`（兼容读取旧注册表项），登录项位于 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`。联动检测仅低频检查当前 Windows 会话内是否存在 Antigravity 进程，不读取敏感凭据或标题，不在宿主出现期间重复拉起。可在开始菜单 **「启动设置」** 随时关闭。
 
-启动设置关闭全部选项后删除对应Run项，联动检测最多数秒退出。后台检测只检查当前Windows会话的Antigravity进程是否存在，不读取标题、会话或登录凭据。多台电脑上的安装目录无须相同。多个宿主同时运行时按“是否存在任一进程”触发，未穷举宿主更新/重启、多用户及多屏场景。
+## 一键连接与无损卸载
 
-启用联动会在当前用户登录时启动检测辅助程序。只在宿主出现边沿启动插件，不在每轮检测中反复启动。进程检测本身不会修改快捷方式，也不承诺宿主退出时同步退出插件。安装页推荐连接配置是另外的显式选项，会备份并配置当前用户可修改的宿主快捷方式。
-
-## 卸载与升级
-
-卸载入口属于每个插件自己的当前用户卸载项。卸载前向对应插件发送正常退出指令，清理自己创建的快捷方式和登录项，再由临时目录工作进程删除带类型标记的安装目录。个人设置目录保留。卸载工作进程可能在系统临时目录保留一个很小的EXE，后续可由系统临时文件清理移除。
-
-同一插件重装可选择原安装目录。为避免升级时文件占用，建议先从托盘退出插件；不要把多个插件装进同一目录。不要选择包含其他文件的目录，安装器会拒绝覆盖没有匹配安装标记的非空目录。
-
-当前安装包没有签名或自动在线更新功能。SHA256SUMS用于下载完整性核对。发布前验证包括中文目录独立提取、两个真实Electron界面、自启动/联动选项和隔离Run项清理、带标记目录卸载；不等同第二台设备或实际重新登录验收。
-
-## 0.2.13 一键连接（推荐）
-
-安装时保留“安装后自动配置 Antigravity 连接”。也可在开始菜单选择“一键连接 Antigravity”，或从“连接与启动设置”点击“一键连接 / 修复”。自动发现运行中的宿主、注册表App Paths、常见安装目录和当前用户快捷方式；仍未找到时让用户选Antigravity.exe。
-
-连接配置把仅本机的 `--remote-debugging-address=127.0.0.1 --remote-debugging-port=0` 写入可识别的当前用户快捷方式，保留其他参数，并创建桌面“Antigravity（星语连接）”。动态端口避免固定端口冲突，插件继续通过宿主的DevToolsActivePort文件发现连接。不配置0.0.0.0，不修改宿主安装目录。
-
-宿主已经运行但没有可用连接时，提示用户先保存任务后确认正常重启。仅向主窗口发送正常关闭请求；仍未退出时停止并提示，不强制结束进程。配置已经保存，用户可自行完全退出后从新入口启动。若宿主不支持该方式，将显示未连接，不宣称适配成功。
-
-快捷方式原文件与清单位于当前用户LocalAppData/AntigravityStarSuite/HostConnection/，不上传。重复配置保留最早备份；恢复只处理仍与本程序写入状态一致的入口，用户后续修改不覆盖。两个插件共享此连接配置，卸载最后一个时尝试恢复；手动恢复会影响两者。锁定/系统级快捷方式、重新固定图标、宿主更新或直接双击宿主EXE不一定使用连接参数，推荐使用新桌面入口。
-
-验证覆盖重复配置幂等、原快捷方式字节恢复、保留用户修改、中文路径，以及隔离Electron动态端口产生和本机连接。没有为测试强制重启当前真实Antigravity，第二台电脑及所有宿主版本仍未验收。
+- **本机 CDP 连接配置**：保留「安装后自动配置 Antigravity 连接」或运行开始菜单「一键连接 Antigravity」，自动定位宿主并仅写入本机回环参数 `--remote-debugging-address=127.0.0.1 --remote-debugging-port=0` 至当前用户可识别快捷方式，原始快捷方式备份保存在 `%LOCALAPPDATA%\AntigravityStarSuite\HostConnection\backups`，可随时一键还原；绝不修改 Antigravity 安装目录文件。
+- **卸载边界**：可通过「Windows 设置 → 应用」或开始菜单卸载入口卸载。卸载前会通知主程序安全退出、还原宿主皮肤样式、清理自有快捷方式与登录启动项，同时保留 `%USERPROFILE%\.antigravity-tools\` 用户配置与 90 天用量账本。
+- **完整性核对**：当前安装包未加商业代码签名，请核对官方 Release 随附的 `SHA256SUMS.txt`。

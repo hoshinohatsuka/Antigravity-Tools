@@ -1,5 +1,31 @@
 # 更新记录
 
+## 0.4.1 · 修复哈基米桌宠白条与工作台预览切换 / 2026-12-03
+
+- **修复哈基米桌宠打开显示顶部「美观输出」白条**：将主控程序托管入口指向内含预构建 `dist/` 的 `Antigravity-Hachimi-Pet/plugin/app/electron/pet-service.cjs`，并为 `bridge-server.cjs` 补充 `plugin/app/dist` 静态目录兜底与端口占用自愈重试，确保 `http://127.0.0.1:17890/` 始终正确返回哈基米前端页面而非 404 JSON。
+- **修复「实时工作台预览」切换无反应**：在 `src-hub/renderer/style.css` 补齐 `[hidden] { display: none !important; }`，解决 `.mock-welcome, .mock-chat { display: flex; }` 覆盖原生 `[hidden]` 属性导致「欢迎页 / 对话页 / 纯壁纸」无法切换的问题。
+- **补齐自动化回归校验**：新增 `bridge-security.test.cjs` 根路径 HTML 校验，以及 `verify-installers.cjs` 真机点击切换预览三视图与实测哈基米端口返回 HTML 校验。
+
+## 0.4.0 · 正式更名 Antigravity-tools：合一主控台、动图/视频壁纸、UI 拾色器、欢迎语与上下文监控 / 2026-12-03
+
+- **更名 `Antigravity-tools` 与新图标**：采用全新线框 `A` + 彩虹扳手光球 Win11 圆角徽章多帧 `.ico` 图标；主标语更新为「改造你的 Antigravity」；数据收拢至 `~/.antigravity-tools` 并首次无损迁移旧版壁纸、设置与用量记录。
+- **单主程序、单托盘总控菜单与合体安装器**：重构为单 Electron 主进程 `AntigravityTools.exe` + 6 分栏统一主控台与单一系统托盘总控菜单；双桌宠（星语猫娘默认左下 + 哈基米默认右下）默认同屏共存；打包为单个 `Antigravity-Tools-Setup-0.4.0-x64.exe`（内含共享运行时并可在安装向导勾选同步安装哈基米 Antigravity 插件）。
+- **多格式动图 + 视频壁纸与混排轮播**：支持 `PNG / JPG / WebP / GIF / AVIF` 与 `MP4 / WebM / MOV`；新增本机回环 `LoopbackMediaServer`（随机 Token + HTTP `206` Range 流式播放 + CSP 分块 `Blob` 自动降级）；支持视频播完切换与定时切换两种混排策略、静音/音量调节及窗口隐藏自动暂停。
+- **修复深浅色切换不跟随 + 深浅双套 6 组件 UI 拾色器**：`theme.cjs` 改为实时监听 `<html>`/`<body>` 主题属性与 `prefers-color-scheme`，并使用幂等原始快照保障无限次切色后 100% 还原；新增 4 套预设与深/浅两套 6 组件拾色器与透明度滑块。
+- **新建项目欢迎语轮换**：精准识别 Antigravity 新会话欢迎区文本，支持 `{user}`（自动提取原用户名）与 `{time}` 时段变量的多条语料随机/顺序轮换，可独立开关且关闭即无损还原。
+- **零 Python 实时上下文窗口监控与高保真压缩助手**：新增基于内置 `node:sqlite` 的 `shared/context-monitor.cjs`（并同步升级哈基米 `telemetry-reader.cjs`），在猫娘气泡新增「当前上下文」进度页、标题栏 `CTX XX%` 角标、70%/85% 阈值提醒及一键复制五段高保真 `/compact` 压缩指令。
+
+## 0.3.0 · 多日统计、重置倒计时、壁纸轮播与哈基米桌宠三件套合并 / 2026-12-02
+
+- **Cat Widget 多日 Token 统计**：`UsageLedger.getSnapshot(days, endDate)` 新增 `_byDate` 日期索引与缓存优化，支持 `multiDayOn` / `multiDayDays` (1–90) / `multiDayEndDate`（严格日历校验拒绝如 `2026-02-31`），气泡新增第 5 页 `history`（关闭开关自动回退 `quota`）。
+- **Cat Widget 配额重置倒计时**：提取并持久化 Gemini 5 小时与 1 周配额的 `resetTime`（支持 CDP 内部缓存、Protobuf Timestamp 与本机 Language Server RPC 双通道兜底），每 30 秒高对比度刷新剩余倒计时，到期显示「即将重置」。
+- **Dream Skin 本地壁纸导入与轮播**：支持导入本地图片或整个文件夹路径（含原生选图/选文件夹、文件头魔数校验与单图 20MB 护栏、缺图自动顺延跳过与内置回退），支持顺序/随机定时轮播，并在宿主侧以预解码与 `Blob` URL 释放机制避免内存膨胀并重算新图宽高比。
+- **合并 Hachimi Pet (`Antigravity-Hachimi-Pet`) 与 AGPL-3.0-or-later 换证**：
+  - 将 `hachimi-pet`（含 React+TypeScript+Vite 前端源码、Node 桥接层、WebView2 轻量原生壳及 Hooks/MCP `/hachimi` 插件包）完整合入套件。
+  - 修复桥接服务通配符 CORS、静态文件 URI 异常与路径前缀绕过、模型自动配色失效名及上游覆盖自毁风险。
+  - 新增 `shared/suite-coordinator.cjs`、`tools/sync-hachimi-plugin.cjs` 与三件套系统托盘互跳及「允许双宠同屏共存」切换开关（默认互斥防重叠）。
+  - 全套件协议变更为 **GNU AGPL-3.0-or-later**（`LICENSE`），并在 `NOTICE.md` 完整保留原 MIT 版权声明及第三方组件署名。
+
 ## 0.2.16 · 修复升级后弹窗与 https 页面识别 / 2026-12-01
 
 - 修复 0.2.15 引入的回归：守护重启宿主时子进程继承了 PowerShell 的重定向管道，宿主一旦写控制台就抛 `EPIPE: broken pipe`，弹出“A JavaScript error occurred in the main process”并退出。改为经 ShellExecute 分离启动，宿主不再继承任何 stdio。

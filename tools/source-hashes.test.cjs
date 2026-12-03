@@ -14,4 +14,11 @@ test("verification fingerprint detects changed assets and added or removed sourc
  fs.writeFileSync(asset,"original");assert.deepEqual(sourceHashes(root),initial);
  fs.writeFileSync(added,"new source");assert.notDeepEqual(sourceHashes(root),initial);
  fs.unlinkSync(added);assert.deepEqual(sourceHashes(root),initial);
+ const hachimiElectron=path.join(root,"Antigravity-Hachimi-Pet/src-app/electron");
+ fs.mkdirSync(hachimiElectron,{recursive:true});
+ fs.writeFileSync(path.join(hachimiElectron,"bridge-server.cjs"),"v1");
+ const withHachimi=sourceHashes(root);
+ assert.notDeepEqual(withHachimi,initial);
+ fs.writeFileSync(path.join(hachimiElectron,"bridge-server.cjs"),"v2");
+ assert.notDeepEqual(sourceHashes(root),withHachimi);
 });

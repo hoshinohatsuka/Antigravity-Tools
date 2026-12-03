@@ -1,16 +1,473 @@
-const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
-class DreamSkinThemeLoader{
- constructor(options={}){this.rootDir=options.rootDir||path.resolve(__dirname,"../..");this.wallpaperPackDir=path.join(this.rootDir,"assets/wallpapers/gemini-character-sheet-v1");try{this.manifest=JSON.parse(fs.readFileSync(path.join(this.wallpaperPackDir,"manifest.json"),"utf8"));}catch{this.manifest=null;}}
- verifyIntegrity(){
-  if(!this.manifest){try{this.manifest=JSON.parse(fs.readFileSync(path.join(this.wallpaperPackDir,"manifest.json"),"utf8"));}catch{throw new Error("壁纸清单缺失或损坏，请恢复完整资源包");}}
-  if(!this.manifest||typeof this.manifest.file!=="string")throw new Error("无效壁纸路径");
-  const p=path.resolve(this.wallpaperPackDir,this.manifest.file);
-  if(!p.startsWith(this.wallpaperPackDir+path.sep)||path.extname(p)!==".png")throw new Error("无效壁纸路径");
-  let b;try{b=fs.readFileSync(p);}catch{throw new Error("壁纸图片无法读取，请恢复完整资源包");}
-  const hash=crypto.createHash("sha256").update(b).digest("hex");
-  if(hash!==this.manifest.sha256)throw new Error("壁纸校验失败，原文件可能被更改");
-  return{...this.manifest,file:p,verified:true};
- }
- payload(settings){const m=this.verifyIntegrity();return{version:2,outputMode:settings.outputMode==="glass"?"glass":"transparent",positionX:Math.max(0,Math.min(100,settings.positionX??50)),positionY:Math.max(0,Math.min(100,settings.positionY??50)),zoom:Math.max(1,Math.min(2,settings.zoom??1)),opacity:Math.max(0,Math.min(100,settings.opacity??55))/100,fit:["cover","contain","adaptive"].includes(settings.fit)?settings.fit:"adaptive",scrim:Math.max(0,Math.min(60,settings.scrim??12))/100,image:"data:image/png;base64,"+fs.readFileSync(m.file).toString("base64")};}
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const MAX_WALLPAPER_BYTES = 50 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+const MAX_FALLBACK_BLOB_BYTES = 150 * 1024 * 1024;
+const INLINE_IMAGE_THRESHOLD_BYTES = 8 * 1024 * 1024;
+
+const ALLOWED_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"]);
+const ALLOWED_VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".m4v"]);
+const ALLOWED_EXTS = new Set([...ALLOWED_IMAGE_EXTS, ...ALLOWED_VIDEO_EXTS]);
+
+const MP4_BRANDS = new Set([
+  "isom", "iso2", "iso3", "iso4", "iso5", "iso6",
+  "mp41", "mp42", "avc1", "M4V ", "M4VH", "M4VP",
+  "MSNV", "dash", "hvc1", "hev1", "av01", "mp71", "f4v ",
+]);
+
+function detectMediaMime(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 4) return null;
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+    buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    buf.length >= 6 &&
+    buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38 &&
+    (buf[4] === 0x37 || buf[4] === 0x39) && buf[5] === 0x61
+  ) {
+    return "image/gif";
+  }
+  if (
+    buf.length >= 12 &&
+    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) {
+    return "video/webm";
+  }
+  if (buf.length >= 12 && buf.toString("ascii", 4, 8) === "ftyp") {
+    const major = buf.toString("ascii", 8, 12);
+    if (major === "avif" || major === "avis") return "image/avif";
+    if (major === "qt  ") return "video/quicktime";
+    if (MP4_BRANDS.has(major)) return "video/mp4";
+    // Check compatible brands if major is generic
+    for (let off = 16; off + 4 <= buf.length; off += 4) {
+      const brand = buf.toString("ascii", off, off + 4);
+      if (brand === "avif" || brand === "avis") return "image/avif";
+      if (brand === "qt  ") return "video/quicktime";
+      if (MP4_BRANDS.has(brand)) return "video/mp4";
+    }
+  }
+  return null;
 }
-module.exports={DreamSkinThemeLoader};
+
+function detectImageMime(buf) {
+  const mime = detectMediaMime(buf);
+  return mime && mime.startsWith("image/") ? mime : null;
+}
+
+function readHeaderBytes(absPath, len = 32) {
+  const fd = fs.openSync(absPath, "r");
+  try {
+    const buf = Buffer.alloc(len);
+    const bytesRead = fs.readSync(fd, buf, 0, len, 0);
+    return buf.subarray(0, bytesRead);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+class DreamSkinThemeLoader {
+  constructor(options = {}) {
+    this.rootDir = options.rootDir || path.resolve(__dirname, "../..");
+    this.wallpaperPackDir = path.join(this.rootDir, "assets/wallpapers/gemini-character-sheet-v1");
+    this._cache = null;
+    this._customCache = new Map();
+    this._dataUrlCache = new Map();
+    try {
+      this.manifest = JSON.parse(fs.readFileSync(path.join(this.wallpaperPackDir, "manifest.json"), "utf8"));
+    } catch {
+      this.manifest = null;
+    }
+  }
+
+  verifyIntegrity() {
+    if (!this.manifest) {
+      try {
+        this.manifest = JSON.parse(fs.readFileSync(path.join(this.wallpaperPackDir, "manifest.json"), "utf8"));
+      } catch {
+        this._cache = null;
+        throw new Error("壁纸清单缺失或损坏，请恢复完整资源包");
+      }
+    }
+    if (!this.manifest || typeof this.manifest.file !== "string") {
+      this._cache = null;
+      throw new Error("无效壁纸路径");
+    }
+    const p = path.resolve(this.wallpaperPackDir, this.manifest.file);
+    if (!p.startsWith(this.wallpaperPackDir + path.sep) || path.extname(p) !== ".png") {
+      this._cache = null;
+      throw new Error("无效壁纸路径");
+    }
+    let stat;
+    try {
+      stat = fs.statSync(p);
+    } catch {
+      this._cache = null;
+      throw new Error("壁纸图片无法读取，请恢复完整资源包");
+    }
+    if (
+      this._cache &&
+      this._cache.file === p &&
+      this._cache.sha256 === this.manifest.sha256 &&
+      this._cache.mtimeMs === stat.mtimeMs &&
+      this._cache.size === stat.size
+    ) {
+      return { ...this.manifest, file: p, verified: true };
+    }
+    let b;
+    try {
+      b = fs.readFileSync(p);
+    } catch {
+      this._cache = null;
+      throw new Error("壁纸图片无法读取，请恢复完整资源包");
+    }
+    const hash = crypto.createHash("sha256").update(b).digest("hex");
+    if (hash !== this.manifest.sha256) {
+      this._cache = null;
+      throw new Error("壁纸校验失败，原文件可能被更改");
+    }
+    this._cache = {
+      file: p,
+      sha256: hash,
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      dataUrl: "data:image/png;base64," + b.toString("base64"),
+    };
+    return { ...this.manifest, file: p, verified: true };
+  }
+
+  inspectLocalMedia(filePath) {
+    if (typeof filePath !== "string" || !filePath.trim()) {
+      return { ok: false, path: String(filePath || ""), reason: "无效路径" };
+    }
+    const abs = path.resolve(filePath.trim());
+    const ext = path.extname(abs).toLowerCase();
+    if (!ALLOWED_EXTS.has(ext)) {
+      return { ok: false, path: abs, reason: "仅支持 PNG/JPG/WEBP/GIF/AVIF 图片或 MP4/WEBM/MOV 视频" };
+    }
+    let stat;
+    try {
+      stat = fs.statSync(abs);
+    } catch {
+      return { ok: false, path: abs, reason: "文件不存在或无法访问" };
+    }
+    if (!stat.isFile()) return { ok: false, path: abs, reason: "不是有效文件" };
+
+    const isVideoExt = ALLOWED_VIDEO_EXTS.has(ext);
+    const maxBytes = isVideoExt ? MAX_VIDEO_BYTES : MAX_WALLPAPER_BYTES;
+    if (stat.size <= 0 || stat.size > maxBytes) {
+      return {
+        ok: false,
+        path: abs,
+        reason: isVideoExt ? "视频大小需在 1B 到 500MB 之间" : "图片大小需在 1B 到 50MB 之间",
+      };
+    }
+
+    const cached = this._customCache.get(abs);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+      this._customCache.delete(abs);
+      this._customCache.set(abs, cached);
+      return { ok: true, ...cached };
+    }
+
+    let head;
+    try {
+      head = readHeaderBytes(abs, 32);
+    } catch {
+      return { ok: false, path: abs, reason: "媒体文件读取失败" };
+    }
+    const mime = detectMediaMime(head);
+    if (!mime) {
+      return { ok: false, path: abs, reason: "文件头校验失败，非有效图片或视频" };
+    }
+    const mediaType = mime.startsWith("video/") ? "video" : "image";
+    if (isVideoExt && mediaType !== "video") {
+      return { ok: false, path: abs, reason: "视频文件头校验不匹配" };
+    }
+    if (!isVideoExt && mediaType !== "image") {
+      return { ok: false, path: abs, reason: "图片文件头校验不匹配" };
+    }
+
+    const entry = {
+      path: abs,
+      mime,
+      mediaType,
+      isAnimated: mime === "image/gif" || mediaType === "video",
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+    };
+    if (this._customCache.size >= 64) {
+      const oldest = this._customCache.keys().next().value;
+      this._customCache.delete(oldest);
+    }
+    this._customCache.set(abs, entry);
+    return { ok: true, ...entry };
+  }
+
+  inspectLocalImage(filePath) {
+    return this.inspectLocalMedia(filePath);
+  }
+
+  readImageDataUrl(info) {
+    const cacheKey = `${info.path}|${info.mtimeMs}|${info.size}`;
+    const hit = this._dataUrlCache.get(cacheKey);
+    if (hit) {
+      this._dataUrlCache.delete(cacheKey);
+      this._dataUrlCache.set(cacheKey, hit);
+      return hit;
+    }
+    const dataUrl = `data:${info.mime};base64,${fs.readFileSync(info.path).toString("base64")}`;
+    if (this._dataUrlCache.size >= 8) {
+      const oldest = this._dataUrlCache.keys().next().value;
+      this._dataUrlCache.delete(oldest);
+    }
+    this._dataUrlCache.set(cacheKey, dataUrl);
+    return dataUrl;
+  }
+
+  resolveInputPaths(rawInput) {
+    const items = Array.isArray(rawInput)
+      ? rawInput
+      : String(rawInput || "").split(/\r?\n|;/).map((s) => s.trim()).filter(Boolean);
+    const added = [];
+    const skipped = [];
+    const seen = new Set();
+
+    const pushValid = (filePath) => {
+      const key = process.platform === "win32" ? filePath.toLowerCase() : filePath;
+      if (seen.has(key)) return;
+      const info = this.inspectLocalMedia(filePath);
+      if (info.ok) {
+        seen.add(key);
+        added.push(info.path);
+      } else {
+        skipped.push({ path: info.path, reason: info.reason });
+      }
+    };
+
+    for (const raw of items) {
+      const cleaned = String(raw).trim().replace(/^["'](.*)["']$/, "$1").trim();
+      if (!cleaned) continue;
+      const abs = path.resolve(cleaned);
+      let stat;
+      try {
+        stat = fs.statSync(abs);
+      } catch {
+        skipped.push({ path: abs, reason: "路径不存在" });
+        continue;
+      }
+      if (stat.isDirectory()) {
+        let entries = [];
+        try {
+          entries = fs.readdirSync(abs, { withFileTypes: true });
+        } catch {
+          skipped.push({ path: abs, reason: "目录无法读取" });
+          continue;
+        }
+        for (const ent of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+          if (!ent.isFile()) continue;
+          const full = path.join(abs, ent.name);
+          if (ALLOWED_EXTS.has(path.extname(ent.name).toLowerCase())) pushValid(full);
+        }
+      } else {
+        pushValid(abs);
+      }
+    }
+    return { added, skipped };
+  }
+
+  getWallpaperPool(settings = {}) {
+    const pool = [];
+    if (settings.includeBuiltinInRotation !== false) pool.push("builtin");
+    if (Array.isArray(settings.customWallpapers)) {
+      for (const item of settings.customWallpapers) {
+        if (typeof item === "string" && item.trim()) pool.push(item);
+      }
+    }
+    return pool.length ? pool : ["builtin"];
+  }
+
+  resolveActive(settings = {}, options = {}) {
+    const includeDataUrl = options.includeDataUrl !== false;
+    const pool = this.getWallpaperPool(settings);
+    const requested =
+      typeof settings.activeWallpaper === "string" && settings.activeWallpaper.trim()
+        ? settings.activeWallpaper.trim()
+        : "builtin";
+    const order = [requested, ...pool.filter((item) => item !== requested)];
+    if (!order.includes("builtin")) order.push("builtin");
+
+    for (let i = 0; i < order.length; i++) {
+      const id = order[i];
+      if (id === "builtin") {
+        const verified = this.verifyIntegrity();
+        return {
+          id: "builtin",
+          name: verified.name || "Gemini Character Sheet",
+          file: verified.file,
+          mime: "image/png",
+          mediaType: "image",
+          isAnimated: false,
+          mtimeMs: this._cache.mtimeMs,
+          size: this._cache.size,
+          dataUrl: this._cache.dataUrl,
+          fallbackWarning: i > 0 ? "原选定本地媒体不可用，已回退内置默认壁纸" : null,
+        };
+      }
+      const info = this.inspectLocalMedia(id);
+      if (info.ok) {
+        const shouldInline =
+          includeDataUrl &&
+          info.mediaType === "image" &&
+          (!options.preferUrl || info.size <= INLINE_IMAGE_THRESHOLD_BYTES);
+        return {
+          id: info.path,
+          name: path.basename(info.path),
+          file: info.path,
+          mime: info.mime,
+          mediaType: info.mediaType,
+          isAnimated: info.isAnimated,
+          mtimeMs: info.mtimeMs,
+          size: info.size,
+          dataUrl: shouldInline ? this.readImageDataUrl(info) : null,
+          fallbackWarning: i > 0 ? "原选定本地媒体不可用，已自动切换下一项有效壁纸" : null,
+        };
+      }
+    }
+
+    const verified = this.verifyIntegrity();
+    return {
+      id: "builtin",
+      name: verified.name || "Gemini Character Sheet",
+      file: verified.file,
+      mime: "image/png",
+      mediaType: "image",
+      isAnimated: false,
+      mtimeMs: this._cache.mtimeMs,
+      size: this._cache.size,
+      dataUrl: this._cache.dataUrl,
+      fallbackWarning: null,
+    };
+  }
+
+  activeKey(settings = {}) {
+    const resolved = this.resolveActive(settings, { includeDataUrl: false });
+    return `${resolved.id}|${resolved.mtimeMs}|${resolved.size}`;
+  }
+
+  validPoolCount(settings = {}) {
+    return this.getWallpaperPool(settings).filter((id) => id === "builtin" || this.inspectLocalMedia(id).ok).length;
+  }
+
+  nextWallpaper(settings = {}, direction = 1, rng = Math.random) {
+    const candidates = this.getWallpaperPool(settings).filter(
+      (id) => id === "builtin" || this.inspectLocalMedia(id).ok
+    );
+    if (!candidates.length) return "builtin";
+    if (candidates.length === 1) return candidates[0];
+    const current = settings.activeWallpaper || candidates[0];
+    if (settings.rotationOrder === "random") {
+      const others = candidates.filter((id) => id !== current);
+      return others[Math.floor(rng() * others.length)] || candidates[0];
+    }
+    const idx = candidates.indexOf(current);
+    if (idx < 0) return candidates[0];
+    return candidates[(idx + (direction >= 0 ? 1 : -1) + candidates.length) % candidates.length];
+  }
+
+  paramsPayload(settings = {}) {
+    const resolved = this.resolveActive(settings, { includeDataUrl: false });
+    const multiInPool = this.validPoolCount(settings) > 1;
+    let fallbackUser = "";
+    try {
+      fallbackUser = os.userInfo().username || "";
+    } catch {}
+    return {
+      version: 3,
+      wallpaperEnabled: settings.wallpaperEnabled !== false,
+      outputMode: settings.outputMode === "glass" ? "glass" : "transparent",
+      positionX: Math.max(0, Math.min(100, settings.positionX ?? 50)),
+      positionY: Math.max(0, Math.min(100, settings.positionY ?? 50)),
+      zoom: Math.max(1, Math.min(2, settings.zoom ?? 1)),
+      opacity: Math.max(0, Math.min(100, settings.opacity ?? 55)) / 100,
+      fit: ["cover", "contain", "adaptive"].includes(settings.fit) ? settings.fit : "adaptive",
+      scrim: Math.max(0, Math.min(60, settings.scrim ?? 12)) / 100,
+      mediaType: resolved.mediaType,
+      mime: resolved.mime,
+      isAnimated: resolved.isAnimated,
+      videoMuted: settings.videoMuted !== false,
+      videoVolume: Math.max(0, Math.min(100, settings.videoVolume ?? 40)) / 100,
+      videoPauseWhenHidden: settings.videoPauseWhenHidden !== false,
+      videoLoop: !(
+        Boolean(settings.rotationEnabled) &&
+        settings.carouselVideoAdvance !== "timer" &&
+        multiInPool &&
+        resolved.mediaType === "video"
+      ),
+      uiColorCustomEnabled: Boolean(settings.uiColorCustomEnabled),
+      uiPalettes: settings.uiPalettes || null,
+      greetingsEnabled: Boolean(settings.greetingsEnabled),
+      greetingsOrder: settings.greetingsOrder === "sequential" ? "sequential" : "random",
+      greetingsList: Array.isArray(settings.greetingsList) ? settings.greetingsList : [],
+      fallbackUser,
+    };
+  }
+
+  payload(settings = {}, options = {}) {
+    const mediaServer = options.mediaServer || null;
+    const preferUrl = Boolean(mediaServer && mediaServer.port);
+    const resolved = this.resolveActive(settings, { includeDataUrl: true, preferUrl });
+    const base = this.paramsPayload(settings);
+    const out = {
+      ...base,
+      mediaKey: `${resolved.id}|${resolved.mtimeMs}|${resolved.size}`,
+      mediaType: resolved.mediaType,
+      mime: resolved.mime,
+      isAnimated: resolved.isAnimated,
+    };
+    if (resolved.mediaType === "video") {
+      if (preferUrl) {
+        out.mediaUrl = mediaServer.urlFor(resolved.file, resolved.mime, `${resolved.mtimeMs}-${resolved.size}`);
+      }
+      out.mediaFile = resolved.file;
+      out.mediaSize = resolved.size;
+    } else {
+      if (resolved.dataUrl) {
+        out.image = resolved.dataUrl;
+      }
+      if (preferUrl && (!resolved.dataUrl || resolved.size > INLINE_IMAGE_THRESHOLD_BYTES)) {
+        out.mediaUrl = mediaServer.urlFor(resolved.file, resolved.mime, `${resolved.mtimeMs}-${resolved.size}`);
+      }
+      if (resolved.id !== "builtin") {
+        out.mediaFile = resolved.file;
+        out.mediaSize = resolved.size;
+      }
+    }
+    return out;
+  }
+}
+
+module.exports = {
+  DreamSkinThemeLoader,
+  MAX_WALLPAPER_BYTES,
+  MAX_VIDEO_BYTES,
+  MAX_FALLBACK_BLOB_BYTES,
+  ALLOWED_IMAGE_EXTS,
+  ALLOWED_VIDEO_EXTS,
+  ALLOWED_EXTS,
+  detectMediaMime,
+  detectImageMime,
+};

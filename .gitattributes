@@ -1,7 +1,10 @@
 * text=auto
 *.png binary
+*.jpg binary
 *.ico binary
 *.wav binary
 *.mp3 binary
+*.ogg binary
+*.dll binary
 *.cmd text eol=crlf
 *.ps1 text eol=crlf

@@ -3,7 +3,11 @@ contextBridge.exposeInMainWorld("widgetApi",{
  get:()=>ipcRenderer.invoke("widget:get"),save:v=>ipcRenderer.invoke("widget:settings",v),
  command:v=>ipcRenderer.send("widget:command",v),pointer:v=>ipcRenderer.invoke("widget:pointer",v),
  hit:v=>ipcRenderer.send("widget:hit",v),audio:v=>ipcRenderer.invoke("widget:audio",v),
+ copyCompact:()=>ipcRenderer.invoke("widget:copy-compact"),
  subscribe:callback=>{const h=(_e,data)=>callback(data);ipcRenderer.on("widget:snapshot",h);return()=>ipcRenderer.removeListener("widget:snapshot",h);},
- onStep:callback=>{const h=(_e,data)=>callback(data);ipcRenderer.on("widget:step",h);return()=>ipcRenderer.removeListener("widget:step",h);}
- ,onReaction:callback=>{const h=()=>callback();ipcRenderer.on("widget:reaction",h);return()=>ipcRenderer.removeListener("widget:reaction",h);}
+ onPose:callback=>{const h=(_e,data)=>callback(data);ipcRenderer.on("widget:pose",h);return()=>ipcRenderer.removeListener("widget:pose",h);},
+ onStep:callback=>{const h=(_e,data)=>callback(data);ipcRenderer.on("widget:step",h);return()=>ipcRenderer.removeListener("widget:step",h);},
+ onReaction:callback=>{const h=()=>callback();ipcRenderer.on("widget:reaction",h);return()=>ipcRenderer.removeListener("widget:reaction",h);},
+ onPreloadFrames:callback=>{const h=()=>callback();ipcRenderer.on("widget:preload-frames",h);return()=>ipcRenderer.removeListener("widget:preload-frames",h);},
+ onForceRepaint:callback=>{const h=()=>callback();ipcRenderer.on("widget:force-repaint",h);return()=>ipcRenderer.removeListener("widget:force-repaint",h);}
 });

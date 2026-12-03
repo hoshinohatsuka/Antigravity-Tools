@@ -1,0 +1,91 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const { ensureToolsDataDir, readHubConfig, updateHubConfig } = require('../src-hub/migration.cjs');
+const { buildIcons } = require('../tools/build-icons.cjs');
+
+test('ensureToolsDataDir migrates legacy skin, cat-widget, and hachimi settings non-destructively and idempotently', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-tools-migrate-'));
+  const oldSkinDir = path.join(home, '.antigravity-dream-skin');
+  const oldCatDir = path.join(home, '.antigravity-cat-widget');
+  const oldHachimiDir = path.join(home, '.agy-whale-pet');
+
+  fs.mkdirSync(oldSkinDir, { recursive: true });
+  fs.mkdirSync(oldCatDir, { recursive: true });
+  fs.mkdirSync(oldHachimiDir, { recursive: true });
+
+  fs.writeFileSync(path.join(oldSkinDir, 'settings.json'), JSON.stringify({ enabled: true, opacity: 72, customWallpapers: ['C:/wall.png'] }));
+  fs.writeFileSync(path.join(oldCatDir, 'settings.json'), JSON.stringify({ scale: 260, multiDayOn: true }));
+  fs.writeFileSync(path.join(oldCatDir, 'usage-v2.json'), JSON.stringify({ records: [{ id: 's1' }] }));
+  fs.writeFileSync(path.join(oldCatDir, 'quota-cache.json'), JSON.stringify({ fiveHour: 88 }));
+  fs.writeFileSync(path.join(oldHachimiDir, 'settings.json'), JSON.stringify({ scheme: 'sakura', scale: 0.9 }));
+
+  const targetDir = path.join(home, '.antigravity-tools');
+  const first = ensureToolsDataDir({ homeDir: home, targetDir });
+
+  assert.equal(first.rootDir, targetDir);
+  assert.deepEqual(first.migratedFrom.sort(), ['cat-widget', 'hachimi', 'skin']);
+
+  // Original files remain untouched
+  assert.ok(fs.existsSync(path.join(oldSkinDir, 'settings.json')));
+  assert.ok(fs.existsSync(path.join(oldCatDir, 'usage-v2.json')));
+  assert.ok(fs.existsSync(path.join(oldHachimiDir, 'settings.json')));
+
+  // Migrated data preserved
+  const skinCfg = JSON.parse(fs.readFileSync(first.skinSettingsPath, 'utf8'));
+  assert.equal(skinCfg.opacity, 72);
+  assert.deepEqual(skinCfg.customWallpapers, ['C:/wall.png']);
+
+  const catUsage = JSON.parse(fs.readFileSync(path.join(first.catDir, 'usage-v2.json'), 'utf8'));
+  assert.equal(catUsage.records.length, 1);
+
+  const hachimiCfg = JSON.parse(fs.readFileSync(path.join(first.hachimiDir, 'settings.json'), 'utf8'));
+  assert.equal(hachimiCfg.scheme, 'sakura');
+
+  // Dual pets enabled by default
+  const hubCfg = readHubConfig(first.hubSettingsPath);
+  assert.equal(hubCfg.catPetEnabled, true);
+  assert.equal(hubCfg.hachimiPetEnabled, true);
+
+  // User modifies new skin settings -> subsequent call must NOT overwrite with old files
+  fs.writeFileSync(first.skinSettingsPath, JSON.stringify({ opacity: 33 }));
+  updateHubConfig({ catPetEnabled: false }, first.hubSettingsPath);
+
+  const second = ensureToolsDataDir({ homeDir: home, targetDir });
+  assert.deepEqual(second.migratedFrom, []);
+  assert.equal(JSON.parse(fs.readFileSync(first.skinSettingsPath, 'utf8')).opacity, 33);
+  assert.equal(readHubConfig(first.hubSettingsPath).catPetEnabled, false);
+});
+
+test('fresh install defaults cat widget dock to left so dual pets do not overlap on first launch', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-tools-fresh-'));
+  const targetDir = path.join(home, '.antigravity-tools');
+  const res = ensureToolsDataDir({ homeDir: home, targetDir });
+  const catCfg = JSON.parse(fs.readFileSync(path.join(res.catDir, 'settings.json'), 'utf8'));
+  assert.equal(catCfg.hostDock, 'left');
+  const hubCfg = readHubConfig(res.hubSettingsPath);
+  assert.equal(hubCfg.catPetEnabled, true);
+  assert.equal(hubCfg.hachimiPetEnabled, true);
+});
+
+test('buildIcons produces a valid 7-frame Windows ICO and crisp PNGs from the brand source image', async () => {
+  const srcPath = path.resolve(__dirname, '../assets/brand/antigravity-tools-source.jpg');
+  assert.ok(fs.existsSync(srcPath), 'brand source image must exist');
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-tools-icons-'));
+  const res = await buildIcons({ srcPath, outDir, mirrorTargets: [] });
+
+  assert.ok(fs.existsSync(res.icoPath));
+  assert.ok(fs.existsSync(res.png256Path));
+  assert.ok(fs.existsSync(res.tray32Path));
+
+  const ico = fs.readFileSync(res.icoPath);
+  assert.equal(ico.readUInt16LE(0), 0); // reserved
+  assert.equal(ico.readUInt16LE(2), 1); // type = ICO
+  assert.equal(ico.readUInt16LE(4), 7); // 7 frames: 16,24,32,48,64,128,256
+  // Verify first PNG signature at entry offset
+  const firstOffset = ico.readUInt32LE(6 + 12);
+  assert.deepEqual(ico.subarray(firstOffset, firstOffset + 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+});

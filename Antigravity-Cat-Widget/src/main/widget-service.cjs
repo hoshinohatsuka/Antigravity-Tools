@@ -1,0 +1,659 @@
+const { BrowserWindow, screen, ipcMain, globalShortcut, powerMonitor, clipboard } = require("electron");
+const path = require("node:path");
+const os = require("node:os");
+const fs = require("node:fs");
+const { SettingsManager } = require("../domain/settings.cjs");
+const { UsageLedger } = require("../domain/ledger.cjs");
+const { WidgetStateMachine } = require("../domain/state-machine.cjs");
+const { TranscriptAdapter } = require("../adapters/transcript-adapter.cjs");
+const { AudioManager } = require("../domain/audio-manager.cjs");
+const { HostQuotaAdapter } = require("../adapters/host-quota.cjs");
+const { ForegroundMonitor, hostPlacement, characterPlacement, snapToEdges } = require("../domain/host-visibility.cjs");
+const { ContextMonitor, buildHighFidelityCompactPrompt } = require("../../../shared/context-monitor.cjs");
+
+function createCatWidgetService(options = {}) {
+  const dataDir = options.dataDir || path.join(os.homedir(), ".antigravity-cat-widget");
+  fs.mkdirSync(dataDir, { recursive: true });
+  const sharedContextMonitor = options.contextMonitor || null;
+  const onStateChange = options.onStateChange || (() => {});
+  const onOpenSettings = options.onOpenSettings || null;
+  const onOpenMenu = options.onOpenMenu || null;
+
+  let enabled = options.enabled !== false;
+  let started = false;
+  let quitting = false;
+  let win = null;
+  let recoveryTimer = null;
+  let visualTimer = null;
+  let uptimeCheckTimer = null;
+  let saveTimer = null;
+  let dragTimer = null;
+  let visualChecking = false;
+  let blankFrames = 0;
+  let visualCheckInterval = 15000;
+  let lastVisualCheck = 0;
+  let drag = null;
+  let displayScale = null;
+  let hostArea = null;
+  let hostLayout = null;
+  let facing = "left";
+  let dockSide = "";
+  let artShift = 0;
+  let source = { online: false, source: "正在读取本机日志", files: 0 };
+
+  const recoveryLog = (reason) => {
+    try {
+      fs.appendFileSync(path.join(dataDir, "recovery.log"), new Date().toISOString() + " " + reason + "\n");
+    } catch {}
+  };
+
+  const foreground = new ForegroundMonitor();
+  const quotaAdapter = new HostQuotaAdapter({ storagePath: path.join(dataDir, "quota-cache.json") });
+  const contextMonitor = sharedContextMonitor || new ContextMonitor();
+  const dialogue = require("../../assets/dialogue/zh-CN.json");
+  const running = new Set();
+  const settings = new SettingsManager(path.join(dataDir, "settings.json"));
+  const ledger = new UsageLedger({ storagePath: path.join(dataDir, "usage-v2.json") });
+  const sm = new WidgetStateMachine("offline");
+  const adapter = new TranscriptAdapter();
+  const audio = new AudioManager();
+
+  const snapshot = () => {
+    ledger.quotaRemainingPercent = settings.get("manualQuota") === true ? settings.get("manualPercent") : null;
+    return {
+      enabled,
+      artShift,
+      dockSide,
+      quotaWindows: quotaAdapter.snapshot,
+      context: contextMonitor.snapshot,
+      facing,
+      state: sm.currentState,
+      persistentState: sm.persistentState,
+      dialogue: dialogue.lines,
+      settings: settings.getAll(),
+      displayScale: displayScale || settings.get("scale"),
+      visibility: {
+        supported: process.platform === "win32",
+        foreground: foreground.state.kind,
+        nativeAttached: foreground.state.attached === true,
+        withinHost: !!hostArea,
+      },
+      ledger: ledger.getSnapshot(settings.get("multiDayDays"), settings.get("multiDayEndDate")),
+      source,
+      presets: audio.getPresetList(),
+    };
+  };
+
+  const send = (channel, data) => {
+    if (win && !win.isDestroyed()) win.webContents.send(channel, data);
+  };
+
+  const publish = () => {
+    const snap = snapshot();
+    send("widget:snapshot", snap);
+    try {
+      onStateChange(snap);
+    } catch {}
+  };
+
+  function syncQuotaState() {
+    if (["idle", "warning"].includes(sm.persistentState)) {
+      const vals = settings.get("manualQuota")
+        ? [settings.get("manualPercent"), settings.get("manualWeeklyPercent")]
+        : [quotaAdapter.snapshot.fiveHour, quotaAdapter.snapshot.weekly];
+      sm.setPersistentState(vals.some((v) => typeof v === "number" && v <= 20) ? "warning" : "idle");
+    }
+  }
+
+  function bounds(size = settings.get("scale")) {
+    return { width: Math.max(360, size + 80), height: Math.round((size * 1146) / 1372 + 340) };
+  }
+
+  function safePosition(x, y, w, h) {
+    const area = screen.getDisplayNearestPoint({
+      x: Number.isFinite(x) ? x : screen.getPrimaryDisplay().workArea.x,
+      y: Number.isFinite(y) ? y : 0,
+    }).workArea;
+    // Default fresh position: bottom-left corner when dock is left so dual pets stay neatly staggered
+    const defaultX = settings.get("hostDock") === "left" ? area.x + 18 : area.x + area.width - w - 18;
+    return {
+      x: Math.round(Number.isFinite(x) ? Math.max(area.x, Math.min(area.x + area.width - w, x)) : defaultX),
+      y: Math.round(Number.isFinite(y) ? Math.max(area.y, Math.min(area.y + area.height - h, y)) : area.y + area.height - h - 18),
+    };
+  }
+
+  function syncVisibility() {
+    if (!enabled || !win || win.isDestroyed()) return;
+    if (!settings.get("hostWindowOnly")) {
+      hostArea = null;
+      hostLayout = null;
+      displayScale = settings.get("scale");
+      if (!win.isVisible()) win.showInactive();
+      return;
+    }
+    if (drag) return;
+    const previousArea = hostArea;
+    let state = foreground.state;
+    if (state.bounds) state = { ...state, bounds: screen.screenToDipRect(null, state.bounds) };
+    const placement = hostPlacement(
+      state,
+      settings.get("scale"),
+      settings.get("hostOffsetX"),
+      settings.get("hostOffsetY"),
+      settings.get("hostDock")
+    );
+    if (!placement) {
+      hostArea = null;
+      hostLayout = null;
+      if (win.isVisible()) win.hide();
+      return;
+    }
+    hostArea = state.bounds;
+    displayScale = placement.scale;
+    artShift = placement.artShift;
+    dockSide =
+      Math.abs(placement.visualX - hostArea.x) < 2
+        ? "left"
+        : Math.abs(placement.visualX + displayScale - hostArea.x - hostArea.width) < 2
+          ? "right"
+          : "";
+    facing = placement.visualX + displayScale / 2 < hostArea.x + hostArea.width / 2 ? "left" : "right";
+    const nextLayout = JSON.stringify([
+      state.hostId,
+      state.restoreGeneration,
+      displayScale,
+      hostArea.width,
+      hostArea.height,
+      settings.get("hostOffsetX"),
+      settings.get("hostOffsetY"),
+      settings.get("hostDock"),
+    ]);
+    const nativeTranslation = state.nativeFollowing && previousArea && hostLayout === nextLayout;
+    const layoutChanged = hostLayout !== nextLayout;
+    hostLayout = nextLayout;
+    if (!nativeTranslation) {
+      const old = win.getBounds();
+      if (Object.keys(placement.bounds).some((k) => Math.abs(old[k] - placement.bounds[k]) > 2)) {
+        win.setBounds(placement.bounds);
+      }
+    }
+    if (!win.isVisible()) {
+      win.showInactive();
+      if (layoutChanged) {
+        setTimeout(() => {
+          if (win && !win.isDestroyed()) {
+            win.webContents.send("widget:preload-frames");
+            win.webContents.invalidate();
+          }
+        }, 50);
+      }
+    }
+    return !nativeTranslation;
+  }
+
+  function createWindow() {
+    if (!enabled) return;
+    const dim = bounds();
+    const pos = safePosition(settings.get("x"), settings.get("y"), dim.width, dim.height);
+    win = new BrowserWindow({
+      ...dim,
+      ...pos,
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      skipTaskbar: true,
+      alwaysOnTop: !settings.get("hostWindowOnly") && settings.get("alwaysOnTop"),
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+      },
+    });
+    win.loadFile(path.join(__dirname, "../renderer/index.html"));
+    win.once("ready-to-show", show);
+    win.on("closed", () => {
+      foreground.stop();
+      win = null;
+      if (!quitting && enabled) setTimeout(show, 250);
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    win.webContents.on("render-process-gone", () => {
+      if (!quitting && enabled && win && !win.isDestroyed()) win.destroy();
+    });
+    win.webContents.on("did-finish-load", () => {
+      blankFrames = 0;
+      publish();
+    });
+    let unresponsiveTimer;
+    win.on("unresponsive", () => {
+      const stuck = win;
+      clearTimeout(unresponsiveTimer);
+      unresponsiveTimer = setTimeout(() => {
+        if (!quitting && win === stuck && !stuck.isDestroyed()) stuck.destroy();
+      }, 10000);
+    });
+    win.on("responsive", () => clearTimeout(unresponsiveTimer));
+    win.on("closed", () => clearTimeout(unresponsiveTimer));
+  }
+
+  function show() {
+    if (!enabled) return;
+    if (!win || win.isDestroyed()) {
+      createWindow();
+      return;
+    }
+    if (settings.get("hostWindowOnly")) foreground.start(win.getNativeWindowHandle());
+    if (!settings.get("hostWindowOnly") && !win.isVisible()) win.showInactive();
+    syncVisibility();
+    win.setIgnoreMouseEvents(settings.get("clickThrough"), { forward: true });
+  }
+
+  function hideWindow() {
+    foreground.stop();
+    if (win && !win.isDestroyed()) {
+      const w = win;
+      win = null;
+      w.destroy();
+    }
+  }
+
+  function apply(partial) {
+    const allowed = [
+      "scale", "alwaysOnTop", "reducedMotion", "sound", "volume", "soundSet",
+      "bubbleOn", "turnCostOn", "turnCostDurationMs", "clickThrough", "snap",
+      "bubblePage", "multiDayOn", "multiDayDays", "multiDayEndDate",
+      "manualQuota", "manualPercent", "manualWeeklyPercent", "hostWindowOnly",
+      "easterEggs", "contextAlertOn", "contextWarnPercent", "contextCritPercent",
+      "compactPromptTemplate",
+    ];
+    const oldScale = settings.get("scale");
+    const oldHostOnly = settings.get("hostWindowOnly");
+    if (!oldHostOnly && partial?.hostWindowOnly === true && win && !win.isDestroyed()) {
+      const pos = win.getBounds();
+      settings.update({ x: pos.x, y: pos.y });
+    }
+    settings.update(Object.fromEntries(Object.entries(partial || {}).filter(([k]) => allowed.includes(k))));
+    contextMonitor.setThresholds(settings.get("contextWarnPercent"), settings.get("contextCritPercent"));
+    contextMonitor.scan();
+    syncQuotaState();
+    if (enabled && win && !win.isDestroyed()) {
+      if (settings.get("hostWindowOnly")) foreground.start(win.getNativeWindowHandle());
+      else foreground.stop();
+      if (!settings.get("hostWindowOnly") && (settings.get("scale") !== oldScale || oldHostOnly)) {
+        const old = win.getBounds();
+        const dim = bounds();
+        const pos = oldHostOnly
+          ? safePosition(settings.get("x"), settings.get("y"), dim.width, dim.height)
+          : safePosition(old.x + old.width - dim.width, old.y + old.height - dim.height, dim.width, dim.height);
+        win.setBounds({ ...pos, ...dim });
+      }
+      win.setAlwaysOnTop(!settings.get("hostWindowOnly") && settings.get("alwaysOnTop"));
+      win.setIgnoreMouseEvents(settings.get("clickThrough"), { forward: true });
+      syncVisibility();
+    }
+    audio.setEnabled(settings.get("sound"));
+    audio.setVolume(settings.get("volume"));
+    audio.setPreset(settings.get("soundSet"));
+    publish();
+    return snapshot();
+  }
+
+  function reset() {
+    if (!win || win.isDestroyed()) return;
+    if (settings.get("hostWindowOnly")) {
+      settings.update({ hostOffsetX: 18, hostOffsetY: 18, hostDock: "left" });
+      syncVisibility();
+      publish();
+      return;
+    }
+    const dim = bounds();
+    const pos = safePosition(null, null, dim.width, dim.height);
+    win.setBounds({ ...pos, ...dim });
+    settings.update(pos);
+    show();
+  }
+
+  function dock(side) {
+    if (!win || win.isDestroyed()) return;
+    if (settings.get("hostWindowOnly")) syncVisibility();
+    const size = displayScale || settings.get("scale");
+    const b = { ...win.getBounds(), ...bounds(size) };
+    const a = hostArea || screen.getDisplayMatching(b).workArea;
+    const placement = characterPlacement(a, size, b, side === "left" ? a.x : a.x + a.width - size, a.y + a.height - b.height);
+    win.setBounds(placement.bounds);
+    artShift = placement.artShift;
+    dockSide = side;
+    facing = side;
+    if (hostArea) {
+      settings.update({ hostOffsetX: side === "left" ? a.width - size : 0, hostOffsetY: 0, hostDock: side });
+    } else {
+      settings.update({ x: placement.bounds.x, y: placement.bounds.y, hostDock: side });
+    }
+    publish();
+  }
+
+  function recall() {
+    if (!enabled) setEnabled(true);
+    else show();
+  }
+
+  function setEnabled(next) {
+    const val = Boolean(next);
+    if (enabled === val) return snapshot();
+    enabled = val;
+    if (enabled) show();
+    else hideWindow();
+    publish();
+    return snapshot();
+  }
+
+  function copyCompactPrompt() {
+    try {
+      const text = buildHighFidelityCompactPrompt({ customTemplate: settings.get("compactPromptTemplate") });
+      clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function openContextPage() {
+    if (!enabled) setEnabled(true);
+    apply({ bubbleOn: true, bubblePage: "context" });
+    show();
+  }
+
+  function dragMove(point) {
+    if (!drag || !win || win.isDestroyed()) return;
+    const p = point || drag.last;
+    const dx = p.x - drag.point.x;
+    const dy = p.y - drag.point.y;
+    drag.last = p;
+    if (!drag.moved && Math.hypot(dx, dy) <= 8) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      sm.handleDragStart();
+    }
+    const a = hostArea || screen.getDisplayNearestPoint(p).workArea;
+    const size = displayScale || settings.get("scale");
+    const placement = characterPlacement(a, size, drag.bounds, drag.visualX + dx, drag.bounds.y + dy);
+    win.setBounds(placement.bounds);
+    artShift = placement.artShift;
+    dockSide = "";
+    facing = placement.visualX + size / 2 < a.x + a.width / 2 ? "left" : "right";
+    send("widget:pose", { artShift, dockSide, facing });
+  }
+
+  const trusted = (e) => win && !win.isDestroyed() && e.sender === win.webContents;
+
+  const ipcHandlers = {
+    get: (e) => (trusted(e) ? snapshot() : null),
+    settings: (e, v) => (trusted(e) ? apply(v) : null),
+    copyCompact: (e) => (trusted(e) ? copyCompactPrompt() : false),
+    audio: (e, type) => (trusted(e) && ["press", "release"].includes(type) ? audio.acquireAudio(type) : null),
+    pointer: (e, payload) => {
+      const action = typeof payload === "string" ? payload : payload?.action;
+      const raw = payload?.point;
+      const point =
+        raw && Number.isFinite(raw.x) && Number.isFinite(raw.y) && Math.abs(raw.x) < 100000 && Math.abs(raw.y) < 100000
+          ? { x: raw.x, y: raw.y }
+          : null;
+      if (!trusted(e) || !win) return { moved: false };
+      if (action === "down") {
+        clearInterval(dragTimer);
+        win.setIgnoreMouseEvents(false);
+        const start = point || screen.getCursorScreenPoint();
+        const sz = displayScale || settings.get("scale");
+        drag = {
+          point: start,
+          last: start,
+          bounds: { ...win.getBounds(), ...bounds(sz) },
+          visualX: win.getBounds().x + (bounds(sz).width - sz) / 2 + artShift,
+          moved: false,
+        };
+        sm.handlePointerDown();
+      } else if (action === "move" && point) {
+        dragMove(point);
+      } else if (action === "up" || action === "cancel") {
+        clearInterval(dragTimer);
+        dragTimer = null;
+        if (!drag) return { moved: false };
+        dragMove();
+        const moved = drag.moved;
+        drag = null;
+        if (moved) {
+          const size = displayScale || settings.get("scale");
+          const old = { ...win.getBounds(), ...bounds(size) };
+          const area = hostArea || screen.getDisplayMatching(old).workArea;
+          let visualX = old.x + (old.width - size) / 2 + artShift;
+          let y = old.y;
+          if (settings.get("snap")) ({ visualX, y } = snapToEdges(area, size, old.height, visualX, y));
+          const placement = characterPlacement(area, size, old, visualX, y);
+          win.setBounds(placement.bounds);
+          artShift = placement.artShift;
+          dockSide =
+            Math.abs(visualX - area.x) < 2
+              ? "left"
+              : Math.abs(visualX + size - area.x - area.width) < 2
+                ? "right"
+                : "";
+          facing = visualX + size / 2 < area.x + area.width / 2 ? "left" : "right";
+          if (hostArea) {
+            settings.update({
+              hostDock: dockSide,
+              hostOffsetX: Math.max(0, hostArea.x + hostArea.width - placement.visualX - size),
+              hostOffsetY: Math.max(0, hostArea.y + hostArea.height - placement.bounds.y - old.height),
+            });
+          } else {
+            settings.update({ x: placement.bounds.x, y: placement.bounds.y });
+          }
+        }
+        sm.handlePointerUp();
+        return { moved };
+      } else if (action === "pet") {
+        sm.handlePetting();
+      }
+      return { moved: !!drag?.moved };
+    },
+    hit: (e, interactive) => {
+      if (trusted(e) && win && !drag) win.setIgnoreMouseEvents(settings.get("clickThrough") || interactive !== true, { forward: true });
+    },
+    command: (e, command) => {
+      if (!trusted(e)) return;
+      if (command === "settings") onOpenSettings?.();
+      else if (command === "menu") onOpenMenu?.();
+      else if (command === "reset") reset();
+      else if (command === "dock-left") dock("left");
+      else if (command === "dock-right") dock("right");
+      else if (command === "show-bubble") apply({ bubbleOn: true });
+      else if (command === "preview-reaction") send("widget:reaction", {});
+      else if (command === "quota-refresh") quotaAdapter.openNativeQuota().catch(() => {});
+      else if (command === "refresh") {
+        adapter.scan();
+        quotaAdapter.tick();
+        contextMonitor.scan();
+        publish();
+      }
+    },
+  };
+
+  const onResume = () => {
+    if (!enabled) return;
+    drag = null;
+    hostLayout = null;
+    foreground.stop();
+    show();
+    publish();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send("widget:force-repaint");
+      win.webContents.invalidate();
+    }
+  };
+  const onDisplayMetrics = () => {
+    if (enabled && settings.get("hostWindowOnly")) {
+      syncVisibility();
+      publish();
+    }
+  };
+
+  function start() {
+    if (started) return;
+    started = true;
+    quitting = false;
+
+    ipcMain.handle("widget:get", ipcHandlers.get);
+    ipcMain.handle("widget:settings", ipcHandlers.settings);
+    ipcMain.handle("widget:copy-compact", ipcHandlers.copyCompact);
+    ipcMain.handle("widget:pointer", ipcHandlers.pointer);
+    ipcMain.handle("widget:audio", ipcHandlers.audio);
+    ipcMain.on("widget:hit", ipcHandlers.hit);
+    ipcMain.on("widget:command", ipcHandlers.command);
+
+    quotaAdapter.on("change", () => { syncQuotaState(); publish(); });
+    contextMonitor.on("change", publish);
+    sm.subscribe(publish);
+    foreground.on("change", () => { if (syncVisibility() !== false) publish(); });
+    adapter.on("turnDone", (step) => {
+      const recorded = ledger.recordStep(step);
+      running.delete(step.sessionId + ":" + step.step_index);
+      if (!step.historical) {
+        sm.setPersistentState(running.size ? "thinking" : "idle");
+        syncQuotaState();
+        contextMonitor.scan();
+      }
+      if (recorded) {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => ledger.save(), 1000);
+        if (!step.historical && !recorded.updated) {
+          sm.handleTurnSuccess();
+          send("widget:step", recorded);
+        }
+      }
+    });
+    adapter.on("turnRunning", (s) => {
+      if (!s.historical) {
+        running.add(s.sessionId + ":" + s.stepIndex);
+        sm.setPersistentState("thinking");
+      }
+    });
+    adapter.on("turnError", (s) => {
+      running.delete(s.sessionId + ":" + s.stepIndex);
+      if (!s.historical) sm.setPersistentState("error");
+    });
+    adapter.on("status", (st) => {
+      source = st;
+      if (!st.online) sm.setPersistentState("offline");
+      else if (sm.persistentState === "offline") sm.setPersistentState(running.size ? "thinking" : "idle");
+      syncQuotaState();
+      publish();
+    });
+
+    contextMonitor.setThresholds(settings.get("contextWarnPercent"), settings.get("contextCritPercent"));
+    if (!sharedContextMonitor) contextMonitor.start();
+    audio.setEnabled(settings.get("sound"));
+    audio.setVolume(settings.get("volume"));
+    audio.setPreset(settings.get("soundSet"));
+    adapter.start();
+    quotaAdapter.start();
+
+    try { globalShortcut.register("CommandOrControl+Alt+G", recall); } catch {}
+    try { globalShortcut.register("CommandOrControl+Alt+Shift+G", () => { apply({ clickThrough: false }); recall(); }); } catch {}
+
+    if (enabled) createWindow();
+
+    recoveryTimer = setInterval(() => {
+      if (!enabled) return;
+      if (!win || win.isDestroyed()) { show(); return; }
+      if (settings.get("hostWindowOnly")) foreground.start(win.getNativeWindowHandle());
+    }, 2000);
+    uptimeCheckTimer = setInterval(() => {
+      const uptime = process.uptime();
+      if (uptime > 7200) visualCheckInterval = 120000;
+      else if (uptime > 3600) visualCheckInterval = 60000;
+    }, 300000);
+    visualTimer = setInterval(async () => {
+      if (!enabled || visualChecking || drag || !win || win.isDestroyed() || !win.isVisible() || (settings.get("hostWindowOnly") && !hostArea)) return;
+      if (Date.now() - lastVisualCheck < visualCheckInterval) return;
+      lastVisualCheck = Date.now();
+      visualChecking = true;
+      const checked = win;
+      try {
+        const healthy = await Promise.race([
+          checked.webContents.executeJavaScript(
+            `(()=>{const face=document.querySelector('.agy-face');if(!face)return false;const r=face.getBoundingClientRect();if(r.width<20||r.height<20)return false;return [...face.querySelectorAll('img')].some(img=>img.complete&&img.naturalWidth>0&&Number(getComputedStyle(img).opacity)>0);})()`
+          ),
+          new Promise((_, reject) => { const t = setTimeout(() => reject(Error("renderer-check-timeout")), 4000); t.unref(); }),
+        ]);
+        if (!healthy) { recoveryLog("invalid-character-layout-recreate"); checked.destroy(); return; }
+        const frame = await Promise.race([
+          checked.webContents.capturePage(),
+          new Promise((_, reject) => { const t = setTimeout(() => reject(Error("capture-timeout")), 4000); t.unref(); }),
+        ]);
+        const pixels = frame.toBitmap();
+        let opaque = 0;
+        for (let i = 3; i < pixels.length; i += 64) if (pixels[i] > 32) opaque++;
+        blankFrames = opaque < 32 ? blankFrames + 1 : 0;
+        if (blankFrames >= 2 && win === checked && !checked.isDestroyed()) {
+          recoveryLog("blank-surface-recreate opaque=" + opaque);
+          checked.destroy();
+        }
+      } catch (err) {
+        if (win === checked && !checked.isDestroyed()) {
+          recoveryLog("surface-check-recreate " + err.message);
+          checked.destroy();
+        }
+      } finally {
+        visualChecking = false;
+      }
+    }, 15000);
+
+    powerMonitor.on("resume", onResume);
+    powerMonitor.on("unlock-screen", onResume);
+    screen.on("display-removed", reset);
+    screen.on("display-metrics-changed", onDisplayMetrics);
+  }
+
+  function stop() {
+    quitting = true;
+    clearInterval(visualTimer);
+    clearInterval(uptimeCheckTimer);
+    clearInterval(recoveryTimer);
+    clearInterval(dragTimer);
+    clearTimeout(saveTimer);
+    powerMonitor.removeListener("resume", onResume);
+    powerMonitor.removeListener("unlock-screen", onResume);
+    screen.removeListener("display-removed", reset);
+    screen.removeListener("display-metrics-changed", onDisplayMetrics);
+    foreground.stop();
+    adapter.stop();
+    quotaAdapter.stop();
+    if (!sharedContextMonitor) contextMonitor.stop();
+    sm.destroy();
+    ledger.save();
+    hideWindow();
+  }
+
+  return {
+    start,
+    stop,
+    setEnabled,
+    isEnabled: () => enabled,
+    getSnapshot: snapshot,
+    apply,
+    dock,
+    reset,
+    recall,
+    openContextPage,
+    copyCompactPrompt,
+    previewReaction: () => send("widget:reaction", {}),
+    refresh: () => { adapter.scan(); quotaAdapter.tick(); contextMonitor.scan(); publish(); },
+    openNativeQuota: () => quotaAdapter.openNativeQuota().catch(() => {}),
+  };
+}
+
+module.exports = { createCatWidgetService };

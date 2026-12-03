@@ -192,3 +192,14 @@ test("relaunch still refuses to force-kill and waits for the observed pids", () 
   assert.doesNotMatch(script, /Stop-Process|Kill\(/);
   assert.match(script, /AddSeconds\(45\)/);
 });
+
+test("host-down backoff lengthens idle polling delay and resets when host returns", async () => {
+  const { guard, state } = makeGuard({ intervalMs: 60000 });
+  await guard.tick();
+  assert.equal(guard._nextDelay(), 60000);
+  await guard.tick();
+  assert.equal(guard._nextDelay(), 120000);
+  state.found = { port: 5, target: { webSocketDebuggerUrl: "ws://127.0.0.1:5/x" } };
+  await guard.tick();
+  assert.equal(guard._nextDelay(), 60000);
+});

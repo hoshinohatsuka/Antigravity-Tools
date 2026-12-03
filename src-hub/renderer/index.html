@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: http://127.0.0.1:* data:; media-src 'self' file: http://127.0.0.1:* blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
+  <title>Antigravity-tools · 改造你的 Antigravity</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="shell">
+    <nav class="rail" aria-label="功能分区">
+      <div class="brand">
+        <img class="brand-icon" src="../../assets/brand/app-icon-256.png" alt="Antigravity-tools">
+        <div>
+          <p class="eyebrow">ANTIGRAVITY-TOOLS</p>
+          <h1>改造你的 Antigravity</h1>
+        </div>
+      </div>
+
+      <div class="host-pill" id="host-pill">
+        <span class="dot" id="host-dot"></span>
+        <div class="host-pill-text">
+          <strong id="host-title">检测宿主中</strong>
+          <small id="host-status">等待 Antigravity</small>
+        </div>
+      </div>
+
+      <div class="nav-list" role="tablist">
+        <button class="nav-btn" data-tab="wallpaper" role="tab" aria-selected="true">🖼 壁纸与视频</button>
+        <button class="nav-btn" data-tab="colors" role="tab">🎨 UI 配色与主题</button>
+        <button class="nav-btn" data-tab="greetings" role="tab">💬 欢迎语定制</button>
+        <button class="nav-btn" data-tab="context" role="tab">📊 上下文与配额</button>
+        <button class="nav-btn" data-tab="pets" role="tab">🐾 双桌宠管理</button>
+        <button class="nav-btn" data-tab="system" role="tab">⚙ 连接与系统</button>
+      </div>
+
+      <div class="rail-quick">
+        <label class="quick-switch"><span>界面改造总开关</span><input type="checkbox" id="quick-skin"></label>
+        <label class="quick-switch"><span>星语猫娘桌宠</span><input type="checkbox" id="quick-cat"></label>
+        <label class="quick-switch"><span>哈基米桌宠</span><input type="checkbox" id="quick-hachimi"></label>
+      </div>
+
+      <div class="rail-footer">
+        <span id="version-badge">v0.4.0</span>
+        <span id="saved-toast" role="status"></span>
+      </div>
+    </nav>
+
+    <section class="controls">
+      <!-- TAB 1: 壁纸与视频 -->
+      <div class="tab-panel" data-panel="wallpaper">
+        <div class="card">
+          <h2>皮肤与壁纸总控</h2>
+          <label class="toggle"><span>启用 Antigravity 界面改造</span><input type="checkbox" id="skin-enabled"></label>
+          <label class="toggle"><span>显示动态/静态背景壁纸</span><input type="checkbox" id="wallpaper-enabled"></label>
+          <p class="hint">独立环境层，随时关闭无损恢复原样，不修改任何 Antigravity 安装文件。</p>
+        </div>
+
+        <div class="card">
+          <h2>多格式媒体库（PNG / JPG / WebP / GIF / AVIF / MP4 / WebM）</h2>
+          <div class="row">
+            <input id="wallpaper-path-input" type="text" placeholder="粘贴本地图片、GIF、视频或文件夹路径">
+            <button id="add-path" class="btn-primary">导入</button>
+          </div>
+          <div class="row">
+            <button id="pick-files" class="btn">选择图片 / GIF / 视频</button>
+            <button id="pick-folder" class="btn">导入文件夹</button>
+          </div>
+          <label class="toggle compact"><span>内置默认壁纸参与轮播</span><input type="checkbox" id="include-builtin"></label>
+          <div id="wallpaper-list" class="media-list" role="list"></div>
+          <p id="wallpaper-note" class="hint">原位引用不复制文件：图片/GIF ≤ 50MB，视频流式支持 ≤ 500MB。</p>
+        </div>
+
+        <div class="card">
+          <h2>图文视频混排轮播 &amp; 视频控制</h2>
+          <label class="toggle"><span>开启自动轮播</span><input type="checkbox" id="rotation-enabled"></label>
+          <div class="segmented" id="rotation-order-group">
+            <button data-rotation-order="sequential">顺序轮播</button>
+            <button data-rotation-order="random">随机切换</button>
+          </div>
+          <div class="segmented" id="video-advance-group" style="margin-top:8px">
+            <button data-video-advance="ended">视频播完切下一项</button>
+            <button data-video-advance="timer">统一按定时分钟切</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <label class="inline-num">图片/定时(分)<input id="rotation-interval" type="number" min="1" max="240" value="15"></label>
+            <button id="prev-wallpaper" class="btn">上一项</button>
+            <button id="next-wallpaper" class="btn">下一项</button>
+          </div>
+          <div class="divider"></div>
+          <label class="toggle compact"><span>视频壁纸默认静音</span><input type="checkbox" id="video-muted"></label>
+          <label class="slider-row"><span>视频音量 <output id="video-vol-out">40%</output></span><input id="video-volume" type="range" min="0" max="100" value="40"></label>
+          <label class="toggle compact"><span>Antigravity 最小化/切后台时自动暂停视频</span><input type="checkbox" id="video-pause-hidden"></label>
+        </div>
+
+        <div class="card">
+          <h2>显示模式与画幅微调</h2>
+          <label class="sub-label">AI 回复阅读模式</label>
+          <div class="segmented">
+            <button data-output-mode="transparent">输出全透明</button>
+            <button data-output-mode="glass">分段磨砂玻璃</button>
+          </div>
+          <label class="sub-label">壁纸适配</label>
+          <div class="segmented">
+            <button data-fit="adaptive">适配窗口</button>
+            <button data-fit="contain">完整显示</button>
+            <button data-fit="cover">填满裁切</button>
+          </div>
+          <div class="row-between" style="margin-top:10px">
+            <span class="sub-label" style="margin:0">拖动右侧预览可微调焦点</span>
+            <button id="center-wallpaper" class="btn-sm">居中复位</button>
+          </div>
+          <label class="slider-row"><span>水平位置</span><input id="pos-x" type="range" min="0" max="100" value="50"></label>
+          <label class="slider-row"><span>垂直位置</span><input id="pos-y" type="range" min="0" max="100" value="50"></label>
+          <label class="slider-row"><span>缩放 <output id="zoom-out">100%</output></span><input id="zoom" type="range" min="100" max="200" value="100"></label>
+          <label class="slider-row"><span>壁纸可见度 <output id="opacity-out">55%</output></span><input id="opacity" type="range" min="0" max="100" value="55"></label>
+          <label class="slider-row"><span>暗色遮罩 <output id="scrim-out">12%</output></span><input id="scrim" type="range" min="0" max="60" value="12"></label>
+        </div>
+      </div>
+
+      <!-- TAB 2: UI 配色与主题 -->
+      <div class="tab-panel" data-panel="colors" hidden>
+        <div class="card">
+          <h2>深浅色实时跟随 &amp; UI 颜色选择器</h2>
+          <label class="toggle"><span>启用自定义 UI 与组件配色</span><input type="checkbox" id="ui-color-enabled"></label>
+          <p class="hint">自动侦测 Antigravity 的深色/浅色主题切换并瞬间同步对应调色盘，代码编辑器与终端语法高亮始终受保护。</p>
+          <div class="preset-grid" id="preset-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2 style="margin:0">正在编辑调色盘</h2>
+            <div class="segmented compact-seg">
+              <button data-edit-mode="dark" aria-pressed="true">🌙 深色模式</button>
+              <button data-edit-mode="light">☀ 浅色模式</button>
+            </div>
+          </div>
+          <p class="hint" id="host-theme-note">宿主当前主题：待检测</p>
+
+          <div class="color-grid">
+            <div class="color-item">
+              <div class="color-head"><span>1. 侧边栏与顶栏底色</span><input type="color" id="col-sidebarBg"></div>
+              <label class="slider-row"><span>不透明度 <output id="out-sidebarAlpha">96%</output></span><input type="range" id="col-sidebarAlpha" min="10" max="100"></label>
+            </div>
+            <div class="color-item">
+              <div class="color-head"><span>2. 主工作区画布底色</span><input type="color" id="col-workspaceBg"></div>
+            </div>
+            <div class="color-item">
+              <div class="color-head"><span>3. 对话输入框毛玻璃底色</span><input type="color" id="col-composerBg"></div>
+              <label class="slider-row"><span>不透明度 <output id="out-composerAlpha">72%</output></span><input type="range" id="col-composerAlpha" min="10" max="100"></label>
+            </div>
+            <div class="color-item">
+              <div class="color-head"><span>4. AI 回复阅读卡片底色</span><input type="color" id="col-readingBg"></div>
+              <label class="slider-row"><span>不透明度 <output id="out-readingAlpha">78%</output></span><input type="range" id="col-readingAlpha" min="10" max="100"></label>
+            </div>
+            <div class="color-item">
+              <div class="color-head"><span>5. 强调色 / 选中高亮与边框</span><input type="color" id="col-accentColor"></div>
+            </div>
+            <div class="color-item">
+              <div class="color-head">
+                <label class="inline-check"><input type="checkbox" id="col-textColorEnabled"><span>6. 自定义界面文字颜色（不含代码区）</span></label>
+                <input type="color" id="col-textColor">
+              </div>
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button id="reset-colors" class="btn">恢复当前预设默认色</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: 欢迎语定制 -->
+      <div class="tab-panel" data-panel="greetings" hidden>
+        <div class="card">
+          <h2>新建项目 / 新会话欢迎语替换</h2>
+          <label class="toggle"><span>启用自定义欢迎语轮换</span><input type="checkbox" id="greetings-enabled"></label>
+          <p class="hint">自动识别 Antigravity 新会话界面的 “Good to see you…” / “Hey, … what should we build today?” 并无损替换，可独立于壁纸开关。</p>
+          <div class="segmented" style="margin-top:8px">
+            <button data-greetings-order="random">随机轮换</button>
+            <button data-greetings-order="sequential">顺序轮换</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2 style="margin:0">自定义欢迎语料库（每行一条）</h2>
+            <div class="row-inline">
+              <button id="insert-user" class="btn-sm">+ {user}</button>
+              <button id="insert-time" class="btn-sm">+ {time}</button>
+            </div>
+          </div>
+          <textarea id="greetings-textarea" rows="8" placeholder="每行输入一条自定义欢迎语…"></textarea>
+          <p class="hint">支持自动提取原欢迎语中的用户名 <code>{user}</code>，以及按本地时段问候的 <code>{time}</code>（早上好/中午好/下午好/晚上好）。</p>
+          <div class="row">
+            <button id="save-greetings" class="btn-primary">保存并立即生效</button>
+            <button id="reset-greetings" class="btn">恢复默认语料</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: 上下文与配额 -->
+      <div class="tab-panel" data-panel="context" hidden>
+        <div class="card">
+          <h2>当前会话上下文窗口监控（零 Python 直读）</h2>
+          <div class="meter-box">
+            <div class="row-between">
+              <strong id="ctx-hub-model">等待活跃会话</strong>
+              <strong id="ctx-hub-pct">—</strong>
+            </div>
+            <div class="meter-track"><div class="meter-fill" id="ctx-hub-fill"></div></div>
+            <p class="hint" id="ctx-hub-detail">Gemini 主流模型原生 1M 上下文，Antigravity 客户端按模型动态分配工作窗口（256K / 512K / 1M）。</p>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="hub-copy-compact" class="btn-primary">📋 复制高保真压缩指令</button>
+            <button id="hub-open-cat-ctx" class="btn">在桌宠气泡打开</button>
+            <button id="hub-refresh-ctx" class="btn">立即刷新</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Gemini 额度窗口 &amp; 预警阈值</h2>
+          <div class="quota-grid">
+            <div><span>5 小时剩余</span><strong id="hub-q5">—</strong><small id="hub-q5-reset"></small></div>
+            <div><span>1 周剩余</span><strong id="hub-qw">—</strong><small id="hub-qw-reset"></small></div>
+          </div>
+          <div class="divider"></div>
+          <label class="toggle compact"><span>超阈值时桌宠自动弹出压缩提醒</span><input type="checkbox" id="ctx-alert-on"></label>
+          <div class="row">
+            <label class="inline-num">提醒阈值(%)<input id="ctx-warn-pct" type="number" min="30" max="95" value="70"></label>
+            <label class="inline-num">危急阈值(%)<input id="ctx-crit-pct" type="number" min="50" max="99" value="85"></label>
+          </div>
+          <label class="sub-label">高保真压缩指令模板（留空使用内置五段保真模板）</label>
+          <textarea id="compact-template" rows="6" placeholder="留空自动使用内置 /compact 五段高保真压缩清单…"></textarea>
+          <div class="row" style="margin-top:6px">
+            <button id="save-ctx-settings" class="btn-primary">保存预警与模板</button>
+            <button id="hub-quota-refresh" class="btn">刷新宿主额度</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: 双桌宠管理 -->
+      <div class="tab-panel" data-panel="pets" hidden>
+        <div class="card">
+          <h2>双桌宠同屏共存总控</h2>
+          <label class="toggle"><span>🐱 启用星语猫娘桌宠（默认左下）</span><input type="checkbox" id="pet-cat-enabled"></label>
+          <label class="toggle"><span>🐳 启用哈基米桌宠（默认右下）</span><input type="checkbox" id="pet-hachimi-enabled"></label>
+          <p class="hint">两只桌宠已合并在同一主进程内默认同屏共存、零冲突，可自由分别开关与拖拽。</p>
+        </div>
+
+        <div class="card">
+          <h2>🐱 星语猫娘设置</h2>
+          <label class="slider-row"><span>角色大小 <output id="cat-scale-out">220px</output></span><input id="cat-scale" type="range" min="140" max="360" step="10" value="220"></label>
+          <label class="toggle compact"><span>仅在 Antigravity 窗口内显示</span><input type="checkbox" id="cat-host-only"></label>
+          <label class="toggle compact"><span>始终置顶</span><input type="checkbox" id="cat-always-top"></label>
+          <label class="toggle compact"><span>显示对话气泡</span><input type="checkbox" id="cat-bubble-on"></label>
+          <label class="toggle compact"><span>鼠标穿透（Ctrl+Alt+Shift+G 恢复）</span><input type="checkbox" id="cat-click-through"></label>
+          <label class="toggle compact"><span>开启多日 Token 统计页</span><input type="checkbox" id="cat-multiday-on"></label>
+          <div class="row">
+            <label class="inline-num">天数(1-90)<input id="cat-multiday-days" type="number" min="1" max="90" value="7"></label>
+            <label class="inline-num">结束日<input id="cat-multiday-end" type="text" placeholder="YYYY-MM-DD"></label>
+          </div>
+          <label class="toggle compact"><span>互动音效</span><input type="checkbox" id="cat-sound"></label>
+          <label class="slider-row"><span>音量 <output id="cat-vol-out">35%</output></span><input id="cat-volume" type="range" min="0" max="100" value="35"></label>
+          <div class="row" style="margin-top:8px">
+            <button id="cat-dock-left" class="btn-sm">停靠左下</button>
+            <button id="cat-dock-right" class="btn-sm">停靠右下</button>
+            <button id="cat-reset" class="btn-sm">重置位置</button>
+            <button id="cat-react" class="btn-sm">触发彩蛋表情</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>🐳 哈基米桌宠 &amp; 插件联动</h2>
+          <label class="sub-label">配色换装</label>
+          <select id="hachimi-scheme">
+            <option value="astral">星瞳紫 (Astral · 原设)</option>
+            <option value="sakura">樱桃粉 (Sakura)</option>
+            <option value="azure">苍穹蓝 (Azure)</option>
+            <option value="emerald">森灵翠 (Emerald)</option>
+            <option value="amber">流光金 (Amber)</option>
+            <option value="crimson">绯夜红 (Crimson)</option>
+            <option value="arctic">霜月银 (Arctic)</option>
+            <option value="obsidian">暗夜黑 (Obsidian)</option>
+          </select>
+          <label class="slider-row" style="margin-top:8px"><span>桌宠缩放 <output id="hachimi-scale-out">95%</output></span><input id="hachimi-scale" type="range" min="50" max="110" step="5" value="95"></label>
+          <label class="slider-row"><span>透明度 <output id="hachimi-opacity-out">100%</output></span><input id="hachimi-opacity" type="range" min="40" max="100" step="10" value="100"></label>
+          <label class="toggle compact"><span>允许自由散步</span><input type="checkbox" id="hachimi-roam"></label>
+          <label class="toggle compact"><span>开启音效</span><input type="checkbox" id="hachimi-sound"></label>
+          <label class="toggle compact"><span>鼠标完全穿透（Alt+Shift+W）</span><input type="checkbox" id="hachimi-click-through"></label>
+          <div class="row" style="margin-top:8px">
+            <button id="hachimi-reset" class="btn-sm">召唤回右下</button>
+            <button id="hachimi-stats" class="btn-sm">消耗统计</button>
+            <button id="hachimi-sub-spawn" class="btn-sm">测试子代理</button>
+            <button id="hachimi-sub-clear" class="btn-sm">清空子代理</button>
+          </div>
+          <div class="divider"></div>
+          <div class="row-between">
+            <span class="hint" id="plugin-status-text" style="margin:0">插件状态检测中…</span>
+            <button id="sync-plugin-btn" class="btn-sm">一键同步插件</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 6: 连接与系统 -->
+      <div class="tab-panel" data-panel="system" hidden>
+        <div class="card">
+          <h2>Antigravity 本机连接与启动</h2>
+          <p class="hint">仅使用本机回环调试通道，不修改 Antigravity 程序本体，关闭或卸载后完全还原。</p>
+          <div class="row">
+            <button id="sys-refresh-host" class="btn-primary">重新检测宿主</button>
+            <button id="sys-connect" class="btn">一键连接 / 修复入口</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="sys-startup" class="btn">开机自启与联动设置</button>
+            <button id="sys-open-data" class="btn">打开配置目录</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>数据目录与关于</h2>
+          <p class="hint">统一配置目录：<code id="sys-data-dir">~/.antigravity-tools</code></p>
+          <p class="hint" id="sys-migrate-info"></p>
+          <p class="hint">许可证：AGPL-3.0-or-later（保留原项目 MIT 声明与第三方归因）。</p>
+          <div class="row" style="margin-top:10px">
+            <button id="sys-disable-skin" class="btn">关闭皮肤并还原宿主</button>
+            <button id="sys-quit" class="btn-danger">全部退出 Antigravity-tools</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <main class="preview-pane">
+      <header class="preview-header">
+        <div>
+          <strong id="preview-title">实时工作台预览</strong>
+          <small id="preview-meta">拖动画面微调壁纸焦点 · 实时同步宿主</small>
+        </div>
+        <div class="segmented compact-seg">
+          <button data-preview-theme="dark" aria-pressed="true">🌙 深色预览</button>
+          <button data-preview-theme="light">☀ 浅色预览</button>
+        </div>
+        <div class="segmented compact-seg">
+          <button data-preview-view="welcome" aria-pressed="true">欢迎页</button>
+          <button data-preview-view="chat">对话页</button>
+          <button data-preview-view="art">纯壁纸</button>
+        </div>
+      </header>
+
+      <div class="mock-app" id="mock-app" data-theme="dark" data-view="welcome">
+        <div class="mock-sidebar" id="mock-sidebar">
+          <div class="mock-brand-dot">A</div>
+          <div class="mock-nav-item active" id="mock-active-item">✦ 新建对话</div>
+          <div class="mock-nav-item">📁 Antigravity-tools</div>
+          <div class="mock-nav-item">⚡ 自动化任务</div>
+          <div class="mock-nav-item">⚙ 设置</div>
+        </div>
+
+        <div class="mock-stage" id="preview-stage">
+          <img id="preview-img" alt="壁纸预览">
+          <video id="preview-video" autoplay loop muted playsinline hidden></video>
+          <div class="mock-scrim" id="preview-scrim"></div>
+
+          <div class="mock-welcome" id="mock-welcome">
+            <h3 id="mock-greeting">Good to see you, User. What's next?</h3>
+            <div class="mock-composer" id="mock-composer">
+              <span>随便输入点什么开始构建……</span>
+              <span class="mock-send" id="mock-send">↑</span>
+            </div>
+          </div>
+
+          <div class="mock-chat" id="mock-chat" hidden>
+            <div class="mock-bubble" id="mock-reading-card">
+              <strong>Antigravity</strong>
+              <p>背景壁纸、自定义配色与分段磨砂效果已实时生效；下方代码块始终保持原生护眼清晰度。</p>
+            </div>
+            <pre class="mock-code">// 编辑器与终端区域始终受保护，不被壁纸或自定义文字色污染
+export function greet(user: string) {
+  return `Welcome to Antigravity-tools, ${user}`;
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <footer class="preview-footer">
+        <span id="preview-media-name">内置默认壁纸</span>
+        <span id="preview-media-badge" class="badge">IMAGE</span>
+      </footer>
+    </main>
+  </div>
+  <script src="renderer.cjs"></script>
+</body>
+</html>

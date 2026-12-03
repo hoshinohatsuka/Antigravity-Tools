@@ -1,5 +1,5 @@
 const{test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path");
-const{SettingsManager}=require("../src/domain/settings.cjs"),{UsageLedger,localDate}=require("../src/domain/ledger.cjs"),{TranscriptAdapter}=require("../src/adapters/transcript-adapter.cjs"),{WidgetStateMachine}=require("../src/domain/state-machine.cjs"),{AudioManager}=require("../src/domain/audio-manager.cjs");
+const{SettingsManager}=require("../src/domain/settings.cjs"),{UsageLedger,localDate,parseLocalDateStrict,isValidLocalDate}=require("../src/domain/ledger.cjs"),{TranscriptAdapter}=require("../src/adapters/transcript-adapter.cjs"),{WidgetStateMachine}=require("../src/domain/state-machine.cjs"),{AudioManager}=require("../src/domain/audio-manager.cjs");
 const tmp=()=>fs.mkdtempSync(path.join(os.tmpdir(),"star-test-"));
 test("missing daily token components and unsafe aggregates remain unknown",()=>{
  const now=()=>new Date(),ledger=new UsageLedger({now});
@@ -70,4 +70,131 @@ test("oversized log lines cannot turn their tail into a model event; rotated cur
  assert.equal(a.cursors.size,1);assert(a.cursors.has(next));
  let status;a.on("status",value=>status=value);a.filePath=dir;a.scan();
  assert.equal(status.online,false);assert.equal(status.files,0);
+});
+
+test("audio acquireAudio enforces per-type cooldown without blocking paired press/release",()=>{
+ let now=1000;
+ const a=new AudioManager({enabled:true,volume:0.5,minIntervalMs:60,now:()=>now});
+ assert.ok(a.acquireAudio("press"));
+ assert.equal(a.acquireAudio("press"),null,"rapid duplicate press within 60ms must be suppressed");
+ assert.ok(a.acquireAudio("release"),"release must not be blocked by press cooldown");
+ now+=60;
+ assert.ok(a.acquireAudio("press"),"press allowed again after cooldown");
+});
+
+test("usage ledger snapshot cache updates on new steps, day rollover, and manual quota changes",()=>{
+ let day="2026-12-01T12:00:00+08:00";
+ const ledger=new UsageLedger({now:()=>new Date(day)});
+ ledger.recordStep({sessionId:"s1",step_index:1,status:"DONE",created_at:day,input_tokens:10,cache_read_tokens:5,output_tokens:3});
+ const first=ledger.getSnapshot();
+ assert.equal(first.todayTokens.total,18);
+ ledger.quotaRemainingPercent=42;
+ assert.equal(ledger.getSnapshot().quota.value,42);
+ day="2026-12-02T09:00:00+08:00";
+ const nextDay=ledger.getSnapshot();
+ assert.equal(nextDay.todaySteps,0);
+ assert.equal(nextDay.todayTokens.total,null);
+ assert.equal(nextDay.latest.id,"s1:1");
+});
+
+test("transcript adapter scanAsync parses incremental steps without blocking",async()=>{
+ const dir=tmp(),file=path.join(dir,"transcript_full.jsonl"),events=[];
+ const step={step_index:1,source:"MODEL",type:"PLANNER_RESPONSE",status:"DONE",created_at:new Date().toISOString(),input_tokens:4,cache_read_tokens:1,output_tokens:2};
+ fs.writeFileSync(file,"");
+ const a=new TranscriptAdapter({filePath:file});
+ a.on("turnDone",e=>events.push(e));
+ await a.scanAsync();
+ fs.appendFileSync(file,JSON.stringify(step)+"\n");
+ await a.scanAsync();
+ assert.equal(events.length,1);
+ assert.equal(events[0].historical,false);
+ assert.equal(events[0].input_tokens,4);
+ a.stop();
+});
+
+test("suite package versions stay synchronized, installers avoid hardcoded old DisplayVersion, and AGPL-3.0 + MIT attribution are intact",()=>{
+ const rootPkg=require("../../package.json");
+ const widgetPkg=require("../package.json");
+ const skinPkg=require("../../Antigravity-Dream-Skin/package.json");
+ const hachimiSrcPkg=require("../../Antigravity-Hachimi-Pet/src-app/package.json");
+ const hachimiPluginPkg=require("../../Antigravity-Hachimi-Pet/plugin/plugin.json");
+ const hachimiAppPkg=require("../../Antigravity-Hachimi-Pet/plugin/app/package.json");
+ assert.equal(rootPkg.version,"0.4.1");
+ assert.equal(widgetPkg.version,rootPkg.version);
+ assert.equal(skinPkg.version,rootPkg.version);
+ assert.equal(hachimiSrcPkg.version,rootPkg.version);
+ assert.equal(hachimiPluginPkg.version,rootPkg.version);
+ assert.equal(hachimiAppPkg.version,rootPkg.version);
+ assert.equal(rootPkg.license,"AGPL-3.0-or-later");
+ const lic=fs.readFileSync(path.resolve(__dirname,"../../LICENSE"),"utf8");
+ const notice=fs.readFileSync(path.resolve(__dirname,"../../NOTICE.md"),"utf8");
+ assert.match(lic,/GNU AFFERO GENERAL PUBLIC LICENSE/);
+ assert.match(notice,/Copyright \(c\) 2026 Monokumakuki/);
+ const setupCs=fs.readFileSync(path.resolve(__dirname,"../../tools/installer/SetupProgram.cs"),"utf8");
+ const startupCs=fs.readFileSync(path.resolve(__dirname,"../../tools/installer/StartupSettings.cs"),"utf8");
+ assert.ok(setupCs.includes("StartupSettings.AppVersion"));
+ assert.ok(!setupCs.includes('"DisplayVersion","0.2.13"'));
+ assert.ok(startupCs.includes('"0.4.1"'));
+});
+
+test("strict local date validation rejects nonexistent calendar dates without rolling over",()=>{
+ assert.equal(isValidLocalDate("2026-02-31"),false);
+ assert.equal(parseLocalDateStrict("2026-02-31"),null);
+ assert.equal(isValidLocalDate("2025-02-29"),false);
+ assert.equal(isValidLocalDate("2024-02-29"),true);
+ assert.equal(isValidLocalDate("2026-12-02"),true);
+ assert.equal(parseLocalDateStrict("not-a-date"),null);
+});
+
+test("multi-day settings defaults, clamping, strict date rejection, and history page fallback",()=>{
+ const file=path.join(tmp(),"settings.json");
+ const s=new SettingsManager(file);
+ assert.equal(s.get("multiDayOn"),false);
+ assert.equal(s.get("multiDayDays"),7);
+ assert.equal(s.get("multiDayEndDate"),"");
+ s.update({multiDayOn:false,multiDayDays:999,multiDayEndDate:"2026-02-31",bubblePage:"history"});
+ assert.equal(s.get("multiDayDays"),90);
+ assert.equal(s.get("multiDayEndDate"),"");
+ assert.equal(s.get("bubblePage"),"quota","history page must fall back to quota when multiDayOn is off");
+ s.update({multiDayOn:true,multiDayDays:0,multiDayEndDate:"2026-11-30",bubblePage:"history"});
+ assert.equal(s.get("multiDayDays"),1);
+ assert.equal(s.get("multiDayEndDate"),"2026-11-30");
+ assert.equal(s.get("bubblePage"),"history");
+ const reloaded=new SettingsManager(file);
+ assert.equal(reloaded.get("multiDayOn"),true);
+ assert.equal(reloaded.get("multiDayEndDate"),"2026-11-30");
+ assert.equal(reloaded.get("bubblePage"),"history");
+ s.update({multiDayOn:false});
+ assert.equal(s.get("bubblePage"),"quota");
+});
+
+test("multi-day usage ledger aggregates ranges with _byDate index, propagates null components, and rejects invalid endDate",()=>{
+ let currentNow="2026-12-10T12:00:00+08:00";
+ const ledger=new UsageLedger({now:()=>new Date(currentNow)});
+ ledger.recordStep({sessionId:"s1",step_index:1,status:"DONE",created_at:"2026-12-01T10:00:00+08:00",input_tokens:100,cache_read_tokens:50,output_tokens:20});
+ ledger.recordStep({sessionId:"s1",step_index:2,status:"DONE",created_at:"2026-12-08T10:00:00+08:00",input_tokens:10,cache_read_tokens:20,output_tokens:5});
+ ledger.recordStep({sessionId:"s1",step_index:3,status:"DONE",created_at:"2026-12-10T09:00:00+08:00",input_tokens:30,cache_read_tokens:10,output_tokens:5});
+ const snap7=ledger.getSnapshot(7,"");
+ assert.equal(snap7.multiDaySteps,2);
+ assert.deepEqual(snap7.multiDayTokens,{prompt:40,cache:30,output:10,total:80});
+ assert.equal(snap7.multiDayPartial,false);
+ assert.deepEqual(snap7.multiDayRange,{days:7,startDate:"2026-12-04",endDate:"2026-12-10"});
+ const badEnd=ledger.getSnapshot(7,"2026-02-31");
+ assert.equal(badEnd.multiDayRange.endDate,"2026-12-10");
+ // Missing component in an earlier day inside the range must mark total null and multiDayPartial true
+ ledger.recordStep({sessionId:"s1",step_index:4,status:"DONE",created_at:"2026-12-06T09:00:00+08:00",input_tokens:null,cache_read_tokens:5,output_tokens:5});
+ const partialSnap=ledger.getSnapshot(7,"");
+ assert.equal(partialSnap.multiDaySteps,3);
+ assert.equal(partialSnap.multiDayPartial,true);
+ assert.deepEqual(partialSnap.multiDayTokens,{prompt:null,cache:35,output:15,total:null});
+ // Custom endDate before partial step excludes partial step
+ const historicSnap=ledger.getSnapshot(3,"2026-12-03");
+ assert.equal(historicSnap.multiDaySteps,1);
+ assert.equal(historicSnap.multiDayPartial,false);
+ assert.deepEqual(historicSnap.multiDayTokens,{prompt:100,cache:50,output:20,total:170});
+ // Late fill clears partial state via _byDate & _snapshotCache invalidation
+ ledger.recordStep({sessionId:"s1",step_index:4,status:"DONE",created_at:"2026-12-06T09:00:00+08:00",input_tokens:15,cache_read_tokens:5,output_tokens:5});
+ const fixedSnap=ledger.getSnapshot(7,"");
+ assert.equal(fixedSnap.multiDayPartial,false);
+ assert.equal(fixedSnap.multiDayTokens.total,105);
 });

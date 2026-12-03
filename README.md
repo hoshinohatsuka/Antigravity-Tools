@@ -1,142 +1,140 @@
-# 星语 · Antigravity Star Suite
+# Antigravity-tools (v0.4.1)
 
-给 Antigravity 添一点蓝紫色星光：一个 Gemini 猫娘桌宠，以及一套可随时撤回的桌面皮肤。
+**改造你的 Antigravity** —— 一站式 Antigravity 工作台界面定制、多格式动图/视频壁纸、深浅色自动跟随双套 UI 拾色器、新建项目欢迎语轮换、零 Python 实时上下文监控、配额重置倒计时与**双桌宠同屏中枢**（星语猫娘 + 哈基米桌宠）。
 
-**两个插件独立启动、独立设置。Windows x64 本地项目，非 Google 官方产品。**
+**单主程序（`AntigravityTools.exe`）、单系统托盘总控菜单、单文件一体化安装器（`Antigravity-Tools-Setup-0.4.1-x64.exe`），双桌宠默认一左一右同屏共存。非 Google 官方产品。**
 
-<p align="center"><img src="Antigravity-Cat-Widget/assets/character-packs/gemini-star-v1/frames/idle.png" width="260" alt="星语 Gemini 猫娘桌宠"></p>
+<p align="center"><img src="assets/brand/app-icon-256.png" width="128" alt="Antigravity-tools 图标"></p>
 
-## 喵言喵语 · Cat Widget
+## ✨ 核心功能概览
 
-<p align="center"><img src="docs/images/widget-quota.png" width="300" alt="桌宠额度气泡，手动演示数据"></p>
+### 1. 统一主控中枢与单托盘管理 (`src-hub`)
+- **6 分栏一体化控制中心**：集成「壁纸与媒介」「界面配色」「欢迎语」「上下文监控」「双桌宠联动」「连接与系统」六大面板，右侧提供「实时工作台预览」（支持「欢迎页 / 对话页 / 纯壁纸」与深/浅主题即时切换预览）。
+- **单主程序 + 单系统托盘总控**：主进程统一托管皮肤引擎、星语猫娘挂件与哈基米桌宠，可独立启用/隐藏任意组件；双桌宠默认分居工作台左下与右下同屏共存。
+- **品牌焕新与无损迁移**：启用全新几何线框 `A` + 彩虹扳手光球 Win11 圆角徽章图标；首次启动自动从旧版 `~/.antigravity-dream-skin`、`~/.antigravity-cat-widget`、`~/.agy-whale-pet` 无损迁移设置、壁纸列表与 90 天用量账本至 `~/.antigravity-tools`。
 
-图中 14% / 68% 为隔离测试手动填写的演示数据，不是公开账号额度。
-
-- 半身猫娘、按压与弹性回弹、拖动、左右下角吸附和转身，支持 140–360 像素大小。
-- 额度气泡提供 **Gemini Models 5 小时 / 1 周两根额度条**；低于等于 30% 为琥珀色，低于等于 10% 为玫红色。
-- 气泡默认收起，点击展开；空闲约 6.5 秒收起，悬停暂停。四页依次是 Gemini Models、喵言喵语、今日用量、最近步骤；台词页点击角色换句。
-- 50 句中文傲娇台词、可关闭的得意与委屈彩蛋、呼吸和流光；减少动态设置可停用动态效果。
-- 桌面模式与“仅在 Antigravity 窗口内显示”模式，支持置顶、鼠标穿透、托盘唤回、重启挂件与设置撤回。
-- 按下/松开配对音效，公开版包含 **四套、八段**可明确记录许可的音效，默认静音。
-- 读取本机日志中的数值元数据，按会话和模型步骤去重，保留最近 90 天账本，不保存聊天正文。
-- 为宿主最小化恢复、休眠恢复、辅助进程失联、渲染崩溃与空白画面提供恢复处理。
-
-### 额度怎样读取
-
-挂件每次启动立即通过已登录 Antigravity 宿主自身的后台额度服务查询 **Gemini Models 的 5 小时 / 1 周剩余比例**，不自动打开 Settings → Models；设置中的“读取宿主额度”也使用相同后台路径。成功后每 30 秒查询；启动连接失败或尚未初始化时按 3、6、12、24、30 秒退避重试。并发请求去重，停止后的旧响应不会覆盖新状态。
-
-后台查询使用**未公开的宿主内部服务**，通过本机 CDP 与 React 服务结构定位，不读取或导出 API 密钥、登录令牌和聊天正文，不修改宿主安装文件。它不是 Google 承诺稳定的公开接口；宿主升级可能失配。旧版缓存仅作为兼容回退，不等于实时额度。
-
-查询失败时保留本次运行已读取的旧值并标记待更新；无数值时显示未知。切换宿主目标清空缓存，重启不从文件恢复账户额度。**本机观察时间不等于服务器更新时间**。同一宿主内切换账号后，旧值可能短暂保留直到下一次查询完成。
-
-### 其他电脑使用条件与排错
-
-- Windows 10/11 x64，Node.js 22+，按下方步骤安装依赖并编译原生辅助程序。
-- Antigravity 已运行且登录，并提供已有的 localhost CDP 调试端口。源码运行无端口时只等待；安装版可用开始菜单“一键连接 Antigravity”配置仅本机连接，需要重启时由用户保存任务后确认。
-- 设置页显示等待连接、查询失败或宿主初始化中/接口不兼容；这些状态不能当作余额为零。可点“读取宿主额度”后台重试。
-- 本次验证基于开发机当前宿主；尚未在第二台电脑及所有宿主版本、多屏/DPI环境完成验证，建议先试用。反馈时提供系统/宿主版本与上述状态，不要提交令牌或原始会话日志。
-
-也可手动分别填写两个周期比例，明确标记为手动记录。tokens 不用于推算账户余额或金额。
-
-## Dream Skin
-
+### 2. 多格式动图与视频混排壁纸 (`Antigravity-Dream-Skin`)
 <p align="center"><img src="Antigravity-Dream-Skin/assets/wallpapers/gemini-character-sheet-v1/wallpaper.png" width="900" alt="Gemini 蓝紫设定集壁纸"></p>
 
-- 蓝紫设定集壁纸与整窗配色，覆盖主内容、侧栏、标题和控件。
-- 可调壁纸可见度、遮罩、位置与 100%–200% 缩放，支持拖动预览定位、适配窗口及裁切显示。
-- 对话正文可选透明或分段玻璃；输入区域使用圆角半透明玻璃。文字颜色保留，真实代码编辑器和终端保留保护背景。
-- 自动重连；关闭开关或从托盘退出会撤销自有节点和样式。支持撤回本次调整、居中复位与恢复默认。
-- 通过宿主已有的 localhost CDP 调试端口应用页面内样式，不修改安装目录或 app.asar。
+- **全格式本地导入与文件夹轮播**：支持 `PNG / JPG / JPEG / WebP / GIF / AVIF`（单文件 ≤ 50 MB）与 `MP4 / WebM / MOV / M4V`（单文件 ≤ 500 MB），支持多文件导入或扫描整文件夹；通过魔数/头信息校验，缺损条目自动跳过并安全回退。
+- **本机流式播放 + CSP 分块兜底**：新增本机回环 `LoopbackMediaServer`（仅监听 `127.0.0.1`、256 位随机 Token 鉴权 + HTTP `206` Range 分段流式播放，不启用全局 `Page.setBypassCSP`），并在极端受限 CSP 环境下提供按 3 MB 分块注入宿主 `Blob` 的兼容兜底。
+- **图文视频混排与智能省电**：支持「视频播完自动切下一项」与「统一按定时轮换」两种混排模式（1–240 分钟可调、顺序/随机切换）；视频默认静音并支持音量滑块、窗口最小化/隐藏自动暂停播放以节省 GPU，且完整保留透明度、遮罩、缩放（100%–200%）与拖拽定位微调。
 
-## Windows 一键安装（推荐）
+### 3. 深浅色自动跟随与双套 6 组件 UI 拾色器
+- **宿主深浅色实时同步**：`theme.cjs` 实时监听 Antigravity 宿主 `<html>` / `<body>` 主题类与属性及系统 `prefers-color-scheme`，在 Antigravity 内切换 Dark / Light 模式时自动无延迟切换对应配色方案。
+- **双套 6 组件精准定制**：内置 4 套主题预设，支持分别独立配置深色主题与浅色主题的 6 大界面区域颜色及透明度：**侧边栏/顶栏**、**工作区画布**、**对话输入框毛玻璃**、**AI 回复阅读卡片**、**强调色/高亮**与**可选全局界面文字**。
+- **幂等可逆且不破环编辑器高亮**：在宿主 DOM 应用样式前拍摄原始样式/属性快照，确保多次切色不污染原值、关闭即 100% 无损还原；真实代码编辑器（`.monaco-editor`）与终端（`.xterm`）保持独立保护背景与原汁原味的语法高亮。
 
-从 [v0.2.16 发布页](https://github.com/Monokumakuki/Antigravity-Star-Suite/releases/tag/v0.2.16) 分别下载：
+### 4. 新建项目欢迎语自定义与轮换
+- 自动识别 Antigravity 新项目/新会话界面欢迎语区域（如 `Good to see you, ...`、`Hey, ... what should we build today?`）。
+- 支持添加多条自定义欢迎语料，支持顺序或随机轮换，支持动态占位符 `{user}`（自动提取宿主用户名）与 `{time}`（按时段问候语），独立开关控制，关闭即无损还原原始文本。
 
-- `StarWidget-Setup-0.2.16-x64.exe`：星语桌宠挂件。
-- `DreamSkin-Setup-0.2.16-x64.exe`：织梦壁纸皮肤。
+### 5. 零 Python 实时上下文监控 & 高保真压缩助手 (`shared/context-monitor.cjs`)
+- **内置 SQLite 直读，无需 Python**：基于 Electron 45 / Node 24 内置 `node:sqlite` 直接只读解析本机 Antigravity 会话库 `gen_metadata` 与 `steps`（结合 `transcript_full.jsonl` 模型标签与缓存命中率），实时显示当前精确**已用 Token / 当前工作窗口上限**（并标注 Gemini 2.5 / 3 / 4 原生 1M 上下文与历史 1.5 Pro 2M 说明，以及 `/compact` 检查点后的瞬时重置）。
+- **挂件气泡集成与高保真压缩模板**：在星语猫娘气泡新增「当前上下文」进度页与标题栏 `CTX XX%` 状态角标，支持 70%（琥珀提醒）/ 85%（玫红预警）自动提示，并提供一键复制五段式高保真 `/compact` 压缩指令（支持自定义模板）。
 
-双击后保留“安装后自动配置 Antigravity 连接（推荐）”，按需勾选“打开 Antigravity 时联动启动”，再点“一键安装”。首次若提示重启，请先保存宿主任务，再同意正常重启；不会强制结束。以后从桌面 **Antigravity（星语连接）** 打开宿主即可，不需要输入端口或命令。每个安装包独立包含 Electron，无需 Node.js、npm 或编译工具。需要 Windows 10/11 x64 与系统自带的 .NET Framework 4.x；不支持 macOS/Linux 或原生 Windows ARM64 安装。程序安装到当前用户目录，不需要管理员权限。
+### 6. 星语猫娘 · Cat Widget (`Antigravity-Cat-Widget`)
+<p align="center"><img src="docs/images/widget-quota.png" width="300" alt="桌宠额度气泡演示"></p>
 
-安装页两项均为可选，首次默认关闭：
+*(演示图中的 14% / 68% 为隔离测试数据，不代表公开账号额度)*
 
-- **开机登录后自动启动**：通过当前用户的 Windows 登录启动项，后台启动插件。
-- **打开 Antigravity 时联动启动**：登录后运行后台检测程序，每2秒查看同一Windows会话内的Antigravity进程。检测到宿主从未运行变为运行时，后台启动插件；壁纸联动时自动启用皮肤。宿主已运行时启用该功能也会触发一次。进程联动与宿主安装路径无关；推荐连接配置另外会备份并修改能识别的当前用户启动快捷方式，不修改宿主安装文件。
+- **交互半身桌宠**：按压弹性回弹、拖拽定位、左右下角智能吸附、尺寸缩放（140–360 px）、桌面/宿主页内跟随、置顶与鼠标穿透切换（`Ctrl+Alt+G` 唤回，`Ctrl+Alt+Shift+G` 解除穿透）；含 96 句傲娇/状态/彩蛋台词与 4 套 8 段许可音效。
+- **双通道配额读取与重置倒计时**：通过本机已登录宿主的内部后台接口及 Language Server RPC 双通道兜底，实时提取 **Gemini Models 5 小时 / 1 周配额剩余比例及重置倒计时**，每 30 秒高对比度刷新；低于 30% 显示琥珀色、低于 10% 显示玫红色。
+- **90 天本地用量账本与第 5 页多日统计**：按会话和模型步骤去重累计用量（不保存聊天正文），支持开启「多日用量统计页」查看 1–90 天任意连续区间的历史统计（含严格日历校验与字段缺失标记），并在最近步骤页面追踪明细。
 
-两个选项可独立勾选。开始菜单 → Antigravity Star Suite → 对应插件 → **启动设置**可随时关闭。只启用开机启动时，启动辅助程序随后退出；启用联动时它持续低频检查。不自动关闭已启动插件，也不会在用户手动退出插件后反复拉起；再次关闭并打开宿主才触发下一次。
+### 7. 哈基米桌宠 · Hachimi Pet (`Antigravity-Hachimi-Pet`)
+- **物理骨骼与多配色星瞳猫娘**：提供 8 套配色（支持按模型自动匹配或手动切换）的 2D 物理骨骼猫娘 HUD，内置呼吸、眨眼、拖拽、鼠标凝视、摸头/戳击互动与语音交互。
+- **`/swarm` 多子代理编队 & Hooks/MCP 联动**：实时监听对话转录与子代理创建/销毁状态，多代理协作时分身天降陪跑、完成后退场或进入休眠；内置 MCP 工具（`hachimi_pet_notify`）与 Antigravity Hooks（支持通过一体化安装器一键同步至 `~/.gemini/config/plugins/hachimi-pet`）。
 
-Windows 设置 → 应用中可分别卸载；也可用开始菜单里的卸载入口。卸载移除启动项与自有快捷方式，保留用户设置/账本。安装包目前**未做代码签名**，Windows可能显示未知发布者提示；请核对发布来源及随包 `SHA256SUMS.txt`，不要全局关闭安全防护。
+---
 
-安装版新增“一键连接”：自动定位宿主并配置仅本机CDP、动态分配端口；为能识别的桌面/开始菜单/任务栏快捷方式备份原文件并配置启动参数，并创建保证可用的专用桌面入口。系统级或锁定的快捷方式可能无法修改，请使用新入口。可以在“连接与启动设置”里点“恢复原启动方式”；你后来手动改过的快捷方式会保留。连接配置由两个插件共享，恢复会影响两者的宿主连接。宿主内部结构升级仍可能影响额度/皮肤，不能保证任意版本兼容。尚未完成第二台电脑、所有DPI和多屏环境验收。
+## 📦 Windows 一键安装（推荐 · v0.4.1）
 
-### 宿主升级后的自动恢复
+请前往 [Releases v0.4.1 发布页](https://github.com/hoshinohatsuka/Antigravity-Tools/releases/tag/v0.4.1) 下载一体化安装包：
 
-从 0.2.15 起，两个插件都带宿主连接守护，不再需要升级后手动点修复：
+- `Antigravity-Tools-Setup-0.4.1-x64.exe`：单文件 Windows x64 安装包（内含锁定版 Electron 45 运行时，同时集成 `Antigravity-tools` 主控台、Dream Skin 引擎、Cat Widget、Hachimi Pet 以及可选同步安装的 `/hachimi` Antigravity 插件，无需额外安装 Node.js 或 Python）。
+- `SHA256SUMS.txt`：安装包的 SHA-256 校验值清单。
 
-- 宿主升级把快捷方式改回不带参数时，守护会把连接参数补回已识别的桌面/开始菜单/任务栏入口，改动前的文件备份在本机 `%LOCALAPPDATA%\AntigravityStarSuite\HostConnection\backups`。
-- 升级脚本刚拉起一个不带参数的宿主时，守护会正常关闭这一次实例并按连接参数重启一次；宿主拒绝退出时不强制结束，只提示重开一次。
-- 两个插件共用 `guard.lock` 互斥，只有一个会执行修复与重启；重启只等待自己识别到的进程号，不会误伤新实例。守护日志在 `%LOCALAPPDATA%\AntigravityStarSuite\HostConnection\guard.log`。
+### 安装向导与系统需求
+- **运行环境**：Windows 10 / 11 x64 与系统自带 .NET Framework 4.x（当前主要实机宿主适配基线为 Antigravity 2.28.0 / 2.34.x；安装到当前用户目录，无需管理员权限）。
+- **安装可选配置**：
+  - **同时部署哈基米 Antigravity 插件 (`/hachimi`)**：可选将 Hooks / MCP / 技能插件同步至 `%USERPROFILE%\.gemini\config\plugins\hachimi-pet`。
+  - **安装后自动配置 Antigravity 本机连接（推荐）**：自动定位宿主并为可识别的当前用户快捷方式备份原文件后追加仅限 `127.0.0.1` 的动态调试参数，创建桌面 **「Antigravity（星语连接）」** 快捷方式，不修改 Antigravity 安装目录文件。
+  - **开机自动启动 / 打开 Antigravity 时联动启动**：均支持安装时按需勾选，或随后随时在开始菜单 **「启动设置」** 中开关与卸载清理。
+- **安全与卸载提示**：安装包目前未购置商业代码签名，Windows SmartScreen 可能提示未知发布者，请下载前核对 `SHA256SUMS.txt`。可通过「Windows 设置 → 应用」或开始菜单卸载入口一键卸载（保留用户个人配置与用量账本）。详细构建与卸载说明见 [安装说明](docs/INSTALLERS.md)。
 
-详细构建和卸载边界见 [安装说明](docs/INSTALLERS.md)。
+---
 
-## 从源码运行
+## 🛠️ 从源码运行与验证
 
-需要 Windows 10/11 x64、Node.js 22 或更新版本，以及已安装并运行的 Antigravity。原生辅助程序使用 Windows 自带 .NET Framework C# 编译器。当前实机适配基于 **Antigravity 2.28.0**；宿主更新可能改变页面结构和缓存字段。
+环境要求：Windows 10/11 x64、**Node.js 22.13+ 或 Node.js 24+**（推荐 Node 24 LTS，确保内置 `node:sqlite` 开箱即用）、系统自带 `.NET Framework 4.x` (`csc.exe`)。
 
 ```powershell
-git clone https://github.com/Monokumakuki/Antigravity-Star-Suite.git
-cd Antigravity-Star-Suite
+git clone https://github.com/hoshinohatsuka/Antigravity-Tools.git
+cd Antigravity-Tools
 npm ci
 npm run build:native
-npm run start:widget
-npm run start:skin
+npm start
 ```
 
-`npm ci` 会下载锁定的 Electron 运行时。若 npm 环境禁止安装脚本，需自行完成 Electron 安装，不能只运行 `npm ci --ignore-scripts` 后直接启动。
-
-皮肤面板中打开“应用到 Antigravity”。宿主没有可用的本地调试端口时，面板显示等待连接。安装版可点“一键连接 Antigravity”修复；源码版可由守护自动补回已识别快捷方式的连接参数，未识别入口时需自行准备宿主连接。安装版也不会强制结束任务或修改宿主安装文件。两个程序可独立使用。
-
-快捷键：`Ctrl+Alt+G` 唤回挂件；`Ctrl+Alt+Shift+G` 关闭鼠标穿透。右键角色或使用系统托盘打开设置。关闭皮肤控制面板时，已启用的皮肤留在托盘；选择“退出并恢复原样”才会彻底退出。
-
-源码仓库不含运行时和EXE；Release另提供两个独立安装包，内含运行环境。源码用户仍需安装Node.js并编译原生辅助程序。
-
-## 配置、隐私与撤销
-
-| 数据 | 位置 |
-| --- | --- |
-| 挂件设置与数值账本 | `%USERPROFILE%/.antigravity-cat-widget/` |
-| 皮肤设置 | `%USERPROFILE%/.antigravity-dream-skin/` |
-| 本机原始日志（只读） | `%USERPROFILE%/.gemini/antigravity/brain/` |
-
-项目不向外部上传会话内容，不存储 API 密钥或登录令牌。数值账本、启动/恢复日志和 Electron 自身缓存保存在本机。自动化验收输出位于 `evidence/`，不提交 Git。
-
-卸载前从两个托盘退出；皮肤正常退出会还原页面。强制结束导致临时样式残留时，刷新/重开宿主可清除。删除项目目录即可移除程序；保留或自行备份上述用户目录可保留设置。源码运行默认不注册开机启动。安装版仅在用户勾选时注册对应登录启动项，支持在启动设置中关闭。
-
-## 开发与验证
-
+### 常用开发命令
 ```powershell
-npm test
-npm run verify:runtime
+npm test                   # 运行全部 91 项核心单元测试（账本/迁移/上下文/皮肤/安全/协同）
+npm run build:icons        # 基于 assets/brand/antigravity-tools-source.jpg 重建多帧 .ico 图标
+npm run build:installers   # 构建一体化安装包 dist/installers/Antigravity-Tools-Setup-<ver>-x64.exe
+npm run verify:installers  # 无头隔离沙箱实机校验（安装/启动主控台/切换预览/哈基米端口/卸载）
+npm run verify:runtime     # 运行隔离 Electron 与 Edge 运行时回归检查（需本机 Edge）
+npm run install:hachimi-plugin # 单独同步 /hachimi 插件到 ~/.gemini/config/plugins/hachimi-pet
 ```
 
-单元测试覆盖额度缓存、去重与增量日志、异常数值、状态机、配置、宿主几何和连接生命周期等。运行检查需要本机 Microsoft Edge，会启动隔离的 Electron 测试窗口和受控浏览器；不会发送模型请求。运行检查与真实桌面合成、长期跨屏稳定性不是同一验证范围。
+> 亦可单独运行或调试子模块：`npm run start:widget`、`npm run start:skin`、`npm run start:hachimi`，或直接双击根目录 `启动 Antigravity-tools.cmd`。
+
+---
+
+## ⚙️ 配置路径、快捷键与隐私边界
+
+| 数据内容 | 本机存储位置 |
+| --- | --- |
+| 统一配置、皮肤/双套颜色、欢迎语、90 天用量账本与缓存 | `%USERPROFILE%\.antigravity-tools\` |
+| 旧版数据无损迁移来源（首次只读复制，不删除原文件） | `%USERPROFILE%\.antigravity-dream-skin\`、`~/.antigravity-cat-widget\`、`~/.agy-whale-pet\` |
+| Antigravity 对话数据库与日志（只读解析上下文/用量） | `%USERPROFILE%\.gemini\antigravity\conversations\`、`brain\` |
+| 宿主连接快捷方式原始备份与守护日志 | `%LOCALAPPDATA%\AntigravityStarSuite\HostConnection\` |
+
+- **隐私与零侵入承诺**：绝不修改 Antigravity 官方安装包或 `app.asar`，绝不禁用全局 CSP (`Page.setBypassCSP`)，本机回环媒体服务与桥接服务严格绑定 `127.0.0.1` 且带随机会话鉴权/Origin 校验；不上传任何对话正文、API Key 或登录凭据。
+- **全局快捷键**：`Ctrl+Alt+G` 唤回桌宠挂件，`Ctrl+Alt+Shift+G` 一键取消鼠标穿透。
+
+---
+
+## 📂 目录结构
 
 ```text
-Antigravity-Cat-Widget/   桌宠、气泡、额度与数值日志适配器
-Antigravity-Dream-Skin/   控制面板、壁纸与可撤回宿主样式
-shared/                  本地 CDP、持久化与第三方 ws
-tools/                   启动、原生编译与隔离验证
+src-hub/                   Antigravity-tools 合一主控台、单托盘服务、数据迁移与工作台实时预览
+Antigravity-Cat-Widget/    星语猫娘桌宠、多日用量账本、双通道配额倒计时与气泡界面
+Antigravity-Dream-Skin/    动图/视频壁纸渲染引擎、本机 Range 流媒体服务、双套拾色器与欢迎语注入
+Antigravity-Hachimi-Pet/   哈基米物理骨骼桌宠、Electron/WebView2 桥接壳与 /hachimi 插件包
+shared/                    零 Python 上下文监控、CDP 宿主通信、连接守护与多宠协调器
+assets/brand/              Antigravity-tools 品牌多帧 .ico 与高分辨率徽章图标资源
+tools/                     一体化安装器构建、C# 启动器、多帧图标生成器与隔离沙箱验证
 ```
 
-已知边界：后台额度使用未公开内部接口，可能随版本失配；没有云端计费；没有完成 codex-maid 的全部聊天、持久记忆、多账号、预测与管理功能。Windows 原生窗口跟随已在开发机器验证，所有 DPI、多屏、虚拟桌面及数小时稳定性仍需更多反馈。欢迎通过 Issues 附上版本、重现步骤与脱敏截图。
+---
 
-## 来源与许可
+## 🙏 灵感来源与特别致谢（Inspiration & Acknowledgements）
 
-原创软件采用 [MIT](LICENSE)。**MIT 不覆盖角色、美术、品牌标识及第三方音频。** 美术来源与范围见 [ASSETS.md](ASSETS.md)，依赖和音效见 [NOTICE.md](NOTICE.md)。
+**Antigravity-tools** 的诞生站在优秀开源社区项目的肩膀上，在此向以下核心灵感来源与原项目作者致以诚挚的感谢：
 
-角色设计参考按提供者记录署名 **ZipZipPipe**；角色与设定集图片由 AI 辅助生成，保留生成提示词，不宣称 Google 官方授权或原设的再许可权。公开版未包含原作者参考图、私人截图或未确认再分发许可的 DSH 鸭叫音频。
+1. **[Monokumakuki/Antigravity-Star-Suite](https://github.com/Monokumakuki/Antigravity-Star-Suite)**  
+   由衷感谢 **Monokumakuki** 开源的 `Antigravity-Star-Suite`！本项目的整体宿主无侵入改造思路、星语猫娘挂件（`Antigravity-Cat-Widget`）、织梦壁纸引擎（`Antigravity-Dream-Skin`）、本机 CDP 后台配额抓取逻辑以及 C# Windows 安装器与宿主自愈架构，均源自 `Antigravity-Star-Suite` 的优秀设计与扎实工程实践。
+2. **[hwt675217/hachimi-pet](https://github.com/hwt675217/hachimi-pet)**  
+   由衷感谢 **hwt675217** 开源的 `hachimi-pet`！哈基米星瞳猫娘物理骨骼 HUD、丝滑的多状态与摸头物理反馈、`/swarm` 多子代理天降陪伴以及面向 Antigravity 的 Hooks / MCP 生态设计，为本项目带来了双宠同屏共舞的灵感与核心体验。
 
-交互和产品灵感来自 [codex-maid-widget](https://github.com/Feeesack/codex-maid-widget) 与 [DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)。感谢这些项目的公开实现与音效来源记录。
+### 其他上游项目与第三方致谢
+- 交互、视觉与产品灵感同时得益于 [codex-maid-widget](https://github.com/Feeesack/codex-maid-widget) 与 [DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)。
+- 第三方许可与完整归属声明见 [NOTICE.md](NOTICE.md)、[ASSETS.md](ASSETS.md) 与 [Antigravity-Hachimi-Pet/plugin/THIRD_PARTY_NOTICES.md](Antigravity-Hachimi-Pet/plugin/THIRD_PARTY_NOTICES.md)（含 Kenney 音效、`ws`、Microsoft WebView2 SDK 与词典组件等）。
 
-## 0.2.14 窗口行为更新
+---
 
-窗口模式下，挂件留在 Antigravity 上方并随它移动；其他窗口正常遮挡二者，切换应用不主动隐藏或临时置顶。宿主隐藏、最小化、关闭或空间不足时隐藏。优化拖动跟随，去除延迟位置回写。独立安装与一键连接功能保持。
+## 📄 开源许可（License）
+
+因合入了以 **AGPL-3.0-or-later** 开源的 `hachimi-pet` 核心源码与资源，整个组合项目 **Antigravity-tools**（自 v0.3.0 起）依据 **[GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)](LICENSE)** 分发。  
+原 `Antigravity-Star-Suite`（v0.1.x–v0.2.x）的 MIT 版权声明及第三方组件归属完整保留于 [NOTICE.md](NOTICE.md)。**AGPL 不额外授予 Google / Gemini 商标权**，美术资产范围与使用限制详见 [ASSETS.md](ASSETS.md)。
