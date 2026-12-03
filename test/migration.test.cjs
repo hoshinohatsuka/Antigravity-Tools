@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { ensureToolsDataDir, readHubConfig, updateHubConfig } = require('../src-hub/migration.cjs');
+const { ensureToolsDataDir, readHubConfig, updateHubConfig, sanitizeHubConfig } = require('../src-hub/migration.cjs');
 const { buildIcons } = require('../tools/build-icons.cjs');
 
 test('ensureToolsDataDir migrates legacy skin, cat-widget, and hachimi settings non-destructively and idempotently', () => {
@@ -88,4 +88,18 @@ test('buildIcons produces a valid 7-frame Windows ICO and crisp PNGs from the br
   // Verify first PNG signature at entry offset
   const firstOffset = ico.readUInt32LE(6 + 12);
   assert.deepEqual(ico.subarray(firstOffset, firstOffset + 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+});
+
+test('sanitizeHubConfig accepts all 9 tabs including enhance, and ensureToolsDataDir prepares themes & prompts paths', () => {
+  for (const tab of ['wallpaper', 'colors', 'greetings', 'fonts', 'translation', 'enhance', 'context', 'pets', 'system']) {
+    assert.equal(sanitizeHubConfig({ activeTab: tab }).activeTab, tab);
+  }
+  assert.equal(sanitizeHubConfig({ activeTab: 'nonexistent-tab' }).activeTab, 'wallpaper');
+
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-tools-paths-'));
+  const targetDir = path.join(home, '.antigravity-tools');
+  const res = ensureToolsDataDir({ homeDir: home, targetDir });
+  assert.equal(res.themesDir, path.join(targetDir, 'themes'));
+  assert.equal(res.promptsPath, path.join(targetDir, 'prompts.json'));
+  assert.ok(fs.existsSync(res.themesDir));
 });

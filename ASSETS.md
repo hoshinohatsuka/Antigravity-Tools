@@ -16,3 +16,19 @@
 ## 音效
 
 公开版只含四套八段：bubble-pop、soft-spring、original、wood-tap。Kenney 衍生音效采用 CC0，原创合成音效采用上游 MIT；完整通知保留在音效 `upstream/` 目录。DSH 鸭叫授权未独立确认，因此其二进制音频不在公开版中。上游通知提到的其他资源不表示本仓库有包含。
+
+## 内置全局字体（SIL Open Font License 1.1）
+
+`assets/fonts/` 目录随套件内置以下四款遵循 **SIL Open Font License 1.1 (OFL-1.1)** 的开源字体，用于在 Antigravity 宿主工作台内提供全局字体美化与本地字体加载；完整来源与许可详情见 `assets/fonts/OFL-LICENSES.txt`：
+
+- `LXGWNeoXiHei.ttf`：霞鹜新晰黑 (LXGW Neo XiHei, v1.309, OFL-1.1) — https://github.com/lxgw/LxgwNeoXiHei
+- `LXGWMarkerGothic-Regular.ttf`：霞鹜漫黑 (LXGW Marker Gothic, v1.012, OFL-1.1) — https://github.com/lxgw/LxgwMarkerGothic
+- `SmileySans-Oblique.ttf.woff2`：得意黑 (Smiley Sans, v2.0.1, atelier-anchor, OFL-1.1) — https://github.com/atelier-anchor/smiley-sans
+- `JetBrainsMono-Regular.woff2`：JetBrains Mono (v2.304, JetBrains, OFL-1.1) — https://github.com/JetBrains/JetBrainsMono
+
+## 内置便携 .css 主题（MIT License）
+
+`Antigravity-Dream-Skin/assets/css-themes/` 目录随套件内置以下两款遵循 **MIT License** 的社区 `.css` 主题（保留上游版权声明）：
+
+- `midnight.css`：Midnight（`Copyright (c) 2026 BetterGravity Contributors`，来自 https://github.com/YashjitPal/BetterGravity `community/themes/midnight.css`，MIT）
+- `catppuccin-turbo.css`：Catppuccin Turbo（派生自 `catppuccin/catppuccin`，`Copyright (c) 2021 Catppuccin` / `BetterGravity Contributors`，MIT）

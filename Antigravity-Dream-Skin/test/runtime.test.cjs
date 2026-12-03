@@ -481,3 +481,616 @@ test('installTheme dynamically follows dark/light theme toggles, applies dual pa
  win.__agyDreamSkinV2.destroy();
  assert.equal(root.style.getPropertyValue('--background'),'');
 });
+
+test('all 15 UI theme presets (including 11 new presets) expose exact swatches, valid dark/light palettes, and persist cleanly',()=>{
+ const {DreamSkinSettings,UI_PRESETS}=require('../src/domain/settings.cjs');
+ const expected=[
+  ['rose','玫瑰','#9f6172'],
+  ['amber','琥珀','#f0a050'],
+  ['light-blue','浅蓝色','#87ceeb'],
+  ['peach','桃色','#ffcba4'],
+  ['khaki','卡其色','#c3b091'],
+  ['caramel','焦糖色','#c68e17'],
+  ['coffee','咖啡色','#4e312d'],
+  ['grass-green','草绿色','#7cfc00'],
+  ['aquamarine','蓝晶色','#7fffd4'],
+  ['sky-blue','天蓝色','#a0d8ef'],
+  ['lavender','薰衣草色','#b57edc'],
+ ];
+ assert.equal(Object.keys(UI_PRESETS).length,15);
+ for(const [id,label,swatch] of expected){
+  const preset=UI_PRESETS[id];
+  assert.ok(preset,`preset ${id} must exist`);
+  assert.equal(preset.label,label);
+  assert.equal(preset.swatch.toLowerCase(),swatch);
+  for(const mode of ['dark','light']){
+   const pal=preset[mode];
+   assert.match(pal.sidebarBg,/^#[0-9a-f]{6}$/i);
+   assert.match(pal.workspaceBg,/^#[0-9a-f]{6}$/i);
+   assert.match(pal.composerBg,/^#[0-9a-f]{6}$/i);
+   assert.match(pal.readingBg,/^#[0-9a-f]{6}$/i);
+   assert.match(pal.accentColor,/^#[0-9a-f]{6}$/i);
+   assert.match(pal.textColor,/^#[0-9a-f]{6}$/i);
+  }
+ }
+ const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'dream-presets-')),'settings.json');
+ const s=new DreamSkinSettings(file);
+ s.update({uiColorCustomEnabled:true,uiPreset:'lavender',uiPalettes:{dark:UI_PRESETS.lavender.dark,light:UI_PRESETS.lavender.light}});
+ const reloaded=new DreamSkinSettings(file);
+ assert.equal(reloaded.get('uiPreset'),'lavender');
+ assert.equal(reloaded.get('uiPalettes').dark.accentColor,'#b57edc');
+});
+
+test('bundled OFL font catalog validates headers, rejects fake fonts, sanitizes CSS names, and HostController pushes chunked font safely',async()=>{
+ const {listFontPresets,inspectFontFile,sanitizeFontName,resolveFontConfig}=require('../src/domain/font-catalog.cjs');
+ const {installTheme}=require('../src/host/theme.cjs');
+ const presets=listFontPresets();
+ assert.equal(presets.length,10);
+ const bundled=presets.filter(p=>p.bundledFile);
+ assert.equal(bundled.length,4);
+ for(const item of bundled){
+  assert.equal(item.available,true,`bundled font ${item.id} must be available`);
+  const info=inspectFontFile(item.bundledPath);
+  assert.equal(info.ok,true);
+  assert.match(info.mime,/^font\/(ttf|woff2)$/);
+ }
+
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dream-font-'));
+ const fakeFont=path.join(tmp,'bad.ttf');
+ fs.writeFileSync(fakeFont,'not-a-real-ttf');
+ assert.equal(inspectFontFile(fakeFont).ok,false);
+ assert.equal(inspectFontFile(path.join(tmp,'missing.otf')).ok,false);
+
+ assert.equal(sanitizeFontName('Comic; background: red; "Sans"'), 'Comic background red Sans');
+
+ const s=new DreamSkinSettings(path.join(tmp,'settings.json'));
+ s.update({fontEnabled:true,fontPreset:'smiley-sans',fontScale:999,fontApplyToCode:true});
+ assert.equal(s.get('fontScale'),125);
+ assert.equal(s.get('fontApplyToCode'),true);
+
+ // Test fallback when custom-file is invalid
+ const brokenResolved=resolveFontConfig({fontEnabled:true,fontPreset:'custom-file',fontCustomFile:fakeFont});
+ assert.equal(brokenResolved.available,false);
+ assert.ok(brokenResolved.fallbackWarning);
+ assert.equal(brokenResolved.presetId,'lxgw-neoxihei');
+
+ // Verify installTheme font CSS classes & FontFace loading even with skinEnabled: false
+ function makeEl(tag){
+  const attrs=new Map(),children=[],cls=new Set();
+  const styleProps={};
+  const el={
+   tagName:tag.toUpperCase(),id:'',
+   style:{setProperty:(k,v)=>{styleProps[k]=v;},getPropertyValue:k=>styleProps[k]||'',getPropertyPriority:()=>'',removeProperty:k=>{delete styleProps[k];}},
+   isConnected:true,children,parentElement:null,
+   classList:{add:c=>cls.add(c),remove:c=>cls.delete(c),contains:c=>cls.has(c)},
+   setAttribute(k,v){attrs.set(k,String(v));if(k==='id')this.id=String(v);},
+   getAttribute:k=>attrs.get(k)??null,hasAttribute:k=>attrs.has(k),removeAttribute:k=>attrs.delete(k),
+   matches:()=>false,closest:()=>null,contains:()=>true,
+   querySelector:sel=>sel==='#root'?root:null,querySelectorAll:()=>[],
+   getBoundingClientRect:()=>({left:0,top:0,width:1000,height:800}),
+   append(...nodes){for(const n of nodes){n.parentElement=this;children.push(n);}},
+   prepend(...nodes){for(const n of nodes){n.parentElement=this;children.unshift(n);}},
+   remove(){this.isConnected=false;}
+  };
+  return el;
+ }
+ const root=makeEl('div');root.id='root';
+ const body=makeEl('body');body.append(root);
+ const head=makeEl('head');
+ const docEl=makeEl('html');
+ const addedFaces=[];
+ class FakeFontFace{constructor(fam,buf){this.family=fam;this.buf=buf;}async load(){return this;}}
+ const win={navigator:{userAgent:'Antigravity/2.0'}};win.window=win;
+ win.document={body,head,documentElement:docEl,fonts:{add:f=>addedFaces.push(f),delete:f=>{const i=addedFaces.indexOf(f);if(i>=0)addedFaces.splice(i,1);}},createElement:tag=>makeEl(tag),querySelector:sel=>sel==='#root'?root:null,querySelectorAll:()=>[]};
+ const sandbox={
+  window:win,navigator:win.navigator,document:win.document,FontFace:FakeFontFace,innerHeight:800,innerWidth:1200,
+  atob:str=>Buffer.from(str,'base64').toString('binary'),
+  MutationObserver:class{observe(){}disconnect(){}},ResizeObserver:class{observe(){}disconnect(){}},
+  getComputedStyle:()=>({backgroundColor:'rgb(255, 255, 255)',backgroundImage:'none',colorScheme:'dark'}),
+  setTimeout,clearTimeout
+ };
+ const fn=vm.runInNewContext('('+installTheme.toString()+')',sandbox);
+ await fn({owner:'f1',skinEnabled:false,fontEnabled:true,fontKey:'k1',fontFamilyCss:'"AGY-Smiley-Sans", sans-serif',codeFontCss:'monospace',fontScale:110,fontApplyToCode:false});
+ assert.equal(docEl.classList.contains('agy-dream-active-v2'),false,'skin classes must remain inactive when only font is enabled');
+ assert.equal(docEl.classList.contains('agy-font-active'),true);
+ assert.equal(docEl.classList.contains('agy-font-code'),false);
+ assert.equal(docEl.style.getPropertyValue('font-size'),'110%');
+ assert.equal(body.style.getPropertyValue('--agy-global-font'),'"AGY-Smiley-Sans", sans-serif');
+
+ win.__agyDreamSkinV2.beginFontChunk('k1','AGY-Smiley-Sans');
+ win.__agyDreamSkinV2.pushFontChunk('k1',Buffer.from('fontbytes').toString('base64'));
+ assert.equal(await win.__agyDreamSkinV2.commitFontChunk('k1'),true);
+ assert.equal(addedFaces.length,1);
+ assert.equal(win.__agyDreamSkinV2.status().loadedFontKey,'k1');
+
+ await win.__agyDreamSkinV2.update({fontEnabled:false});
+ assert.equal(docEl.classList.contains('agy-font-active'),false);
+ assert.equal(docEl.style.getPropertyValue('font-size'),'');
+
+ await win.__agyDreamSkinV2.update({fontEnabled:true,fontScale:105,fontApplyToCode:true});
+ assert.equal(docEl.classList.contains('agy-font-code'),true);
+ win.__agyDreamSkinV2.destroy();
+ assert.equal(addedFaces.length,0);
+ assert.equal(docEl.classList.contains('agy-font-active'),false);
+
+ // HostController pushes chunked font once when fontEnabled is sole active feature
+ let hostState={themed:false,loadedFontKey:null};
+ const fontCalls=[];
+ const controllerClient={
+  closed:false,
+  async evaluate(expression){
+   if(expression.startsWith('({ready:'))return {...hostState};
+   if(expression.startsWith('(async function installTheme')){
+    const p=JSON.parse(expression.slice(expression.lastIndexOf(')({')+2,-1));
+    hostState={...hostState,themed:true,owner:p.owner};return {applied:true,loadedFontKey:hostState.loadedFontKey};
+   }
+   if(expression.includes('beginFontChunk')){fontCalls.push('begin');return true;}
+   if(expression.includes('pushFontChunk')){fontCalls.push('push');return true;}
+   if(expression.includes('commitFontChunk')){fontCalls.push('commit');hostState.loadedFontKey='pushed';return true;}
+   if(expression.includes('destroy()')){hostState={themed:false,loadedFontKey:null};return null;}
+   return null;
+  },
+  close(){this.closed=true;}
+ };
+ const loader=new DreamSkinThemeLoader();
+ const controller=new HostController(loader,()=>{},{discover:async()=>({target:{webSocketDebuggerUrl:'ws://127.0.0.1:1/test'}}),createClient:()=>controllerClient});
+ await controller.update({enabled:false,fontEnabled:true,fontPreset:'jetbrains-mono'});
+ assert.ok(fontCalls.includes('begin')&&fontCalls.includes('push')&&fontCalls.includes('commit'));
+ const prevLen=fontCalls.length;
+ await controller.update({enabled:false,fontEnabled:true,fontPreset:'jetbrains-mono',fontScale:115});
+ assert.equal(fontCalls.length,prevLen,'unchanged bundled font must not re-stream chunks');
+ await controller.stop();
+});
+
+test('i18n catalog covers all 4 languages, translates UI & portal DOM safely, skips code/prose, and restores cleanly',async()=>{
+ const {buildTranslationPayload,translateText,catalogStats}=require('../src/domain/i18n-catalog.cjs');
+ const {installTheme}=require('../src/host/theme.cjs');
+ const stats=catalogStats();
+ assert.ok(stats.baseEntries>=450,`expected >=450 entries, got ${stats.baseEntries}`);
+ for(const lang of ['zh-CN','zh-TW','ja','ko']){
+  const pl=buildTranslationPayload(lang,'Custom Item = 我的词条\n');
+  assert.ok(pl.entryCount>=450);
+  assert.equal(translateText('Settings',pl)!==null,true);
+  assert.equal(translateText('Thought for 14s',pl)!==null,true);
+  assert.equal(translateText('3 files changed',pl)!==null,true);
+  assert.equal(translateText('5 minutes ago',pl)!==null,true);
+  assert.equal(translateText("Good to see you, hoshi. What's next?",pl)!==null,true);
+  assert.equal(translateText('Custom Item',pl),'我的词条');
+  assert.equal(translateText('https://example.com/Settings',pl),null,'URLs must never be translated');
+  assert.equal(translateText('已经有中文',pl),null,'non-ASCII text must never be translated');
+ }
+
+ // DOM tree simulation inside installTheme VM sandbox
+ function makeDomNode(nodeType,tag,text=''){
+  const attrs=new Map(),children=[],childNodes=[],cls=new Set();
+  const styleProps={};
+  const n={
+   nodeType,
+   tagName:nodeType===1?tag.toUpperCase():undefined,
+   nodeValue:nodeType===3?text:null,
+   id:'',className:'',
+   _text:text,
+   style:{setProperty:(k,v)=>{styleProps[k]=v;},getPropertyValue:k=>styleProps[k]||'',getPropertyPriority:()=>'',removeProperty:k=>{delete styleProps[k];}},
+   isConnected:true,children,childNodes,parentElement:null,
+   classList:{add:c=>cls.add(c),remove:c=>cls.delete(c),contains:c=>cls.has(c)},
+   setAttribute(k,v){attrs.set(k,String(v));if(k==='id')this.id=String(v);if(k==='class')this.className=String(v);},
+   getAttribute:k=>attrs.get(k)??null,hasAttribute:k=>attrs.has(k),removeAttribute:k=>attrs.delete(k),
+   matches(sel){
+    return sel.split(',').some(part=>{
+     const p=part.trim();
+     if(p.startsWith('.'))return cls.has(p.slice(1))||String(this.className).split(/\s+/).includes(p.slice(1));
+     if(p.startsWith('#'))return '#'+this.id===p;
+     const attrMatch=p.match(/^\[([^=\]]+)(?:=['"]?([^'"\]]+)['"]?)?\]$/);
+     if(attrMatch)return attrMatch[2]!==undefined?this.getAttribute(attrMatch[1])===attrMatch[2]:this.hasAttribute(attrMatch[1]);
+     return this.tagName===p.toUpperCase();
+    });
+   },
+   closest(sel){let cur=this;while(cur){if(cur.nodeType===1&&cur.matches(sel))return cur;cur=cur.parentElement;}return null;},
+   contains:node=>node===n||childNodes.some(c=>c===node||(c.contains&&c.contains(node))),
+   querySelector:sel=>sel==='#root'?root:null,
+   querySelectorAll(sel){
+    const out=[];
+    const walk=cur=>{for(const c of cur.children){if(c.matches(sel))out.push(c);walk(c);}};
+    walk(n);return out;
+   },
+   getBoundingClientRect:()=>({left:0,top:0,width:1000,height:800}),
+   append(...nodes){for(const ch of nodes){ch.parentElement=this;childNodes.push(ch);if(ch.nodeType===1)children.push(ch);}},
+   prepend(...nodes){for(const ch of nodes){ch.parentElement=this;childNodes.unshift(ch);if(ch.nodeType===1)children.unshift(ch);}},
+   remove(){this.isConnected=false;}
+  };
+  Object.defineProperty(n,'textContent',{
+   get(){if(this.nodeType===3)return this.nodeValue;return this.childNodes.map(c=>c.nodeType===3?c.nodeValue:c.textContent).join('');},
+   set(v){if(this.nodeType===3){this.nodeValue=String(v);}else{const tn=makeDomNode(3,'',String(v));this.childNodes.length=0;this.children.length=0;this.append(tn);}}
+  });
+  return n;
+ }
+
+ const root=makeDomNode(1,'div');root.id='root';
+ const navBtn=makeDomNode(1,'button');const navText=makeDomNode(3,'','New Conversation');navBtn.append(navText);
+ const searchInput=makeDomNode(1,'input');searchInput.setAttribute('placeholder','Ask anything...');searchInput.setAttribute('aria-label','Send');
+ const proseEl=makeDomNode(1,'div');proseEl.setAttribute('class','prose');
+ const proseText=makeDomNode(3,'','Settings'); // plain text inside message body must stay untouched!
+ const proseBtn=makeDomNode(1,'button');const proseBtnText=makeDomNode(3,'','Copy');proseBtn.append(proseBtnText);
+ proseEl.append(proseText,proseBtn);
+ const codeEl=makeDomNode(1,'pre');const codeText=makeDomNode(3,'','Settings');codeEl.append(codeText);
+ const headingEl=makeDomNode(1,'h1');headingEl.textContent="Good to see you, hoshi. What's next?";
+ root.append(navBtn,searchInput,proseEl,codeEl,headingEl);
+
+ // Sibling React portal dialog outside #root under document.body
+ const portalDialog=makeDomNode(1,'div');portalDialog.setAttribute('role','dialog');
+ const portalText=makeDomNode(3,'','Save Changes');portalDialog.append(portalText);
+
+ const body=makeDomNode(1,'body');body.append(root,portalDialog);
+ const head=makeDomNode(1,'head');
+ const docEl=makeDomNode(1,'html');
+ const win={navigator:{userAgent:'Antigravity/2.0'}};win.window=win;
+ win.document={body,head,documentElement:docEl,createElement:t=>makeDomNode(1,t),querySelector:s=>s==='#root'?root:null,querySelectorAll:()=>[]};
+ const sandbox={
+  window:win,navigator:win.navigator,document:win.document,innerHeight:800,innerWidth:1200,
+  MutationObserver:class{observe(){}disconnect(){}takeRecords(){return [];}},
+  ResizeObserver:class{observe(){}disconnect(){}},
+  getComputedStyle:()=>({backgroundColor:'rgb(255, 255, 255)',backgroundImage:'none',colorScheme:'dark'}),
+  setTimeout,clearTimeout
+ };
+ const fn=vm.runInNewContext('('+installTheme.toString()+')',sandbox);
+ const zhPayload=buildTranslationPayload('zh-CN');
+ await fn({
+  owner:'t1',skinEnabled:false,greetingsEnabled:true,greetingsList:['自定义问候 {user}'],
+  translationEnabled:true,translationLang:'zh-CN',translationTranslateAttrs:true,translationKey:'zh1',
+  translationDict:zhPayload.dict,translationPatterns:zhPayload.patterns
+ });
+
+ assert.equal(navText.nodeValue,'新建对话');
+ assert.equal(searchInput.getAttribute('placeholder'),'尽管提问…');
+ assert.equal(searchInput.getAttribute('aria-label'),'发送');
+ assert.equal(portalText.nodeValue,'保存更改','portal dialogs under body must also translate');
+ assert.equal(proseText.nodeValue,'Settings','plain text inside conversation prose must stay protected');
+ assert.equal(proseBtnText.nodeValue,'复制','buttons inside conversation prose must translate');
+ assert.equal(codeText.nodeValue,'Settings','code blocks must never be translated');
+ assert.equal(headingEl.textContent,'自定义问候 hoshi','custom greeting takes precedence over translation');
+
+ // React dynamically updates button text from "New Conversation" -> "Idle" -> "Completed"
+ navText.nodeValue='Completed';
+ await win.__agyDreamSkinV2.update({translationLang:'ja',translationKey:'ja1',translationDict:buildTranslationPayload('ja').dict,translationPatterns:buildTranslationPayload('ja').patterns});
+ assert.equal(navText.nodeValue,'完了');
+ assert.equal(portalText.nodeValue,'変更を保存');
+
+ // Turning off custom greetings lets translator translate the restored native greeting into Japanese!
+ await win.__agyDreamSkinV2.update({greetingsEnabled:false});
+ assert.equal(headingEl.textContent,'お会いできて嬉しいです、hoshi。次は何かお手伝いできますか？');
+
+ // Live switch to Korean & Traditional Chinese
+ await win.__agyDreamSkinV2.update({translationLang:'ko',translationKey:'ko1',translationDict:buildTranslationPayload('ko').dict,translationPatterns:buildTranslationPayload('ko').patterns});
+ assert.equal(portalText.nodeValue,'변경 사항 저장');
+ await win.__agyDreamSkinV2.update({translationLang:'zh-TW',translationKey:'tw1',translationDict:buildTranslationPayload('zh-TW').dict,translationPatterns:buildTranslationPayload('zh-TW').patterns});
+ assert.equal(portalText.nodeValue,'儲存變更');
+
+ // Turn off translation -> full restoration
+ await win.__agyDreamSkinV2.update({translationEnabled:false,translationLang:'off'});
+ assert.equal(navText.nodeValue,'Completed');
+ assert.equal(portalText.nodeValue,'Save Changes');
+ assert.equal(searchInput.getAttribute('placeholder'),'Ask anything...');
+ assert.equal(headingEl.textContent,"Good to see you, hoshi. What's next?");
+
+ win.__agyDreamSkinV2.destroy();
+
+ // HostController activates when only translation is enabled and caches appliedTranslationKey
+ let hcState={themed:false};const hcPayloads=[];
+ const hcClient={
+  closed:false,
+  async evaluate(expression){
+   if(expression.startsWith('({ready:'))return {...hcState};
+   if(expression.startsWith('(async function installTheme')){
+    const p=JSON.parse(expression.slice(expression.lastIndexOf(')({')+2,-1));
+    hcPayloads.push(p);hcState={themed:true,owner:p.owner};return {applied:true};
+   }
+   if(expression.includes('destroy()')){hcState={themed:false};return null;}
+   return null;
+  },
+  close(){this.closed=true;}
+ };
+ const tController=new HostController(new DreamSkinThemeLoader(),()=>{},{discover:async()=>({target:{webSocketDebuggerUrl:'ws://127.0.0.1:1/test'}}),createClient:()=>hcClient});
+ await tController.update({enabled:false,translationEnabled:true,translationLang:'ja'});
+ await tController.update({enabled:false,translationEnabled:true,translationLang:'ja',translationTranslateAttrs:false});
+ assert.equal(hcPayloads.length,2);
+ assert.ok(hcPayloads[0].translationDict&&hcPayloads[0].translationDict['settings'],'first translation apply must include dictionary');
+ assert.equal(hcPayloads[1].translationDict,undefined,'unchanged translationKey must omit dictionary payload');
+ await tController.stop();
+});
+
+test('bettergravity parity: zero :has(), 23+1 !important tokens restore, css theme mount, willow polish, clean-room timeline/composer UI, and CDP reverse binding',async()=>{
+ const {installTheme}=require('../src/host/theme.cjs');
+ const {DreamSkinThemeLoader}=require('../src/domain/theme-loader.cjs');
+ const {HostController}=require('../src/domain/host-controller.cjs');
+
+ function makeDomNode(nodeType,tag,text=''){
+  const attrs=new Map(),children=[],childNodes=[],cls=new Set();
+  const styleProps={},stylePrios={};
+  const dispatched=[];
+  const n={
+   nodeType,
+   tagName:nodeType===1?tag.toUpperCase():undefined,
+   nodeValue:nodeType===3?text:null,
+   id:'',className:'',
+   value:'',
+   _scrolled:false,
+   _dispatched:dispatched,
+   style:{
+    setProperty(k,v,p=''){styleProps[k]=String(v);stylePrios[k]=p?String(p):'';},
+    getPropertyValue:k=>styleProps[k]||'',
+    getPropertyPriority:k=>stylePrios[k]||'',
+    removeProperty(k){delete styleProps[k];delete stylePrios[k];},
+   },
+   isConnected:true,children,childNodes,parentElement:null,
+   classList:{
+    add:c=>cls.add(c),
+    remove:c=>cls.delete(c),
+    contains:c=>cls.has(c),
+    toggle:(c,force)=>{if(force===undefined){if(cls.has(c)){cls.delete(c);return false;}cls.add(c);return true;}if(force){cls.add(c);return true;}cls.delete(c);return false;}
+   },
+   setAttribute(k,v){attrs.set(k,String(v));if(k==='id')this.id=String(v);if(k==='class'){this.className=String(v);cls.clear();for(const c of String(v).split(/\s+/).filter(Boolean))cls.add(c);}},
+   getAttribute:k=>attrs.get(k)??null,
+   hasAttribute:k=>attrs.has(k),
+   removeAttribute(k){attrs.delete(k);if(k==='id')this.id='';if(k==='class'){this.className='';cls.clear();}},
+   matches(sel){
+    return String(sel).split(',').some(part=>{
+     const p=part.trim();
+     if(!p)return false;
+     if(p.startsWith('#'))return '#'+this.id===p;
+     if(p.startsWith('.')){
+      const need=p.slice(1).split('.').filter(Boolean);
+      return need.every(c=>cls.has(c)||String(this.className).split(/\s+/).includes(c));
+     }
+     const subMatch=p.match(/^\[([^=\]]+)\*=([^\]]+)\]$/);
+     if(subMatch){
+      const val=this.getAttribute(subMatch[1]);
+      return val!==null&&val.includes(subMatch[2].replace(/^['"]|['"]$/g,''));
+     }
+     const eqMatch=p.match(/^\[([^=\]]+)(?:=['"]?([^'"\]]+)['"]?)?\]$/);
+     if(eqMatch)return eqMatch[2]!==undefined?this.getAttribute(eqMatch[1])===eqMatch[2]:this.hasAttribute(eqMatch[1]);
+     return this.tagName===p.toUpperCase();
+    });
+   },
+   closest(sel){let cur=this;while(cur){if(cur.nodeType===1&&cur.matches(sel))return cur;cur=cur.parentElement;}return null;},
+   contains:node=>node===n||childNodes.some(c=>c===node||(c.contains&&c.contains(node))),
+   querySelector(sel){
+    const found=this.querySelectorAll(sel);
+    return found[0]||null;
+   },
+   querySelectorAll(sel){
+    const out=[];
+    const walk=cur=>{for(const c of cur.children){if(c.matches(sel))out.push(c);walk(c);}};
+    walk(n);
+    return out;
+   },
+   getBoundingClientRect:()=>({left:0,top:0,width:1000,height:800}),
+   focus(){},
+   scrollIntoView(){this._scrolled=true;},
+   dispatchEvent(ev){dispatched.push(ev);return true;},
+   append(...nodes){
+    for(const ch of nodes){
+     if(ch.parentElement){
+      const pi=ch.parentElement.children.indexOf(ch);if(pi>=0)ch.parentElement.children.splice(pi,1);
+      const pni=ch.parentElement.childNodes.indexOf(ch);if(pni>=0)ch.parentElement.childNodes.splice(pni,1);
+     }
+     ch.parentElement=this;ch.isConnected=true;
+     childNodes.push(ch);if(ch.nodeType===1)children.push(ch);
+    }
+   },
+   prepend(...nodes){
+    for(let i=nodes.length-1;i>=0;i--){
+     const ch=nodes[i];
+     if(ch.parentElement){
+      const pi=ch.parentElement.children.indexOf(ch);if(pi>=0)ch.parentElement.children.splice(pi,1);
+      const pni=ch.parentElement.childNodes.indexOf(ch);if(pni>=0)ch.parentElement.childNodes.splice(pni,1);
+     }
+     ch.parentElement=this;ch.isConnected=true;
+     childNodes.unshift(ch);if(ch.nodeType===1)children.unshift(ch);
+    }
+   },
+   replaceChildren(...nodes){
+    for(const ch of [...children])ch.isConnected=false;
+    children.length=0;childNodes.length=0;
+    this.append(...nodes);
+   },
+   remove(){
+    this.isConnected=false;
+    if(this.parentElement){
+     const i=this.parentElement.children.indexOf(this);if(i>=0)this.parentElement.children.splice(i,1);
+     const j=this.parentElement.childNodes.indexOf(this);if(j>=0)this.parentElement.childNodes.splice(j,1);
+    }
+   },
+  };
+  Object.defineProperty(n,'textContent',{
+   get(){if(this.nodeType===3)return this.nodeValue;return this.childNodes.map(c=>c.nodeType===3?c.nodeValue:c.textContent).join('');},
+   set(v){if(this.nodeType===3){this.nodeValue=String(v);}else{const tn=makeDomNode(3,'',String(v));this.childNodes.length=0;this.children.length=0;this.append(tn);}}
+  });
+  return n;
+ }
+
+ const docEl=makeDomNode(1,'html');
+ docEl.style.setProperty('--background','#000000','important');
+ const head=makeDomNode(1,'head');
+ const body=makeDomNode(1,'body');
+ docEl.append(head,body);
+
+ const root=makeDomNode(1,'div');root.id='root';
+ const sheet=makeDomNode(1,'div');sheet.setAttribute('class','agy-sheet');
+ const bleedWrap=makeDomNode(1,'div');
+ const bleedChild=makeDomNode(1,'div');bleedChild.setAttribute('class','md-sticky-message-bleed');
+ bleedWrap.append(bleedChild);
+ const uTurn=makeDomNode(1,'div');uTurn.setAttribute('data-message-author-role','user');uTurn.textContent='Explain timeline';
+ const aTurn=makeDomNode(1,'div');aTurn.setAttribute('data-message-author-role','assistant');aTurn.textContent='Here is the clean-room rail';
+ const composerBox=makeDomNode(1,'div');composerBox.setAttribute('data-testid','agent-input-box');
+ composerBox.getBoundingClientRect=()=>({left:200,top:700,width:600,height:60});
+ const composerTextarea=makeDomNode(1,'textarea');
+ composerBox.append(composerTextarea);
+ sheet.append(bleedWrap,uTurn,aTurn,composerBox);
+ root.append(sheet);
+ body.append(root);
+
+ const findById=(node,id)=>{
+  if(node.id===id)return node;
+  for(const ch of node.children){const hit=findById(ch,id);if(hit)return hit;}
+  return null;
+ };
+ const sentActions=[];
+ const win={
+  navigator:{userAgent:'Antigravity/2.0'},
+  __agyToolsSend:(raw)=>sentActions.push(JSON.parse(raw)),
+ };
+ win.window=win;
+ win.document={
+  body,head,documentElement:docEl,
+  createElement:t=>makeDomNode(1,t),
+  getElementById:id=>findById(docEl,id),
+  querySelector:sel=>docEl.querySelector(sel),
+  querySelectorAll:sel=>docEl.querySelectorAll(sel),
+ };
+ const sandbox={
+  window:win,navigator:win.navigator,document:win.document,innerHeight:800,innerWidth:1200,
+  Event:class Event{constructor(type,init){this.type=type;this.bubbles=Boolean(init?.bubbles);}},
+  MutationObserver:class{observe(){}disconnect(){}takeRecords(){return [];}},
+  ResizeObserver:class{observe(){}disconnect(){}},
+  getComputedStyle:()=>({backgroundColor:'rgb(20, 20, 30)',backgroundImage:'none',colorScheme:'dark'}),
+  setTimeout,clearTimeout,
+ };
+
+ const fn=vm.runInNewContext('('+installTheme.toString()+')',sandbox);
+ const customPal={
+  sidebarBg:'#101420',sidebarAlpha:95,workspaceBg:'#0b0e18',
+  composerBg:'#161b2e',composerAlpha:80,readingBg:'#121628',readingAlpha:84,
+  accentColor:'#9f6172',textColorEnabled:true,textColor:'#f0f0f5',
+ };
+ await fn({
+  owner:'bg-parity',
+  skinEnabled:true,
+  wallpaperEnabled:false,
+  uiColorCustomEnabled:true,
+  uiPalettes:{dark:customPal,light:customPal},
+  compiledCssThemes:':root { --custom-bg: #123456; }',
+  cssThemesKey:'k1',
+  willowMaxWidthEnabled:true,
+  willowMaxWidthPx:1040,
+  willowTopAccentLine:true,
+  willowSlimScrollbar:true,
+  timelineRailEnabled:true,
+  composerQuickBtnEnabled:true,
+  promptCards:[{id:'p1',title:'压缩',category:'效率',content:'/compact 保留要点'}],
+ });
+
+ // 1. Zero :has() & bleed-wrap marking
+ const baseStyle=win.document.getElementById('agy-dream-style-v2');
+ assert.ok(baseStyle,'base style must mount');
+ assert.equal(baseStyle.textContent.includes(':has('),false,'base style must contain zero :has() selectors');
+ assert.equal(bleedWrap.hasAttribute('data-agy-bleed-wrap'),true,'bleed parent must receive data-agy-bleed-wrap');
+
+ // 2. Portable CSS theme mount
+ const customStyle=win.document.getElementById('agy-custom-themes-v2');
+ assert.ok(customStyle&&customStyle.textContent.includes('--custom-bg: #123456'),'portable CSS theme must mount');
+
+ // 3. All 23 native tokens + --max-conversation-width applied with !important on <html>
+ const expectedNativeKeys=[
+  '--background','--foreground','--primary','--primary-foreground','--secondary','--secondary-foreground',
+  '--muted','--muted-foreground','--border','--card','--card-border','--sidebar','--sidebar-secondary',
+  '--sidebar-muted','--placeholder','--link','--error','--warning','--success','--code-foreground',
+  '--focus-ring-color','--popover','--ring','--max-conversation-width',
+ ];
+ for(const prop of expectedNativeKeys){
+  assert.notEqual(docEl.style.getPropertyValue(prop),'',`token ${prop} must be set on html`);
+  assert.equal(docEl.style.getPropertyPriority(prop),'important',`token ${prop} must use !important`);
+ }
+ assert.equal(docEl.style.getPropertyValue('--max-conversation-width'),'1040px');
+ assert.equal(docEl.classList.contains('agy-willow-topline'),true);
+ assert.equal(docEl.classList.contains('agy-willow-scroll'),true);
+
+ // 4. Clean-room timeline rail + extractConversation + composer popover
+ const rail=win.document.getElementById('agy-tools-timeline-rail');
+ assert.ok(rail,'timeline rail must mount');
+ const dots=rail.querySelectorAll('.agy-rail-dot');
+ assert.equal(dots.length,2,'expected 2 timeline dots');
+ assert.equal(dots[0].getAttribute('data-role'),'user');
+ assert.equal(dots[1].getAttribute('data-role'),'assistant');
+ dots[0].onclick();
+ assert.equal(uTurn._scrolled,true,'clicking timeline dot must scroll turn into view');
+
+ const extracted=win.__agyDreamSkinV2.extractConversation();
+ assert.equal(extracted.length,2);
+ assert.deepEqual(JSON.parse(JSON.stringify(extracted)),[
+  {index:1,role:'user',text:'Explain timeline'},
+  {index:2,role:'assistant',text:'Here is the clean-room rail'},
+ ]);
+
+ const cBtn=win.document.getElementById('agy-tools-composer-btn');
+ assert.ok(cBtn,'composer quick button must mount');
+ cBtn.onclick();
+ let cPop=win.document.getElementById('agy-tools-composer-pop');
+ assert.ok(cPop,'clicking composer button opens popover');
+ const popBtns=cPop.querySelectorAll('button');
+ const mdExportBtn=popBtns.find(b=>b.textContent.includes('导出 Markdown'));
+ assert.ok(mdExportBtn,'Markdown export button must exist in popover');
+ mdExportBtn.onclick();
+ assert.equal(sentActions.length,1);
+ assert.equal(sentActions[0].owner,'bg-parity');
+ assert.equal(sentActions[0].type,'export-chat');
+ assert.equal(sentActions[0].format,'markdown');
+ assert.equal(sentActions[0].turns.length,2);
+
+ // Re-open popover and insert prompt card
+ cBtn.onclick();
+ cPop=win.document.getElementById('agy-tools-composer-pop');
+ const cardBtn=cPop.querySelectorAll('.agy-pop-card')[0];
+ assert.ok(cardBtn,'prompt card button must exist in popover');
+ cardBtn.onclick();
+ assert.equal(composerTextarea.value,'/compact 保留要点');
+ assert.ok(composerTextarea._dispatched.some(e=>e.type==='input'));
+
+ // 5. Complete restoration on destroy()
+ win.__agyDreamSkinV2.destroy();
+ assert.equal(docEl.style.getPropertyValue('--background'),'#000000','pre-existing inline --background must restore');
+ assert.equal(docEl.style.getPropertyPriority('--background'),'important','pre-existing !important priority must restore');
+ assert.equal(docEl.style.getPropertyValue('--max-conversation-width'),'');
+ assert.equal(docEl.style.getPropertyValue('--primary'),'');
+ assert.equal(docEl.classList.contains('agy-willow-topline'),false);
+ assert.equal(docEl.classList.contains('agy-willow-scroll'),false);
+ assert.equal(win.document.getElementById('agy-custom-themes-v2'),null);
+ assert.equal(win.document.getElementById('agy-tools-timeline-rail'),null);
+ assert.equal(win.document.getElementById('agy-tools-composer-btn'),null);
+ assert.equal(win.document.getElementById('agy-tools-composer-pop'),null);
+
+ // 6. HostController reverse binding & independent activation when enabled: false
+ let hcState2={themed:false};
+ const sendCalls=[];const receivedActions=[];let capturedOnEvent=null;
+ const hcClient2={
+  closed:false,
+  async send(method,params){sendCalls.push({method,params});return {};},
+  async evaluate(expression){
+   if(expression.startsWith('({ready:'))return {...hcState2};
+   if(expression.startsWith('(async function installTheme')){
+    const p=JSON.parse(expression.slice(expression.lastIndexOf(')({')+2,-1));
+    hcState2={themed:true,owner:p.owner};return {applied:true};
+   }
+   if(expression.includes('destroy()')){hcState2={themed:false};return null;}
+   return null;
+  },
+  close(){this.closed=true;},
+ };
+ const hc2=new HostController(new DreamSkinThemeLoader(),()=>{},{
+  discover:async()=>({target:{webSocketDebuggerUrl:'ws://127.0.0.1:1/bg-test'}}),
+  createClient:(_url,opts)=>{capturedOnEvent=opts.onEvent;return hcClient2;},
+  onHostAction:(msg)=>receivedActions.push(msg),
+  getPromptCards:()=>[{id:'c1',title:'T',content:'Body'}],
+ });
+ await hc2.update({enabled:false,timelineRailEnabled:true});
+ assert.equal(hcState2.themed,true,'HostController must activate when only timelineRailEnabled is true');
+ assert.deepEqual(sendCalls,[
+  {method:'Runtime.enable',params:{}},
+  {method:'Runtime.addBinding',params:{name:'__agyToolsSend'}},
+ ]);
+ capturedOnEvent('Runtime.bindingCalled',{name:'__agyToolsSend',payload:JSON.stringify({owner:'wrong-owner',type:'export-chat'})});
+ assert.equal(receivedActions.length,0,'messages with mismatched owner must be ignored');
+ capturedOnEvent('Runtime.bindingCalled',{name:'__agyToolsSend',payload:JSON.stringify({owner:hc2.owner,type:'export-chat',format:'markdown'})});
+ assert.equal(receivedActions.length,1);
+ assert.equal(receivedActions[0].format,'markdown');
+ await hc2.stop();
+});

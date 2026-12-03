@@ -4,6 +4,7 @@ const os = require("node:os");
 const fs = require("node:fs");
 const { SettingsManager } = require("../domain/settings.cjs");
 const { UsageLedger } = require("../domain/ledger.cjs");
+const { AgentActivityTracker } = require("../domain/activity-tracker.cjs");
 const { WidgetStateMachine } = require("../domain/state-machine.cjs");
 const { TranscriptAdapter } = require("../adapters/transcript-adapter.cjs");
 const { AudioManager } = require("../domain/audio-manager.cjs");
@@ -54,18 +55,21 @@ function createCatWidgetService(options = {}) {
   const running = new Set();
   const settings = new SettingsManager(path.join(dataDir, "settings.json"));
   const ledger = new UsageLedger({ storagePath: path.join(dataDir, "usage-v2.json") });
+  const activity = new AgentActivityTracker({ storagePath: path.join(dataDir, "activity-today.json") });
   const sm = new WidgetStateMachine("offline");
   const adapter = new TranscriptAdapter();
   const audio = new AudioManager();
 
   const snapshot = () => {
     ledger.quotaRemainingPercent = settings.get("manualQuota") === true ? settings.get("manualPercent") : null;
+    const ledgerSnap = ledger.getSnapshot(settings.get("multiDayDays"), settings.get("multiDayEndDate"));
     return {
       enabled,
       artShift,
       dockSide,
       quotaWindows: quotaAdapter.snapshot,
       context: contextMonitor.snapshot,
+      agentActivity: activity.getSnapshot(ledgerSnap.todaySteps),
       facing,
       state: sm.currentState,
       persistentState: sm.persistentState,
@@ -78,7 +82,7 @@ function createCatWidgetService(options = {}) {
         nativeAttached: foreground.state.attached === true,
         withinHost: !!hostArea,
       },
-      ledger: ledger.getSnapshot(settings.get("multiDayDays"), settings.get("multiDayEndDate")),
+      ledger: ledgerSnap,
       source,
       presets: audio.getPresetList(),
     };
@@ -368,6 +372,12 @@ function createCatWidgetService(options = {}) {
     show();
   }
 
+  function openStatusPage() {
+    if (!enabled) setEnabled(true);
+    apply({ bubbleOn: true, bubblePage: "status" });
+    show();
+  }
+
   function dragMove(point) {
     if (!drag || !win || win.isDestroyed()) return;
     const p = point || drag.last;
@@ -522,7 +532,9 @@ function createCatWidgetService(options = {}) {
       const recorded = ledger.recordStep(step);
       running.delete(step.sessionId + ":" + step.step_index);
       if (!step.historical) {
-        sm.setPersistentState(running.size ? "thinking" : "idle");
+        const nextPhase = running.size ? "thinking" : "idle";
+        activity.setPhase(nextPhase);
+        sm.setPersistentState(nextPhase);
         syncQuotaState();
         contextMonitor.scan();
       }
@@ -538,17 +550,27 @@ function createCatWidgetService(options = {}) {
     adapter.on("turnRunning", (s) => {
       if (!s.historical) {
         running.add(s.sessionId + ":" + s.stepIndex);
+        activity.setPhase("thinking");
         sm.setPersistentState("thinking");
       }
     });
     adapter.on("turnError", (s) => {
       running.delete(s.sessionId + ":" + s.stepIndex);
-      if (!s.historical) sm.setPersistentState("error");
+      if (!s.historical) {
+        const nextPhase = running.size ? "thinking" : "error";
+        activity.setPhase(nextPhase);
+        sm.setPersistentState("error");
+      }
     });
     adapter.on("status", (st) => {
       source = st;
-      if (!st.online) sm.setPersistentState("offline");
-      else if (sm.persistentState === "offline") sm.setPersistentState(running.size ? "thinking" : "idle");
+      if (!st.online) {
+        activity.setPhase("offline");
+        sm.setPersistentState("offline");
+      } else {
+        if (activity.phase === "offline") activity.setPhase(running.size ? "thinking" : "idle");
+        if (sm.persistentState === "offline") sm.setPersistentState(running.size ? "thinking" : "idle");
+      }
       syncQuotaState();
       publish();
     });
@@ -635,6 +657,7 @@ function createCatWidgetService(options = {}) {
     if (!sharedContextMonitor) contextMonitor.stop();
     sm.destroy();
     ledger.save();
+    activity.save();
     hideWindow();
   }
 
@@ -649,6 +672,7 @@ function createCatWidgetService(options = {}) {
     reset,
     recall,
     openContextPage,
+    openStatusPage,
     copyCompactPrompt,
     previewReaction: () => send("widget:reaction", {}),
     refresh: () => { adapter.scan(); quotaAdapter.tick(); contextMonitor.scan(); publish(); },

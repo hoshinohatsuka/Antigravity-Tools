@@ -1,11 +1,25 @@
 (async()=>{
  const api=window.widgetApi,$=id=>document.getElementById(id),mascot=$("mascot");
  let snapshot,selected="quota",closed=true,temporary=null,timeout,pointer=null,gesture=0,currentSound=null,petAt=0,hoverCount=0,hoverTime=0,hit=null;
- let personality,talkState,talkLine,eggTimer,autoHide,hideAnimation,lastBubbleOpen=null,lastCtxAlertKey="",copyFeedbackTimer=null;
+ let personality,talkState,talkLine,eggTimer,autoHide,hideAnimation,lastBubbleOpen=null,lastCtxAlertKey="",lastSettingsBubblePage="",copyFeedbackTimer=null;
  function armBubble(){clearTimeout(autoHide);if(!closed)autoHide=setTimeout(()=>{closed=true;render();},6500);}
  function bubbleVisibility(open){const bubble=$("bubble");if(lastBubbleOpen===open)return;lastBubbleOpen=open;clearTimeout(hideAnimation);bubble.inert=!open;bubble.setAttribute("aria-hidden",String(!open));if(open){bubble.hidden=false;void bubble.offsetWidth;requestAnimationFrame(()=>{if(lastBubbleOpen)bubble.dataset.open="true";});}else{bubble.dataset.open="false";hideAnimation=setTimeout(()=>{if(!lastBubbleOpen)bubble.hidden=true;},snapshot?.settings.reducedMotion?0:180);}}
  function stopReaction(){clearTimeout(eggTimer);if(mascot.dataset.expression){delete mascot.dataset.expression;talkState=null;}}
- const getPages=()=>snapshot?.settings?.multiDayOn?["quota","talk","context","today","latest","history"]:["quota","talk","context","today","latest"],format=v=>typeof v==="number"?v.toLocaleString():"—";
+ const getPages=()=>snapshot?.settings?.multiDayOn?["quota","talk","status","context","today","latest","history"]:["quota","talk","status","context","today","latest"],format=v=>typeof v==="number"?v.toLocaleString():"—";
+ function formatDurationShort(ms){
+  const sec=Math.max(0,Math.floor((Number(ms)||0)/1000));
+  if(sec<3600){const m=Math.floor(sec/60),s=sec%60;return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");}
+  const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);
+  return h+"h "+m+"m";
+ }
+ function formatDurationVerbose(ms){
+  const sec=Math.max(0,Math.floor((Number(ms)||0)/1000));
+  if(sec<60)return sec+"秒";
+  const m=Math.floor(sec/60),s=sec%60;
+  if(m<60)return s>0?m+"分"+s+"秒":m+"分钟";
+  const h=Math.floor(m/60),rm=m%60;
+  return rm>0?h+"小时"+rm+"分":h+"小时";
+ }
  function formatCompactK(n){
   if(typeof n!=="number"||!Number.isFinite(n))return"—";
   if(n>=1000000)return (n/1000000).toFixed(n>=1048576&&n<1050000?0:2)+"M";
@@ -26,19 +40,48 @@
   const payload=await api.audio(kind);if(token!==gesture||!payload||!snapshot.settings.sound)return;
   currentSound=new Audio(payload.url);currentSound.volume=payload.effectiveVolume;currentSound.play().catch(()=>{});
  }
+ function updateLiveActivityDom(){
+  if(!snapshot)return;
+  const act=snapshot.agentActivity;
+  const sp=$("state-pill");
+  if(!act){if(sp)sp.hidden=true;return;}
+  const phase=act.phase||"offline";
+  const elapsed=Math.max(0,Date.now()-(act.phaseStartedAt||Date.now()));
+  const todayThinking=(act.todayBaseThinkingMs||0)+(phase==="thinking"?Math.min(elapsed,1800000):0);
+  if(sp){
+   sp.hidden=false;
+   sp.dataset.phase=phase;
+   if(phase==="thinking")sp.textContent="⚡ "+formatDurationShort(elapsed);
+   else if(phase==="idle")sp.textContent="💤 "+formatDurationShort(elapsed);
+   else if(phase==="error")sp.textContent="⚠ 异常";
+   else sp.textContent="🔌 离线";
+  }
+  if(selected==="status"&&!temporary){
+   const labels={thinking:"⚡ Agent 正在思考中",idle:"💤 空闲待命中",error:"⚠ 执行出现异常",offline:"🔌 等待宿主会话"};
+   $("status-badge").textContent=labels[phase]||labels.offline;
+   $("status-elapsed").textContent=formatDurationShort(elapsed);
+   $("status-today").textContent="今日思考陪伴 "+formatDurationVerbose(todayThinking)+" · 完成 "+(act.todayCompletedTurns||0)+" 步";
+   $("status-sub").textContent=phase==="thinking"?"正在专注协作本轮请求 · 本机实时计时":"当前阶段已持续 "+formatDurationVerbose(elapsed)+" · 本机零上报";
+  }
+ }
  function render(){
   if(!snapshot)return;const s=snapshot.settings,l=snapshot.ledger,pages=getPages();
   if(!pages.includes(selected))selected="quota";
   mascot.style.setProperty("--agy-width",(snapshot.displayScale||s.scale)+"px");mascot.style.setProperty("--agy-shift",(snapshot.artShift||0)+"px");mascot.dataset.state=snapshot.state;mascot.dataset.dock=snapshot.dockSide||"";mascot.dataset.facing=snapshot.facing||"left";mascot.dataset.reducedMotion=String(s.reducedMotion);
-  bubbleVisibility(!closed&&s.bubbleOn);for(const id of ["quota","context-panel","value","detail"])$(id).hidden=true;
+  bubbleVisibility(!closed&&s.bubbleOn);for(const id of ["quota","status-panel","context-panel","value","detail"])$(id).hidden=true;
   $("title").textContent="Gemini Models";$("meta").textContent="";$("page").textContent=(pages.indexOf(selected)+1)+" / "+pages.length;
+  updateLiveActivityDom();
   const ctx=snapshot.context,pill=$("ctx-pill");
   if(pill){
    if(ctx&&ctx.online){pill.hidden=false;pill.textContent="CTX "+Math.round(ctx.contextPercent||0)+"%";pill.dataset.level=ctx.level||"normal";}
    else{pill.hidden=true;}
   }
   if(temporary){$("title").textContent=temporary.title;$("value").hidden=false;$("value").textContent=temporary.body;$("detail").hidden=!temporary.detail;$("detail").textContent=temporary.detail||"";$("meta").textContent=temporary.meta||"";return;}
-  if(selected==="quota"){
+  if(selected==="status"){
+   $("title").textContent="陪伴状态";$("status-panel").hidden=false;
+   updateLiveActivityDom();
+   $("meta").textContent="顶栏胶囊同步显示 · 零 Discord 外发";
+  }else if(selected==="quota"){
    $("quota").hidden=false;
    for(const [suffix,value,resetAt] of [["",s.manualQuota?s.manualPercent:snapshot.quotaWindows?.fiveHour,snapshot.quotaWindows?.fiveHourResetAt],["-week",s.manualQuota?s.manualWeeklyPercent:snapshot.quotaWindows?.weekly,snapshot.quotaWindows?.weeklyResetAt]]){
     const known=typeof value==="number";
@@ -87,9 +130,10 @@
   if(selected!=="talk")$("value").classList.remove("agy-phrase");
  }
  function message(title,body,detail="",ms=4500,meta=""){clearTimeout(timeout);temporary={title,body,detail,meta};closed=false;render();if(ms>0)timeout=setTimeout(()=>{temporary=null;render();},ms);}
- function select(delta){armBubble();clearTimeout(timeout);temporary=null;closed=false;const pages=getPages();if(!pages.includes(selected))selected="quota";selected=pages[(pages.indexOf(selected)+delta+pages.length)%pages.length];api.save({bubblePage:selected});render();}
+ function select(delta){armBubble();clearTimeout(timeout);temporary=null;closed=false;const pages=getPages();if(!pages.includes(selected))selected="quota";selected=pages[(pages.indexOf(selected)+delta+pages.length)%pages.length];lastSettingsBubblePage=selected;api.save({bubblePage:selected});render();}
  $("prev").onclick=()=>select(-1);$("next").onclick=()=>select(1);$("close").onclick=()=>{clearTimeout(autoHide);closed=true;render();};$("toggle").onclick=()=>{closed=!closed;if(!snapshot.settings.bubbleOn)api.save({bubbleOn:true});armBubble();render();};$("settings").onclick=()=>api.command("settings");
- $("ctx-pill")?.addEventListener("click",()=>{clearTimeout(timeout);temporary=null;closed=false;selected="context";api.save({bubblePage:"context",bubbleOn:true});armBubble();render();});
+ $("state-pill")?.addEventListener("click",()=>{clearTimeout(timeout);temporary=null;closed=false;selected="status";lastSettingsBubblePage="status";api.save({bubblePage:"status",bubbleOn:true});armBubble();render();});
+ $("ctx-pill")?.addEventListener("click",()=>{clearTimeout(timeout);temporary=null;closed=false;selected="context";lastSettingsBubblePage="context";api.save({bubblePage:"context",bubbleOn:true});armBubble();render();});
  $("ctx-copy")?.addEventListener("click",async()=>{
   const btn=$("ctx-copy");if(!btn)return;
   const ok=await api.copyCompact?.();
@@ -117,6 +161,10 @@
  api.subscribe(data=>{
   if(snapshot&&(!data.settings.sound||data.settings.soundSet!==snapshot.settings.soundSet||data.settings.volume!==snapshot.settings.volume))stopSound();
   snapshot=data;
+  if(data.settings.bubblePage&&data.settings.bubblePage!==lastSettingsBubblePage){
+   lastSettingsBubblePage=data.settings.bubblePage;
+   if(getPages().includes(data.settings.bubblePage)){selected=data.settings.bubblePage;if(data.settings.bubbleOn)closed=false;armBubble();}
+  }
   if(!data.settings.easterEggs||!["idle","offline","pressed","release"].includes(data.state))stopReaction();
   const c=data.context;
   if(c&&c.online&&data.settings.contextAlertOn&&data.settings.bubbleOn&&(c.level==="warn"||c.level==="critical")){
@@ -136,7 +184,7 @@
  api.onForceRepaint?.(()=>{mascot.style.transform="translateZ(0)";requestAnimationFrame(()=>{mascot.style.transform="";});});
  api.onStep(step=>{if(!closed&&snapshot?.settings.turnCostOn){message("模型步骤完成",format(step.tokens.total)+" tokens","输入 "+format(step.tokens.input)+" · 输出 "+format(step.tokens.output),snapshot.settings.turnCostDurationMs,"真实本机记录 · 非整轮计费");play("release");}});
  function reaction(manual=false,clicked=false){if(!snapshot||!personality)return;const kind=personality.reaction({enabled:snapshot.settings.easterEggs,hidden:document.hidden||closed||!snapshot.settings.bubbleOn,busy:!!temporary||!!pointer||(clicked&&!!mascot.dataset.expression),state:clicked?snapshot.persistentState:snapshot.state},manual,clicked);if(!kind)return;mascot.dataset.expression=kind;if(selected==="talk"){talkLine=personality.say(kind);render();}clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;talkState=null;render();},3200);}
- api.onReaction(()=>reaction(true));const ambient=setInterval(()=>reaction(),30000),countdown=setInterval(()=>{if(!closed&&selected==="quota")render();},30000);
- snapshot=await api.get();personality=new window.StarPersonality(snapshot.dialogue);selected=snapshot.settings.bubblePage;render();
- window.addEventListener("beforeunload",()=>{clearTimeout(timeout);clearTimeout(autoHide);clearTimeout(hideAnimation);clearTimeout(eggTimer);clearInterval(ambient);clearInterval(countdown);stopSound();});
+ api.onReaction(()=>reaction(true));const ambient=setInterval(()=>reaction(),30000),countdown=setInterval(()=>{if(!closed&&selected==="quota")render();},30000),liveTick=setInterval(()=>{if(!closed&&!document.hidden&&snapshot?.settings?.bubbleOn)updateLiveActivityDom();},1000);
+ snapshot=await api.get();personality=new window.StarPersonality(snapshot.dialogue);lastSettingsBubblePage=snapshot.settings.bubblePage;selected=snapshot.settings.bubblePage;render();
+ window.addEventListener("beforeunload",()=>{clearTimeout(timeout);clearTimeout(autoHide);clearTimeout(hideAnimation);clearTimeout(eggTimer);clearInterval(ambient);clearInterval(countdown);clearInterval(liveTick);stopSound();});
 })();

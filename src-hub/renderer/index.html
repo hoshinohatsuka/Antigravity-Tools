@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: http://127.0.0.1:* data:; media-src 'self' file: http://127.0.0.1:* blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: http://127.0.0.1:* data:; media-src 'self' file: http://127.0.0.1:* blob:; font-src 'self' file: http://127.0.0.1:* data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
   <title>Antigravity-tools · 改造你的 Antigravity</title>
   <link rel="stylesheet" href="style.css">
+  <style id="hub-font-faces"></style>
 </head>
 <body>
   <div class="shell">
@@ -30,6 +31,9 @@
         <button class="nav-btn" data-tab="wallpaper" role="tab" aria-selected="true">🖼 壁纸与视频</button>
         <button class="nav-btn" data-tab="colors" role="tab">🎨 UI 配色与主题</button>
         <button class="nav-btn" data-tab="greetings" role="tab">💬 欢迎语定制</button>
+        <button class="nav-btn" data-tab="fonts" role="tab">🔤 全局字体</button>
+        <button class="nav-btn" data-tab="translation" role="tab">🌐 全局翻译</button>
+        <button class="nav-btn" data-tab="enhance" role="tab">⚡ 会话增强</button>
         <button class="nav-btn" data-tab="context" role="tab">📊 上下文与配额</button>
         <button class="nav-btn" data-tab="pets" role="tab">🐾 双桌宠管理</button>
         <button class="nav-btn" data-tab="system" role="tab">⚙ 连接与系统</button>
@@ -42,7 +46,7 @@
       </div>
 
       <div class="rail-footer">
-        <span id="version-badge">v0.4.0</span>
+        <span id="version-badge">v0.4.1</span>
         <span id="saved-toast" role="status"></span>
       </div>
     </nav>
@@ -168,6 +172,26 @@
             <button id="reset-colors" class="btn">恢复当前预设默认色</button>
           </div>
         </div>
+
+        <div class="card">
+          <h2>便携 .css / 文件夹主题引擎（热重载）</h2>
+          <p class="hint">源自 BetterGravity 生态规范：内置 Catppuccin Turbo 与 Midnight，支持拖入 .css 或导入含 @import 与本地字体/图片资源的主题文件夹，修改磁盘文件自动实时热重载（严格离线，拦截远程外链）。</p>
+          <div class="drop-zone" id="css-drop-zone">将本地 <code>.css</code> 主题文件拖放到这里导入，或使用下方按钮选择</div>
+          <div class="row" style="margin-top:8px">
+            <button id="pick-css-file" class="btn-primary">导入 .css 主题</button>
+            <button id="pick-css-folder" class="btn">导入主题文件夹</button>
+            <button id="open-themes-dir" class="btn">打开主题目录</button>
+          </div>
+          <div id="css-theme-list" class="media-list" style="max-height:210px;margin-top:10px" role="list"></div>
+        </div>
+
+        <div class="card">
+          <h2>Willow 工作台细节精修</h2>
+          <label class="toggle compact"><span>自定义对话阅读区最大宽度</span><input type="checkbox" id="willow-maxwidth-enabled"></label>
+          <label class="slider-row"><span>阅读区最大宽度 <output id="willow-maxwidth-out">920px</output></span><input id="willow-maxwidth-px" type="range" min="640" max="1800" step="20" value="920"></label>
+          <label class="toggle compact"><span>窗口顶部极细主题流光线</span><input type="checkbox" id="willow-topline"></label>
+          <label class="toggle compact"><span>细腻窄滚动条与选中高亮跟随</span><input type="checkbox" id="willow-scrollbar"></label>
+        </div>
       </div>
 
       <!-- TAB 3: 欢迎语定制 -->
@@ -199,7 +223,103 @@
         </div>
       </div>
 
-      <!-- TAB 4: 上下文与配额 -->
+      <!-- TAB 4: 全局字体 -->
+      <div class="tab-panel" data-panel="fonts" hidden>
+        <div class="card">
+          <h2>全局字体美化总控</h2>
+          <label class="toggle"><span>启用 Antigravity 全局字体</span><input type="checkbox" id="font-enabled"></label>
+          <p class="hint">可独立于壁纸单独生效；默认自动保护按钮图标（Codicon / SVG）与代码编辑器、终端字体，避免乱码。</p>
+          <label class="slider-row"><span>全局字号缩放 <output id="font-scale-out">100%</output></span><input id="font-scale" type="range" min="85" max="125" step="1" value="100"></label>
+          <label class="toggle compact" style="margin-top:6px"><span>同时修改代码编辑器与终端字体</span><input type="checkbox" id="font-apply-code"></label>
+        </div>
+
+        <div class="card">
+          <h2>精选美学字体库（内置免安装 + 系统字体）</h2>
+          <div class="font-grid" id="font-grid"></div>
+        </div>
+
+        <div class="card">
+          <h2>导入本地字体 / 指定已安装字体名</h2>
+          <div class="row">
+            <button id="pick-font-file" class="btn-primary">选择本地字体文件 (.ttf/.otf/.woff2)</button>
+          </div>
+          <p class="hint" id="font-custom-file-note">支持零拷贝分块注入至 Antigravity（≤ 30MB，不修改安装目录）。</p>
+          <div class="row" style="margin-top:10px">
+            <input id="font-custom-name" type="text" placeholder="或输入本机已安装字体名，如 Microsoft YaHei UI / LXGW WenKai">
+            <button id="apply-font-name" class="btn">应用</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: 全局翻译 -->
+      <div class="tab-panel" data-panel="translation" hidden>
+        <div class="card">
+          <h2>Antigravity 全局界面实时翻译</h2>
+          <label class="toggle"><span>启用全局界面多语言翻译</span><input type="checkbox" id="translation-enabled"></label>
+          <p class="hint">针对 Antigravity 仅提供英文的痛点，实时翻译导航栏、设置面板、工作流、按钮与弹窗提示；自动跳过代码块、终端与用户聊天正文。</p>
+          <label class="sub-label">目标界面语言</label>
+          <div class="lang-grid" id="lang-grid">
+            <button type="button" class="lang-btn" data-trans-lang="off"><span>关闭（英文原版）</span><small>English</small></button>
+            <button type="button" class="lang-btn" data-trans-lang="zh-CN"><span>简体中文</span><small>Simplified Chinese</small></button>
+            <button type="button" class="lang-btn" data-trans-lang="zh-TW"><span>繁體中文</span><small>Traditional Chinese</small></button>
+            <button type="button" class="lang-btn" data-trans-lang="ja"><span>日文</span><small>日本語</small></button>
+            <button type="button" class="lang-btn" data-trans-lang="ko"><span>韩语</span><small>한국어</small></button>
+          </div>
+          <label class="toggle compact" style="margin-top:8px"><span>同步翻译输入框占位符与按钮提示（placeholder / title）</span><input type="checkbox" id="translation-attrs"></label>
+          <div class="meter-box" id="trans-stats-box" style="margin-top:10px">
+            <strong id="trans-stats-line">词库加载中…</strong>
+            <p class="hint" id="trans-host-line" style="margin-top:4px">打开 Antigravity 后将自动实时翻译全部 UI 菜单与提示</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>自定义术语替换词表（每行一条，优先于内置词库）</h2>
+          <textarea id="trans-glossary" rows="6" placeholder="格式：原文 = 译文（或 =>）&#10;例如：&#10;New Conversation = 开启新冒险&#10;Subagents = 猫娘小分队"></textarea>
+          <p class="hint">不区分大小写精准匹配；可用于覆盖或补充新版本 Antigravity 出现的任意菜单词条。</p>
+          <div class="row" style="margin-top:8px">
+            <button id="save-glossary" class="btn-primary">保存并立即生效</button>
+            <button id="clear-glossary" class="btn">清空自定义词条</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 6: 会话增强 -->
+      <div class="tab-panel" data-panel="enhance" hidden>
+        <div class="card">
+          <h2>宿主聊天区增强开关</h2>
+          <label class="toggle"><span>开启长对话右侧时间线跳转导轨</span><input type="checkbox" id="enhance-timeline-enabled"></label>
+          <label class="toggle"><span>在 Antigravity 输入框旁显示快捷图标 (✦)</span><input type="checkbox" id="enhance-composer-btn"></label>
+          <p class="hint">绝不侵入 Antigravity 原生 Settings 弹窗：全部开关由 Antigravity-tools 主控台与托盘统一管理，关闭即瞬间无痕卸载。</p>
+        </div>
+
+        <div class="card">
+          <h2>一键导出当前 Antigravity 对话</h2>
+          <label class="toggle compact"><span>包含模型思考过程 (Thinking)</span><input type="checkbox" id="export-include-thinking" checked></label>
+          <label class="toggle compact"><span>包含工具调用摘要 (Tool Calls)</span><input type="checkbox" id="export-include-tools" checked></label>
+          <div class="row" style="margin-top:8px">
+            <button id="export-md-btn" class="btn-primary">📝 导出 Markdown (.md)</button>
+            <button id="export-json-btn" class="btn">📦 导出 JSON (.json)</button>
+          </div>
+          <p class="hint" id="export-status-note">优先导出本机完整会话日志，未命中日志时自动采集当前宿主页面可见对话。</p>
+        </div>
+
+        <div class="card">
+          <h2>常用提示词卡片库</h2>
+          <div class="row">
+            <input id="prompt-title-input" type="text" placeholder="卡片标题（如：高保真上下文压缩）">
+            <input id="prompt-cat-input" type="text" style="max-width:110px" placeholder="分类（如：效率）">
+          </div>
+          <textarea id="prompt-content-input" rows="4" placeholder="输入需要快速复用或一键填入 Antigravity 输入框的提示词正文…"></textarea>
+          <div class="row" style="margin-top:8px">
+            <button id="save-prompt-btn" class="btn-primary">保存卡片</button>
+            <button id="cancel-prompt-btn" class="btn" hidden>取消编辑</button>
+            <button id="reset-prompts-btn" class="btn">恢复默认卡片</button>
+          </div>
+          <div id="prompt-card-list" class="prompt-list" style="margin-top:10px" role="list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 7: 上下文与配额 -->
       <div class="tab-panel" data-panel="context" hidden>
         <div class="card">
           <h2>当前会话上下文窗口监控（零 Python 直读）</h2>
@@ -250,6 +370,13 @@
 
         <div class="card">
           <h2>🐱 星语猫娘设置</h2>
+          <div class="meter-box" style="margin-bottom:8px">
+            <div class="row-between">
+              <strong id="cat-activity-phase">🔌 等待宿主会话</strong>
+              <button id="cat-open-status" class="btn-sm">打开猫娘陪伴页</button>
+            </div>
+            <p class="hint" id="cat-activity-detail" style="margin-top:4px">今日思考陪伴 0秒 · 完成 0 步</p>
+          </div>
           <label class="slider-row"><span>角色大小 <output id="cat-scale-out">220px</output></span><input id="cat-scale" type="range" min="140" max="360" step="10" value="220"></label>
           <label class="toggle compact"><span>仅在 Antigravity 窗口内显示</span><input type="checkbox" id="cat-host-only"></label>
           <label class="toggle compact"><span>始终置顶</span><input type="checkbox" id="cat-always-top"></label>
@@ -350,10 +477,10 @@
       <div class="mock-app" id="mock-app" data-theme="dark" data-view="welcome">
         <div class="mock-sidebar" id="mock-sidebar">
           <div class="mock-brand-dot">A</div>
-          <div class="mock-nav-item active" id="mock-active-item">✦ 新建对话</div>
-          <div class="mock-nav-item">📁 Antigravity-tools</div>
-          <div class="mock-nav-item">⚡ 自动化任务</div>
-          <div class="mock-nav-item">⚙ 设置</div>
+          <div class="mock-nav-item active" id="mock-active-item">✦ New Conversation</div>
+          <div class="mock-nav-item" id="mock-nav-projects">📁 Projects</div>
+          <div class="mock-nav-item" id="mock-nav-scheduled">⚡ Scheduled Tasks</div>
+          <div class="mock-nav-item" id="mock-nav-settings">⚙ Settings</div>
         </div>
 
         <div class="mock-stage" id="preview-stage">
@@ -362,9 +489,9 @@
           <div class="mock-scrim" id="preview-scrim"></div>
 
           <div class="mock-welcome" id="mock-welcome">
-            <h3 id="mock-greeting">Good to see you, User. What's next?</h3>
+            <h3 id="mock-greeting">Good to see you, hoshi. What's next?</h3>
             <div class="mock-composer" id="mock-composer">
-              <span>随便输入点什么开始构建……</span>
+              <span id="mock-composer-text">Ask anything...</span>
               <span class="mock-send" id="mock-send">↑</span>
             </div>
           </div>
@@ -372,7 +499,7 @@
           <div class="mock-chat" id="mock-chat" hidden>
             <div class="mock-bubble" id="mock-reading-card">
               <strong>Antigravity</strong>
-              <p>背景壁纸、自定义配色与分段磨砂效果已实时生效；下方代码块始终保持原生护眼清晰度。</p>
+              <p id="mock-chat-body">Wallpaper, UI colors, global fonts &amp; multi-language translation are active; editor &amp; terminal stay protected.</p>
             </div>
             <pre class="mock-code">// 编辑器与终端区域始终受保护，不被壁纸或自定义文字色污染
 export function greet(user: string) {

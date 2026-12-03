@@ -8,10 +8,14 @@ const { pathToFileURL } = require('node:url');
 const { ensureToolsDataDir, readHubConfig, updateHubConfig } = require('./migration.cjs');
 const { DreamSkinSettings, DEFAULT_SETTINGS, UI_PRESETS, DEFAULT_GREETINGS } = require('../Antigravity-Dream-Skin/src/domain/settings.cjs');
 const { DreamSkinThemeLoader } = require('../Antigravity-Dream-Skin/src/domain/theme-loader.cjs');
+const { CssThemeManager } = require('../Antigravity-Dream-Skin/src/domain/css-themes.cjs');
+const { listFontPresets, inspectFontFile, resolveFontConfig } = require('../Antigravity-Dream-Skin/src/domain/font-catalog.cjs');
+const { TRANSLATION_LANGS, buildPreviewStrings, buildTranslationPayload } = require('../Antigravity-Dream-Skin/src/domain/i18n-catalog.cjs');
 const { LoopbackMediaServer } = require('../Antigravity-Dream-Skin/src/domain/media-server.cjs');
 const { HostController } = require('../Antigravity-Dream-Skin/src/domain/host-controller.cjs');
 const { HostGuard } = require('../shared/host-guard.cjs');
 const { ContextMonitor, DEFAULT_COMPACT_TEMPLATE, buildHighFidelityCompactPrompt } = require('../shared/context-monitor.cjs');
+const { PromptVault, exportConversation } = require('../shared/conversation-tools.cjs');
 const { createCatWidgetService } = require('../Antigravity-Cat-Widget/src/main/widget-service.cjs');
 const { createHachimiPetService } = require('../Antigravity-Hachimi-Pet/plugin/app/electron/pet-service.cjs');
 const { syncHachimiPlugin } = require('../tools/sync-hachimi-plugin.cjs');
@@ -38,7 +42,21 @@ if (!app.requestSingleInstanceLock()) {
   if (process.argv.includes('--disable')) skinSettings.update({ enabled: false });
 
   const mediaServer = new LoopbackMediaServer();
-  const loader = new DreamSkinThemeLoader({ rootDir: path.join(ROOT, 'Antigravity-Dream-Skin') });
+  const cssThemeManager = new CssThemeManager({
+    builtinDir: path.join(ROOT, 'Antigravity-Dream-Skin', 'assets', 'css-themes'),
+    userDir: paths.themesDir,
+    onChange: () => {
+      try { hostController?.tick(); } catch {}
+      pushHubState();
+    },
+  });
+  const loader = new DreamSkinThemeLoader({
+    rootDir: path.join(ROOT, 'Antigravity-Dream-Skin'),
+    suiteRoot: ROOT,
+    themesDir: paths.themesDir,
+    cssThemeManager,
+  });
+  const promptVault = new PromptVault(paths.promptsPath);
   const contextMonitor = new ContextMonitor();
   const hostGuard = new HostGuard({
     onEvent: () => {
@@ -124,6 +142,16 @@ if (!app.requestSingleInstanceLock()) {
       }),
     ];
 
+    const transStatsPayload = buildTranslationPayload(
+      s.translationLang && s.translationLang !== 'off' ? s.translationLang : 'zh-CN',
+      s.translationCustomGlossary || ''
+    );
+    const activeFont = resolveFontConfig(s, { suiteRoot: ROOT });
+    const fontPresets = listFontPresets(ROOT).map((item) => ({
+      ...item,
+      previewUrl: item.bundledPath ? pathToFileURL(item.bundledPath).href : null,
+    }));
+
     return {
       version: require('../package.json').version,
       dataDir: paths.rootDir,
@@ -143,7 +171,27 @@ if (!app.requestSingleInstanceLock()) {
         activeResolvedId,
         fallbackWarning,
         wallpapers,
+        fontPresets,
+        activeFont: {
+          ...activeFont,
+          previewUrl: activeFont.fontFile ? pathToFileURL(activeFont.fontFile).href : null,
+        },
+        translationLangs: TRANSLATION_LANGS,
+        translationStats: transStatsPayload
+          ? {
+              entryCount: transStatsPayload.entryCount,
+              patternCount: transStatsPayload.patternCount,
+              customCount: transStatsPayload.customCount,
+            }
+          : { entryCount: 0, patternCount: 0, customCount: 0 },
+        translationPreview: buildPreviewStrings(
+          s.translationEnabled ? s.translationLang : 'off',
+          s.translationCustomGlossary || ''
+        ),
+        cssThemes: cssThemeManager.listThemes(),
+        themesDir: paths.themesDir,
       },
+      prompts: promptVault.list(),
       context: contextMonitor.snapshot,
       defaultCompactTemplate: DEFAULT_COMPACT_TEMPLATE,
       cat: catService ? catService.getSnapshot() : null,
@@ -221,6 +269,21 @@ if (!app.requestSingleInstanceLock()) {
     const hs = hachimiState?.settings || { scheme: 'astral', roam: 'free', scale: 0.95, opacity: 1, soundOn: true };
     const ctx = contextMonitor.snapshot;
     const ctxLabel = ctx.online ? `查看当前上下文 (${Math.round(ctx.contextPercent)}%)` : '查看当前上下文';
+    const act = catSnap?.agentActivity || {};
+    const actElapsedSec = Math.max(0, Math.floor((act.phaseElapsedMs || 0) / 1000));
+    const actTimeTag = actElapsedSec >= 3600
+      ? `${Math.floor(actElapsedSec / 3600)}h${Math.floor((actElapsedSec % 3600) / 60)}m`
+      : `${String(Math.floor(actElapsedSec / 60)).padStart(2, '0')}:${String(actElapsedSec % 60).padStart(2, '0')}`;
+    const actLabel = act.phase === 'thinking'
+      ? `⚡ Agent 思考中 (${actTimeTag}) · 查看陪伴状态`
+      : act.phase === 'idle'
+        ? `💤 Agent 空闲 (${actTimeTag}) · 查看陪伴状态`
+        : act.phase === 'error'
+          ? '⚠ Agent 异常 · 查看陪伴状态'
+          : '🔌 等待宿主会话 · 查看陪伴状态';
+    const cssThemesList = cssThemeManager.listThemes();
+    const activeCssSet = new Set(s.activeCssThemes || []);
+    const promptList = promptVault.list().slice(0, 8);
 
     const schemes = [
       ['astral', '星瞳紫 (Astral)'],
@@ -279,8 +342,91 @@ if (!app.requestSingleInstanceLock()) {
               pushHubState();
             },
           },
+          {
+            label: '🔤 启用 Antigravity 全局字体',
+            type: 'checkbox',
+            checked: Boolean(s.fontEnabled),
+            click: async () => {
+              const next = skinSettings.update({ fontEnabled: !s.fontEnabled });
+              await hostController.update(next);
+              pushHubState();
+            },
+          },
+          {
+            label: '🌐 全局界面翻译',
+            submenu: Object.values(TRANSLATION_LANGS).map((lang) => ({
+              label: lang.label,
+              type: 'radio',
+              checked: lang.id === 'off'
+                ? (!s.translationEnabled || s.translationLang === 'off')
+                : Boolean(s.translationEnabled && s.translationLang === lang.id),
+              click: async () => {
+                const next = skinSettings.update({
+                  translationLang: lang.id,
+                  translationEnabled: lang.id !== 'off',
+                });
+                await hostController.update(next);
+                pushHubState();
+              },
+            })),
+          },
+          {
+            label: '✨ 便携 .css 主题',
+            submenu: [
+              ...cssThemeManager.listThemes().map((t) => ({
+                label: `${t.name}${t.author ? ` (${t.author})` : ''}${t.builtin ? ' · 内置' : ''}`,
+                type: 'checkbox',
+                checked: activeCssSet.has(t.id),
+                enabled: Boolean(t.valid),
+                click: async () => { await toggleCssThemeById(t.id, !activeCssSet.has(t.id)); },
+              })),
+              { type: 'separator' },
+              { label: '打开主题文件夹…', click: () => shell.openPath(paths.themesDir) },
+            ],
+          },
           { type: 'separator' },
-          { label: '打开壁纸与 UI 配色面板…', click: () => openHub('colors') },
+          { label: '打开 UI 配色与 Willow 精修…', click: () => openHub('colors') },
+          { label: '打开全局字体设置…', click: () => openHub('fonts') },
+          { label: '打开全局翻译设置…', click: () => openHub('translation') },
+        ],
+      },
+      {
+        label: '⚡ 会话增强与提示词',
+        submenu: [
+          {
+            label: '长对话右侧时间线导轨',
+            type: 'checkbox',
+            checked: Boolean(s.timelineRailEnabled),
+            click: async () => {
+              const next = skinSettings.update({ timelineRailEnabled: !s.timelineRailEnabled });
+              await hostController.update(next);
+              pushHubState();
+            },
+          },
+          {
+            label: '输入框旁快捷浮层图标 (✦)',
+            type: 'checkbox',
+            checked: Boolean(s.composerQuickBtnEnabled),
+            click: async () => {
+              const next = skinSettings.update({ composerQuickBtnEnabled: !s.composerQuickBtnEnabled });
+              await hostController.update(next);
+              pushHubState();
+            },
+          },
+          { type: 'separator' },
+          {
+            label: '📌 一键填入常用提示词',
+            submenu: promptList.length
+              ? promptList.map((card) => ({
+                  label: `${card.title} [${card.category}]`,
+                  click: async () => { await insertPromptTextOrCopy(card.content); },
+                }))
+              : [{ label: '（暂无卡片，打开面板添加）', enabled: false }],
+          },
+          { label: '📝 导出当前对话为 Markdown…', click: () => { exportConversationWithDialog({ format: 'markdown' }).catch(() => {}); } },
+          { label: '📦 导出当前对话为 JSON…', click: () => { exportConversationWithDialog({ format: 'json' }).catch(() => {}); } },
+          { type: 'separator' },
+          { label: '打开会话增强与提示词库…', click: () => openHub('enhance') },
         ],
       },
       {
@@ -297,6 +443,7 @@ if (!app.requestSingleInstanceLock()) {
               pushHubState();
             },
           },
+          { label: actLabel, click: () => catService.openStatusPage() },
           { label: ctxLabel, click: () => catService.openContextPage() },
           {
             label: '📋 复制高保真压缩指令',
@@ -400,6 +547,84 @@ if (!app.requestSingleInstanceLock()) {
     tray.setContextMenu(menu);
   }
 
+  async function toggleCssThemeById(id, enable) {
+    const cur = skinSettings.getAll();
+    const list = [...(cur.activeCssThemes || [])];
+    const shouldEnable = typeof enable === 'boolean' ? enable : !list.includes(id);
+    const nextList = shouldEnable ? (list.includes(id) ? list : [...list, id]) : list.filter((x) => x !== id);
+    const next = skinSettings.update({ activeCssThemes: nextList });
+    await hostController.update(next);
+    pushHubState();
+    return buildFullSnapshot();
+  }
+
+  async function importCssThemeFromPath(rawPath) {
+    const cleaned = String(rawPath || '').trim().replace(/^["'](.*)["']$/, '$1').trim();
+    if (!cleaned) return { ...buildFullSnapshot(), cssThemeResult: { ok: false, error: '无效路径' } };
+    let res;
+    try {
+      const abs = path.resolve(cleaned);
+      const st = fs.statSync(abs);
+      res = st.isDirectory() ? cssThemeManager.importThemeFolder(abs) : cssThemeManager.importThemeFile(abs);
+    } catch {
+      res = { ok: false, error: '主题路径不存在' };
+    }
+    if (res.ok && res.theme?.id && res.theme.valid !== false) {
+      const cur = skinSettings.getAll();
+      const nextList = cur.activeCssThemes.includes(res.theme.id)
+        ? cur.activeCssThemes
+        : [...cur.activeCssThemes, res.theme.id];
+      const next = skinSettings.update({ activeCssThemes: nextList });
+      await hostController.update(next);
+    }
+    rebuildTrayMenu();
+    return { ...buildFullSnapshot(), cssThemeResult: res };
+  }
+
+  async function insertPromptTextOrCopy(content) {
+    const text = String(content || '').trim();
+    if (!text) return { ok: false, error: '内容为空' };
+    const hostRes = await hostController.insertPromptToHost(text);
+    if (hostRes?.ok) return { ok: true, method: 'host' };
+    try {
+      clipboard.writeText(text);
+      return { ok: true, method: 'clipboard', fallbackReason: hostRes?.reason || 'disconnected' };
+    } catch {
+      return { ok: false, error: '写入剪贴板失败' };
+    }
+  }
+
+  async function exportConversationWithDialog(opts = {}) {
+    let domTurns = Array.isArray(opts.domTurns) ? opts.domTurns : null;
+    if (!domTurns || !domTurns.length) {
+      const extracted = await hostController.extractHostConversation();
+      if (extracted?.ok && Array.isArray(extracted.turns)) domTurns = extracted.turns;
+    }
+    const result = exportConversation({
+      format: opts.format === 'json' ? 'json' : 'markdown',
+      includeThinking: opts.includeThinking !== false,
+      includeTools: opts.includeTools !== false,
+      domTurns,
+    });
+    if (!result.ok) return { ok: false, error: result.error };
+    const parent = hubWin && !hubWin.isDestroyed() ? hubWin : undefined;
+    const saveOut = await dialog.showSaveDialog(parent, {
+      title: '导出 Antigravity 对话记录',
+      defaultPath: result.suggestedFileName,
+      filters: result.format === 'json'
+        ? [{ name: 'JSON 文件', extensions: ['json'] }]
+        : [{ name: 'Markdown 文档', extensions: ['md'] }],
+    });
+    if (saveOut.canceled || !saveOut.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(saveOut.filePath, result.content, 'utf8');
+    return {
+      ok: true,
+      filePath: saveOut.filePath,
+      turnCount: result.turnCount,
+      source: result.source,
+    };
+  }
+
   async function addWallpapers(rawInput) {
     const res = loader.resolveInputPaths(rawInput);
     if (res.added.length) {
@@ -431,6 +656,11 @@ if (!app.requestSingleInstanceLock()) {
       'rotationOrder', 'carouselVideoAdvance', 'videoMuted', 'videoVolume',
       'videoPauseWhenHidden', 'uiColorCustomEnabled', 'uiPreset', 'uiPalettes',
       'greetingsEnabled', 'greetingsOrder', 'greetingsList',
+      'fontEnabled', 'fontPreset', 'fontCustomFile', 'fontCustomName',
+      'fontScale', 'fontApplyToCode',
+      'translationEnabled', 'translationLang', 'translationTranslateAttrs', 'translationCustomGlossary',
+      'activeCssThemes', 'willowMaxWidthEnabled', 'willowMaxWidthPx', 'willowTopAccentLine',
+      'willowSlimScrollbar', 'timelineRailEnabled', 'composerQuickBtnEnabled',
     ];
     const clean = Object.fromEntries(Object.entries(partial || {}).filter(([k]) => allowedKeys.includes(k)));
     const next = skinSettings.update(clean);
@@ -479,11 +709,97 @@ if (!app.requestSingleInstanceLock()) {
     await hostController.update(next);
     return buildFullSnapshot();
   });
+  ipcMain.handle('tools:skin-pick-font', async (e) => {
+    if (!trustedHub(e)) return null;
+    const out = await dialog.showOpenDialog(hubWin, {
+      properties: ['openFile'],
+      filters: [{ name: '字体文件 (TTF/OTF/WOFF2/WOFF)', extensions: ['ttf', 'otf', 'woff2', 'woff'] }],
+    });
+    if (out.canceled || !out.filePaths.length) {
+      return { ...buildFullSnapshot(), fontImportError: null };
+    }
+    const info = inspectFontFile(out.filePaths[0]);
+    if (!info.ok) {
+      return { ...buildFullSnapshot(), fontImportError: info.reason || '无效字体文件' };
+    }
+    const next = skinSettings.update({
+      fontEnabled: true,
+      fontPreset: 'custom-file',
+      fontCustomFile: info.path,
+    });
+    await hostController.update(next);
+    rebuildTrayMenu();
+    return { ...buildFullSnapshot(), fontImportError: null };
+  });
   ipcMain.handle('tools:skin-refresh', async (e) => {
     if (!trustedHub(e)) return null;
     await hostController.tick();
     return buildFullSnapshot();
   });
+
+  ipcMain.handle('tools:theme-pick-file', async (e) => {
+    if (!trustedHub(e)) return null;
+    const out = await dialog.showOpenDialog(hubWin, {
+      properties: ['openFile'],
+      filters: [{ name: 'CSS 主题文件', extensions: ['css'] }],
+    });
+    if (out.canceled || !out.filePaths.length) {
+      return { ...buildFullSnapshot(), cssThemeResult: { ok: false, canceled: true } };
+    }
+    return importCssThemeFromPath(out.filePaths[0]);
+  });
+  ipcMain.handle('tools:theme-pick-folder', async (e) => {
+    if (!trustedHub(e)) return null;
+    const out = await dialog.showOpenDialog(hubWin, { properties: ['openDirectory'] });
+    if (out.canceled || !out.filePaths.length) {
+      return { ...buildFullSnapshot(), cssThemeResult: { ok: false, canceled: true } };
+    }
+    return importCssThemeFromPath(out.filePaths[0]);
+  });
+  ipcMain.handle('tools:theme-import-path', async (e, rawPath) => (trustedHub(e) ? importCssThemeFromPath(rawPath) : null));
+  ipcMain.handle('tools:theme-toggle', async (e, id, enable) => (trustedHub(e) ? toggleCssThemeById(id, enable) : null));
+  ipcMain.handle('tools:theme-remove', async (e, id) => {
+    if (!trustedHub(e)) return null;
+    const res = cssThemeManager.removeUserTheme(id);
+    if (res.ok) {
+      const cur = skinSettings.getAll();
+      if (cur.activeCssThemes.includes(id)) {
+        const next = skinSettings.update({ activeCssThemes: cur.activeCssThemes.filter((x) => x !== id) });
+        await hostController.update(next);
+      }
+      rebuildTrayMenu();
+    }
+    return { ...buildFullSnapshot(), cssThemeResult: res };
+  });
+  ipcMain.handle('tools:theme-open-dir', (e) => {
+    if (!trustedHub(e)) return false;
+    shell.openPath(paths.themesDir);
+    return true;
+  });
+
+  ipcMain.handle('tools:prompt-save', async (e, card) => {
+    if (!trustedHub(e)) return null;
+    const res = promptVault.upsert(card || {});
+    if (res.ok) await hostController.update(skinSettings.getAll());
+    rebuildTrayMenu();
+    return { ...buildFullSnapshot(), promptResult: res };
+  });
+  ipcMain.handle('tools:prompt-delete', async (e, id) => {
+    if (!trustedHub(e)) return null;
+    const res = promptVault.remove(id);
+    if (res.ok) await hostController.update(skinSettings.getAll());
+    rebuildTrayMenu();
+    return { ...buildFullSnapshot(), promptResult: res };
+  });
+  ipcMain.handle('tools:prompt-reset', async (e) => {
+    if (!trustedHub(e)) return null;
+    const res = promptVault.resetDefaults();
+    await hostController.update(skinSettings.getAll());
+    rebuildTrayMenu();
+    return { ...buildFullSnapshot(), promptResult: res };
+  });
+  ipcMain.handle('tools:prompt-insert', async (e, content) => (trustedHub(e) ? insertPromptTextOrCopy(content) : null));
+  ipcMain.handle('tools:export-conversation', async (e, opts) => (trustedHub(e) ? exportConversationWithDialog(opts || {}) : null));
 
   ipcMain.handle('tools:cat-toggle', (e, nextVal) => {
     if (!trustedHub(e)) return null;
@@ -507,6 +823,7 @@ if (!app.requestSingleInstanceLock()) {
     else if (cmd === 'quota-refresh') catService.openNativeQuota();
     else if (cmd === 'refresh') catService.refresh();
     else if (cmd === 'open-context') catService.openContextPage();
+    else if (cmd === 'open-status') catService.openStatusPage();
     return buildFullSnapshot();
   });
 
@@ -597,12 +914,21 @@ if (!app.requestSingleInstanceLock()) {
       {
         mediaServer,
         hint: () => hostGuard.hint,
+        getPromptCards: () => promptVault.list(),
+        onHostAction: (action) => {
+          if (action?.type === 'export-chat') {
+            exportConversationWithDialog({ format: action.format, domTurns: action.turns }).catch(() => {});
+          } else if (action?.type === 'open-hub') {
+            openHub(action.tab || 'enhance');
+          }
+        },
         onRotate: (activeWallpaper) => {
           skinSettings.update({ activeWallpaper });
           pushHubState();
         },
       }
     );
+    cssThemeManager.startWatching();
 
     contextMonitor.on('change', () => pushHubState());
     contextMonitor.start();
@@ -645,6 +971,7 @@ if (!app.requestSingleInstanceLock()) {
     e.preventDefault();
     quitting = true;
     app.__toolsCleaned = true;
+    cssThemeManager.stopWatching();
     hostGuard.stop();
     contextMonitor.stop();
     try { catService?.stop(); } catch {}

@@ -21,6 +21,18 @@ Portions originating from `Monokumakuki/Antigravity-Star-Suite` (`Antigravity-Ca
 - **Hachimi Pet (`hwt675217/hachimi-pet`) & Coopanion Physics / Speech Runtime**: Licensed under **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)**. Includes Starry Catgirl rig/layers (`coopanion/kit/`, `coopanion/whale/`), and speech syllable dictionaries (`CMUdict` BSD, `mecab-ipadic`, `Unicode`, `pypinyin` MIT). See `Antigravity-Hachimi-Pet/plugin/THIRD_PARTY_NOTICES.md`.
 - **Microsoft Edge WebView2 SDK (`Antigravity-Hachimi-Pet/*/shell-win32/`)**: Redistributable binaries licensed under **Microsoft WebView2 SDK License (3-Clause BSD)**. See `Antigravity-Hachimi-Pet/plugin/app/shell-win32/WebView2-LICENSE.txt`.
 - **ws 8.22.0**：`shared/vendor/ws/` 保留 npm 原包及 MIT LICENSE。
+- **Bundled Global Fonts (`assets/fonts/`, SIL Open Font License 1.1)**:
+  - `LXGWNeoXiHei.ttf` (v1.309, `lxgw/LxgwNeoXiHei`)
+  - `LXGWMarkerGothic-Regular.ttf` (v1.012, `lxgw/LxgwMarkerGothic`)
+  - `SmileySans-Oblique.ttf.woff2` (v2.0.1, `atelier-anchor/smiley-sans`)
+  - `JetBrainsMono-Regular.woff2` (v2.304, `JetBrains/JetBrainsMono`)
+  - See `assets/fonts/OFL-LICENSES.txt` for full copyright and SIL OFL 1.1 terms.
+- **BetterGravity (`YashjitPal/BetterGravity`, commit `7229c6e2`, MIT License)**:
+  - `Antigravity-Dream-Skin/src/domain/css-themes.cjs` adapts portable theme metadata comment parsing (`packages/theme-api/src/index.ts:31-58`) and local folder stylesheet bundling (`packages/runtime/src/main/theme-bundle.ts:26-234`) with remote network loading stripped.
+  - Built-in theme presets `Antigravity-Dream-Skin/assets/css-themes/midnight.css` and `Antigravity-Dream-Skin/assets/css-themes/catppuccin-turbo.css` (derived from `catppuccin/catppuccin`, MIT) retain their upstream MIT copyright (`Copyright (c) 2026 BetterGravity Contributors`, `Copyright (c) 2021 Catppuccin`) and permission notice:
+  > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  > The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
 - **Electron**：开发或按需回退时由 npm 安装，不包含在源码仓库；许可证与 Chromium 第三方通知以各自发行包为准。
 - **Codex Maid Widget 0.3.51**：https://github.com/Feeesack/codex-maid-widget 。公开版复用其四套八段可记录许可的互动音效，原始字节不改。许可、来源和上游清单在 `Antigravity-Cat-Widget/assets/audio/codex-maid-widget/upstream/`。
 - **Kenney Interface Sounds / Impact Sounds**：https://kenney.nl/assets/interface-sounds 、https://kenney.nl/assets/impact-sounds 。相关音效为 CC0，原始通知随音效保留。

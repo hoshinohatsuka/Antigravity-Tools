@@ -1,10 +1,14 @@
 const os = require("node:os");
 const path = require("node:path");
 const { readJson, writeJson, finite, bool } = require("../../../shared/storage.cjs");
+const { FONT_PRESET_IDS, sanitizeFontName } = require("./font-catalog.cjs");
+
+const TRANSLATION_LANG_IDS = ["off", "zh-CN", "zh-TW", "ja", "ko"];
 
 const UI_PRESETS = {
   "dream-violet": {
     label: "星梦蓝紫（默认）",
+    swatch: "#b99bea",
     dark: {
       sidebarBg: "#211e2d",
       sidebarAlpha: 96,
@@ -32,6 +36,7 @@ const UI_PRESETS = {
   },
   "cyber-cyan": {
     label: "赛博霓虹青",
+    swatch: "#38bdf8",
     dark: {
       sidebarBg: "#0f1c26",
       sidebarAlpha: 95,
@@ -59,6 +64,7 @@ const UI_PRESETS = {
   },
   "sakura-mist": {
     label: "樱花云雾粉",
+    swatch: "#f472b6",
     dark: {
       sidebarBg: "#291c25",
       sidebarAlpha: 95,
@@ -86,6 +92,7 @@ const UI_PRESETS = {
   },
   "emerald-glass": {
     label: "森灵翡翠绿",
+    swatch: "#34d399",
     dark: {
       sidebarBg: "#12241f",
       sidebarAlpha: 95,
@@ -109,6 +116,314 @@ const UI_PRESETS = {
       accentColor: "#059669",
       textColorEnabled: false,
       textColor: "#103025",
+    },
+  },
+  "rose": {
+    label: "玫瑰",
+    swatch: "#9f6172",
+    dark: {
+      sidebarBg: "#24191d",
+      sidebarAlpha: 95,
+      workspaceBg: "#1c1417",
+      composerBg: "#36232a",
+      composerAlpha: 74,
+      readingBg: "#281b20",
+      readingAlpha: 78,
+      accentColor: "#9f6172",
+      textColorEnabled: false,
+      textColor: "#fceef2",
+    },
+    light: {
+      sidebarBg: "#f9eff2",
+      sidebarAlpha: 96,
+      workspaceBg: "#fff8fa",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#fff9fb",
+      readingAlpha: 84,
+      accentColor: "#9f6172",
+      textColorEnabled: false,
+      textColor: "#381c25",
+    },
+  },
+  "amber": {
+    label: "琥珀",
+    swatch: "#f0a050",
+    dark: {
+      sidebarBg: "#261d14",
+      sidebarAlpha: 95,
+      workspaceBg: "#1d160f",
+      composerBg: "#382a1c",
+      composerAlpha: 74,
+      readingBg: "#2a2015",
+      readingAlpha: 78,
+      accentColor: "#f0a050",
+      textColorEnabled: false,
+      textColor: "#fff4e6",
+    },
+    light: {
+      sidebarBg: "#fdf4ea",
+      sidebarAlpha: 96,
+      workspaceBg: "#fffaf4",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#fffbf6",
+      readingAlpha: 84,
+      accentColor: "#d9822b",
+      textColorEnabled: false,
+      textColor: "#3b240b",
+    },
+  },
+  "light-blue": {
+    label: "浅蓝色",
+    swatch: "#87ceeb",
+    dark: {
+      sidebarBg: "#142029",
+      sidebarAlpha: 95,
+      workspaceBg: "#0f1820",
+      composerBg: "#1c2e3b",
+      composerAlpha: 74,
+      readingBg: "#162430",
+      readingAlpha: 78,
+      accentColor: "#87ceeb",
+      textColorEnabled: false,
+      textColor: "#eaf7ff",
+    },
+    light: {
+      sidebarBg: "#edf7fc",
+      sidebarAlpha: 96,
+      workspaceBg: "#f6fbff",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#f9fdff",
+      readingAlpha: 84,
+      accentColor: "#4ba3c7",
+      textColorEnabled: false,
+      textColor: "#0e2938",
+    },
+  },
+  "peach": {
+    label: "桃色",
+    swatch: "#ffcba4",
+    dark: {
+      sidebarBg: "#281e19",
+      sidebarAlpha: 95,
+      workspaceBg: "#1f1713",
+      composerBg: "#3b2c24",
+      composerAlpha: 74,
+      readingBg: "#2d211b",
+      readingAlpha: 78,
+      accentColor: "#ffcba4",
+      textColorEnabled: false,
+      textColor: "#fff4eb",
+    },
+    light: {
+      sidebarBg: "#fdf3eb",
+      sidebarAlpha: 96,
+      workspaceBg: "#fff9f4",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#fffaf6",
+      readingAlpha: 84,
+      accentColor: "#e8965e",
+      textColorEnabled: false,
+      textColor: "#3d2416",
+    },
+  },
+  "khaki": {
+    label: "卡其色",
+    swatch: "#c3b091",
+    dark: {
+      sidebarBg: "#23201a",
+      sidebarAlpha: 95,
+      workspaceBg: "#1b1813",
+      composerBg: "#342f26",
+      composerAlpha: 74,
+      readingBg: "#27231c",
+      readingAlpha: 78,
+      accentColor: "#c3b091",
+      textColorEnabled: false,
+      textColor: "#f7f3eb",
+    },
+    light: {
+      sidebarBg: "#f6f3ec",
+      sidebarAlpha: 96,
+      workspaceBg: "#fbf9f5",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#fcfbf8",
+      readingAlpha: 84,
+      accentColor: "#9c8765",
+      textColorEnabled: false,
+      textColor: "#332c20",
+    },
+  },
+  "caramel": {
+    label: "焦糖色",
+    swatch: "#c68e17",
+    dark: {
+      sidebarBg: "#251e12",
+      sidebarAlpha: 95,
+      workspaceBg: "#1c160d",
+      composerBg: "#382c19",
+      composerAlpha: 74,
+      readingBg: "#2a2113",
+      readingAlpha: 78,
+      accentColor: "#c68e17",
+      textColorEnabled: false,
+      textColor: "#fff6e0",
+    },
+    light: {
+      sidebarBg: "#fbf4e4",
+      sidebarAlpha: 96,
+      workspaceBg: "#fffaf0",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#fffcf4",
+      readingAlpha: 84,
+      accentColor: "#c68e17",
+      textColorEnabled: false,
+      textColor: "#3b2908",
+    },
+  },
+  "coffee": {
+    label: "咖啡色",
+    swatch: "#4e312d",
+    dark: {
+      sidebarBg: "#241816",
+      sidebarAlpha: 95,
+      workspaceBg: "#1b1210",
+      composerBg: "#4e312d",
+      composerAlpha: 78,
+      readingBg: "#2d1e1b",
+      readingAlpha: 80,
+      accentColor: "#b57c72",
+      textColorEnabled: false,
+      textColor: "#f7ecea",
+    },
+    light: {
+      sidebarBg: "#f3eae8",
+      sidebarAlpha: 96,
+      workspaceBg: "#faf6f5",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#fcf8f7",
+      readingAlpha: 84,
+      accentColor: "#4e312d",
+      textColorEnabled: false,
+      textColor: "#2e1b18",
+    },
+  },
+  "grass-green": {
+    label: "草绿色",
+    swatch: "#7cfc00",
+    dark: {
+      sidebarBg: "#162412",
+      sidebarAlpha: 95,
+      workspaceBg: "#101b0d",
+      composerBg: "#203618",
+      composerAlpha: 74,
+      readingBg: "#182913",
+      readingAlpha: 78,
+      accentColor: "#7cfc00",
+      textColorEnabled: false,
+      textColor: "#efffdf",
+    },
+    light: {
+      sidebarBg: "#f1fbe6",
+      sidebarAlpha: 96,
+      workspaceBg: "#f8fef2",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#fafff5",
+      readingAlpha: 84,
+      accentColor: "#4ea800",
+      textColorEnabled: false,
+      textColor: "#1b3306",
+    },
+  },
+  "aquamarine": {
+    label: "蓝晶色",
+    swatch: "#7fffd4",
+    dark: {
+      sidebarBg: "#122420",
+      sidebarAlpha: 95,
+      workspaceBg: "#0d1c19",
+      composerBg: "#19352f",
+      composerAlpha: 74,
+      readingBg: "#142925",
+      readingAlpha: 78,
+      accentColor: "#7fffd4",
+      textColorEnabled: false,
+      textColor: "#e6fff7",
+    },
+    light: {
+      sidebarBg: "#eafcf6",
+      sidebarAlpha: 96,
+      workspaceBg: "#f4fffb",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#f7fffc",
+      readingAlpha: 84,
+      accentColor: "#24b589",
+      textColorEnabled: false,
+      textColor: "#0e3328",
+    },
+  },
+  "sky-blue": {
+    label: "天蓝色",
+    swatch: "#a0d8ef",
+    dark: {
+      sidebarBg: "#152128",
+      sidebarAlpha: 95,
+      workspaceBg: "#10191f",
+      composerBg: "#1e303b",
+      composerAlpha: 74,
+      readingBg: "#17252e",
+      readingAlpha: 78,
+      accentColor: "#a0d8ef",
+      textColorEnabled: false,
+      textColor: "#edf8fd",
+    },
+    light: {
+      sidebarBg: "#eef8fc",
+      sidebarAlpha: 96,
+      workspaceBg: "#f7fcff",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#f9fdff",
+      readingAlpha: 84,
+      accentColor: "#53a7ca",
+      textColorEnabled: false,
+      textColor: "#122d3a",
+    },
+  },
+  "lavender": {
+    label: "薰衣草色",
+    swatch: "#b57edc",
+    dark: {
+      sidebarBg: "#211929",
+      sidebarAlpha: 95,
+      workspaceBg: "#191320",
+      composerBg: "#31243e",
+      composerAlpha: 74,
+      readingBg: "#251c2f",
+      readingAlpha: 78,
+      accentColor: "#b57edc",
+      textColorEnabled: false,
+      textColor: "#f6ecff",
+    },
+    light: {
+      sidebarBg: "#f5eefb",
+      sidebarAlpha: 96,
+      workspaceBg: "#fbf7ff",
+      composerBg: "#ffffff",
+      composerAlpha: 80,
+      readingBg: "#fcf9ff",
+      readingAlpha: 84,
+      accentColor: "#985bc4",
+      textColorEnabled: false,
+      textColor: "#2b163b",
     },
   },
 };
@@ -153,6 +468,23 @@ const DEFAULT_SETTINGS = {
   greetingsEnabled: false,
   greetingsOrder: "random",
   greetingsList: [...DEFAULT_GREETINGS],
+  fontEnabled: false,
+  fontPreset: "lxgw-neoxihei",
+  fontCustomFile: "",
+  fontCustomName: "",
+  fontScale: 100,
+  fontApplyToCode: false,
+  translationEnabled: false,
+  translationLang: "zh-CN",
+  translationTranslateAttrs: true,
+  translationCustomGlossary: "",
+  activeCssThemes: [],
+  willowMaxWidthEnabled: false,
+  willowMaxWidthPx: 920,
+  willowTopAccentLine: false,
+  willowSlimScrollbar: false,
+  timelineRailEnabled: false,
+  composerQuickBtnEnabled: false,
   protectEditor: true,
   protectTerminal: true,
 };
@@ -211,6 +543,23 @@ function sanitizeWallpapers(list) {
   return out;
 }
 
+function sanitizeCssThemeIds(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of list) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!/^(builtin|user):[^/\\]+$/.test(trimmed)) continue;
+    if (trimmed.includes("..")) continue;
+    if (seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= 32) break;
+  }
+  return out;
+}
+
 class DreamSkinSettings {
   constructor(file = path.join(os.homedir(), ".antigravity-dream-skin/settings.json")) {
     this.filePath = file;
@@ -231,9 +580,16 @@ class DreamSkinSettings {
 
     const presetKeys = [...Object.keys(UI_PRESETS), "custom"];
     const uiPreset = presetKeys.includes(v.uiPreset) ? v.uiPreset : "dream-violet";
-    const baseDark = UI_PRESETS["dream-violet"].dark;
-    const baseLight = UI_PRESETS["dream-violet"].light;
+    const baseDark = (UI_PRESETS[uiPreset] && UI_PRESETS[uiPreset].dark) || UI_PRESETS["dream-violet"].dark;
+    const baseLight = (UI_PRESETS[uiPreset] && UI_PRESETS[uiPreset].light) || UI_PRESETS["dream-violet"].light;
     const rawPalettes = v.uiPalettes && typeof v.uiPalettes === "object" ? v.uiPalettes : {};
+
+    const validFontPresets = [...FONT_PRESET_IDS, "custom-file", "custom-name"];
+    const fontPreset = validFontPresets.includes(v.fontPreset) ? v.fontPreset : "lxgw-neoxihei";
+    const rawFontFile = typeof v.fontCustomFile === "string" ? v.fontCustomFile.trim() : "";
+    const fontCustomFile = rawFontFile ? path.resolve(rawFontFile) : "";
+
+    const translationLang = TRANSLATION_LANG_IDS.includes(v.translationLang) ? v.translationLang : "zh-CN";
 
     return {
       ...DEFAULT_SETTINGS,
@@ -265,6 +621,25 @@ class DreamSkinSettings {
       greetingsEnabled: bool(v.greetingsEnabled, false),
       greetingsOrder: v.greetingsOrder === "sequential" ? "sequential" : "random",
       greetingsList: sanitizeGreetings(v.greetingsList),
+      fontEnabled: bool(v.fontEnabled, false),
+      fontPreset,
+      fontCustomFile,
+      fontCustomName: sanitizeFontName(v.fontCustomName || ""),
+      fontScale: Math.round(finite(v.fontScale, 100, 85, 125)),
+      fontApplyToCode: bool(v.fontApplyToCode, false),
+      translationEnabled: bool(v.translationEnabled, false),
+      translationLang,
+      translationTranslateAttrs: bool(v.translationTranslateAttrs, true),
+      translationCustomGlossary: typeof v.translationCustomGlossary === "string"
+        ? v.translationCustomGlossary.slice(0, 20000)
+        : "",
+      activeCssThemes: sanitizeCssThemeIds(v.activeCssThemes),
+      willowMaxWidthEnabled: bool(v.willowMaxWidthEnabled, false),
+      willowMaxWidthPx: Math.round(finite(v.willowMaxWidthPx, 920, 640, 1800)),
+      willowTopAccentLine: bool(v.willowTopAccentLine, false),
+      willowSlimScrollbar: bool(v.willowSlimScrollbar, false),
+      timelineRailEnabled: bool(v.timelineRailEnabled, false),
+      composerQuickBtnEnabled: bool(v.composerQuickBtnEnabled, false),
       protectEditor: true,
       protectTerminal: true,
     };
@@ -285,6 +660,7 @@ class DreamSkinSettings {
       ...this.data,
       customWallpapers: [...this.data.customWallpapers],
       greetingsList: [...this.data.greetingsList],
+      activeCssThemes: [...this.data.activeCssThemes],
       uiPalettes: {
         dark: { ...this.data.uiPalettes.dark },
         light: { ...this.data.uiPalettes.light },
@@ -293,4 +669,11 @@ class DreamSkinSettings {
   }
 }
 
-module.exports = { DreamSkinSettings, DEFAULT_SETTINGS, UI_PRESETS, DEFAULT_GREETINGS, sanitizeHex };
+module.exports = {
+  DreamSkinSettings,
+  DEFAULT_SETTINGS,
+  UI_PRESETS,
+  DEFAULT_GREETINGS,
+  TRANSLATION_LANG_IDS,
+  sanitizeHex,
+};

@@ -9,9 +9,11 @@ class HostController {
     this.loader = loader;
     this.onStatus = onStatus;
     this.discover = options.discover || discover;
-    this.createClient = options.createClient || ((url) => new Cdp(url));
+    this.createClient = options.createClient || ((url, clientOpts) => new Cdp(url, clientOpts));
     this.hint = options.hint || (() => null);
     this.onRotate = options.onRotate || null;
+    this.onHostAction = options.onHostAction || null;
+    this.getPromptCards = typeof options.getPromptCards === "function" ? options.getPromptCards : () => [];
     this.mediaServer = options.mediaServer || null;
     this.rotationTickScaleMs = options.rotationTickScaleMs || 60000;
     this.client = null;
@@ -19,11 +21,88 @@ class HostController {
     this.status = { connected: false, applied: false, message: "等待连接 Antigravity" };
     this.signature = null;
     this.appliedWallpaperKey = null;
+    this.appliedTranslationKey = null;
+    this.appliedCssThemesKey = null;
+    this.appliedPromptSig = null;
+    this.bindingRegistered = false;
     this.rotationTimer = null;
     this.rotationConfigKey = null;
     this.lastVideoEndedSeq = 0;
     this.chunkedMediaKeys = new Set();
+    this.pushedFontKeys = new Set();
     this.revision = 0;
+  }
+
+  handleCdpEvent(method, params) {
+    if (method !== "Runtime.bindingCalled" || !params || params.name !== "__agyToolsSend") return;
+    if (typeof params.payload !== "string" || params.payload.length > 4 * 1024 * 1024) return;
+    try {
+      const msg = JSON.parse(params.payload);
+      if (!msg || typeof msg !== "object" || msg.owner !== this.owner || typeof msg.type !== "string") return;
+      this.onHostAction?.(msg);
+    } catch {}
+  }
+
+  async ensureBinding() {
+    if (!this.client || this.client.closed || this.bindingRegistered || typeof this.client.send !== "function") return;
+    try {
+      await this.client.send("Runtime.enable", {});
+      await this.client.send("Runtime.addBinding", { name: "__agyToolsSend" });
+      this.bindingRegistered = true;
+    } catch {}
+  }
+
+  async insertPromptToHost(text) {
+    if (!this.client || this.client.closed || typeof text !== "string" || !text.trim()) {
+      return { ok: false, reason: "disconnected" };
+    }
+    try {
+      const expr = `(function(txt){
+        if(window.__agyDreamSkinV2?.insertPrompt)return window.__agyDreamSkinV2.insertPrompt(txt);
+        const box=document.querySelector('[data-testid="agent-input-box"]')||document.querySelector('.surface-composer');
+        const el=box&&(box.querySelector('[contenteditable="true"],textarea,input')||((box.getAttribute?.("contenteditable")==="true"||box.tagName==="TEXTAREA")?box:null));
+        if(!el)return{ok:false,reason:"composer-not-found"};
+        try{el.focus?.();}catch{}
+        if(el.getAttribute?.("contenteditable")==="true"||el.isContentEditable){
+          let ok=false;try{if(typeof document.execCommand==="function")ok=document.execCommand("insertText",false,txt);}catch{}
+          if(!ok)el.textContent=el.textContent?(el.textContent+"\\n"+txt):txt;
+        }else{
+          const cur=String(el.value||"");
+          const nv=cur?(cur+"\\n"+txt):txt;
+          const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")?.set;
+          if(setter)setter.call(el,nv);else el.value=nv;
+        }
+        try{el.dispatchEvent(new Event("input",{bubbles:true}));}catch{}
+        return{ok:true,method:"direct"};
+      })(${JSON.stringify(text)})`;
+      return await this.client.evaluate(expr);
+    } catch (err) {
+      return { ok: false, reason: err?.message || "eval-failed" };
+    }
+  }
+
+  async extractHostConversation() {
+    if (!this.client || this.client.closed) return { ok: false, turns: [] };
+    try {
+      const expr = `(()=>{
+        if(window.__agyDreamSkinV2?.extractConversation)return{ok:true,turns:window.__agyDreamSkinV2.extractConversation()};
+        const raw=[...document.querySelectorAll("[data-message-author-role],[role='article'],[data-testid*='user-input'],.scroll-mt-4")];
+        const rawSet=new Set(raw);const turns=[];
+        for(const el of raw){
+          if(el.closest("[data-agy-tools-ui],.surface-composer,[data-testid='agent-input-box']"))continue;
+          let anc=false;for(let p=el.parentElement;p;p=p.parentElement){if(rawSet.has(p)){anc=true;break;}}
+          if(anc)continue;
+          const text=String(el.textContent||"").trim();if(!text)continue;
+          const roleAttr=String(el.getAttribute?.("data-message-author-role")||"").toLowerCase();
+          const tid=String(el.getAttribute?.("data-testid")||"").toLowerCase();
+          turns.push({index:turns.length+1,role:(roleAttr==="user"||tid.includes("user"))?"user":"assistant",text});
+        }
+        return{ok:true,turns};
+      })()`;
+      return await this.client.evaluate(expr);
+    } catch {
+      return { ok: false, turns: [] };
+    }
   }
 
   report(value) {
@@ -79,6 +158,32 @@ class HostController {
     return Boolean(ok);
   }
 
+  async pushChunkedFont(filePath, fontKey, fontFamily) {
+    if (!this.client || this.client.closed || !filePath || !fontFamily || !fs.existsSync(filePath)) return false;
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size <= 0 || stat.size > 30 * 1024 * 1024) return false;
+    const chunkBytes = 2 * 1024 * 1024;
+    await this.client.evaluate(`window.__agyDreamSkinV2?.beginFontChunk(${JSON.stringify(fontKey)}, ${JSON.stringify(fontFamily)})`);
+    const fd = fs.openSync(filePath, "r");
+    try {
+      const buf = Buffer.alloc(Math.min(chunkBytes, stat.size));
+      let offset = 0;
+      while (offset < stat.size) {
+        const toRead = Math.min(buf.length, stat.size - offset);
+        const n = fs.readSync(fd, buf, 0, toRead, offset);
+        if (!n) break;
+        offset += n;
+        const b64 = buf.subarray(0, n).toString("base64");
+        await this.client.evaluate(`window.__agyDreamSkinV2?.pushFontChunk(${JSON.stringify(fontKey)}, ${JSON.stringify(b64)})`);
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    const ok = await this.client.evaluate(`window.__agyDreamSkinV2?.commitFontChunk(${JSON.stringify(fontKey)})`);
+    if (ok) this.pushedFontKeys.add(fontKey);
+    return Boolean(ok);
+  }
+
   async runTick(revision) {
     const settings = { ...this.settings };
     try {
@@ -88,24 +193,47 @@ class HostController {
           this.report({ connected: false, applied: false, message: this.hint() || "请先打开 Antigravity，检测到后自动连接" });
           return;
         }
-        this.client = this.createClient(found.target.webSocketDebuggerUrl);
+        this.client = this.createClient(found.target.webSocketDebuggerUrl, {
+          onEvent: (method, params) => this.handleCdpEvent(method, params),
+        });
         this.signature = null;
+        this.appliedWallpaperKey = null;
+        this.appliedTranslationKey = null;
+        this.appliedCssThemesKey = null;
+        this.appliedPromptSig = null;
+        this.bindingRegistered = false;
         this.lastVideoEndedSeq = 0;
         this.chunkedMediaKeys.clear();
+        this.pushedFontKeys.clear();
       }
+      await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,owner:window.__agyDreamSkinV2?.owner,videoEndedSeq:window.__agyDreamSkinV2?.status().videoEndedSeq||0,mediaFallbackKey:window.__agyDreamSkinV2?.status().mediaFallbackKey||null,hostDark:!!window.__agyDreamSkinV2?.status().dark})"
+        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,owner:window.__agyDreamSkinV2?.owner,videoEndedSeq:window.__agyDreamSkinV2?.status().videoEndedSeq||0,mediaFallbackKey:window.__agyDreamSkinV2?.status().mediaFallbackKey||null,loadedFontKey:window.__agyDreamSkinV2?.status().loadedFontKey||null,hostDark:!!window.__agyDreamSkinV2?.status().dark})"
       );
       if (revision !== this.revision || this.stopping) return;
 
-      const hostModActive = Boolean(settings.enabled || settings.greetingsEnabled);
+      const hostModActive = Boolean(
+        settings.enabled ||
+        settings.greetingsEnabled ||
+        settings.fontEnabled ||
+        (settings.translationEnabled && settings.translationLang && settings.translationLang !== "off") ||
+        (Array.isArray(settings.activeCssThemes) && settings.activeCssThemes.length > 0) ||
+        settings.willowMaxWidthEnabled ||
+        settings.willowTopAccentLine ||
+        settings.willowSlimScrollbar ||
+        settings.timelineRailEnabled ||
+        settings.composerQuickBtnEnabled
+      );
       if (!hostModActive) {
         if (current.themed && current.owner === this.owner) {
           await this.client.evaluate("window.__agyDreamSkinV2?.destroy()");
         }
         this.signature = null;
         this.appliedWallpaperKey = null;
+        this.appliedTranslationKey = null;
+        this.appliedCssThemesKey = null;
+        this.appliedPromptSig = null;
         this.report({
           connected: true,
           applied: false,
@@ -161,17 +289,33 @@ class HostController {
         }
       }
 
-      const signature = JSON.stringify(settings);
+      const promptCards = this.getPromptCards();
+      const promptSig = JSON.stringify(promptCards);
+      const signature = JSON.stringify(settings) + "|" + promptSig;
       const nextKey = typeof this.loader.activeKey === "function" ? this.loader.activeKey(settings) : "builtin";
-      if (!current.themed || signature !== this.signature || nextKey !== this.appliedWallpaperKey) {
+      const nextTransKey = typeof this.loader.translationKey === "function" ? this.loader.translationKey(settings) : "off";
+      const nextCssKey = typeof this.loader.cssThemesKey === "function" ? this.loader.cssThemesKey(settings) : "none";
+      if (
+        !current.themed ||
+        signature !== this.signature ||
+        nextKey !== this.appliedWallpaperKey ||
+        nextTransKey !== this.appliedTranslationKey ||
+        nextCssKey !== this.appliedCssThemesKey
+      ) {
         const useParamsOnly =
           current.themed &&
           current.owner === this.owner &&
           this.appliedWallpaperKey === nextKey &&
           typeof this.loader.paramsPayload === "function";
+        const loadOpts = {
+          mediaServer: this.mediaServer,
+          includeTranslation: !current.themed || nextTransKey !== this.appliedTranslationKey,
+          includeCssThemes: !current.themed || nextCssKey !== this.appliedCssThemesKey,
+          promptCards,
+        };
         const base = useParamsOnly
-          ? this.loader.paramsPayload(settings)
-          : this.loader.payload(settings, { mediaServer: this.mediaServer });
+          ? this.loader.paramsPayload(settings, loadOpts)
+          : this.loader.payload(settings, loadOpts);
         const payload = {
           ...base,
           wallpaperEnabled: Boolean(settings.enabled && settings.wallpaperEnabled !== false),
@@ -182,8 +326,17 @@ class HostController {
         delete payload.mediaFile;
         delete payload.mediaSize;
         const result = await this.client.evaluate("(" + installTheme.toString() + ")(" + JSON.stringify(payload) + ")");
+        if (result.applied && settings.fontEnabled && typeof this.loader.fontInfo === "function") {
+          const fi = this.loader.fontInfo(settings);
+          if (fi && fi.fontFile && fi.fontFaceFamily && result.loadedFontKey !== fi.fontKey && !this.pushedFontKeys.has(fi.fontKey)) {
+            await this.pushChunkedFont(fi.fontFile, fi.fontKey, fi.fontFaceFamily);
+          }
+        }
         this.signature = signature;
         this.appliedWallpaperKey = result.applied ? nextKey : null;
+        this.appliedTranslationKey = result.applied ? nextTransKey : null;
+        this.appliedCssThemesKey = result.applied ? nextCssKey : null;
+        this.appliedPromptSig = result.applied ? promptSig : null;
         this.syncRotationTimer();
         this.report({
           connected: true,
@@ -197,6 +350,10 @@ class HostController {
       this.client = null;
       this.signature = null;
       this.appliedWallpaperKey = null;
+      this.appliedTranslationKey = null;
+      this.appliedCssThemesKey = null;
+      this.appliedPromptSig = null;
+      this.bindingRegistered = false;
       this.report({ connected: false, applied: false, message: "暂未接入：" + error.message });
     }
   }

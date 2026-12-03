@@ -12,7 +12,7 @@ const DEFAULT_HUB_CONFIG = {
 };
 
 function sanitizeHubConfig(input = {}) {
-  const tabs = new Set(['wallpaper', 'colors', 'greetings', 'context', 'pets', 'system']);
+  const tabs = new Set(['wallpaper', 'colors', 'greetings', 'fonts', 'translation', 'enhance', 'context', 'pets', 'system']);
   return {
     skinEnabled: bool(input.skinEnabled, DEFAULT_HUB_CONFIG.skinEnabled),
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),
@@ -48,6 +48,7 @@ function ensureToolsDataDir(options = {}) {
   const homeDir = options.homeDir || os.homedir();
   const rootDir = path.resolve(options.targetDir || path.join(homeDir, '.antigravity-tools'));
   const skinDir = path.join(rootDir, 'skin');
+  const themesDir = path.join(rootDir, 'themes');
   const catDir = path.join(rootDir, 'cat-widget');
   const hachimiDir = path.join(rootDir, 'hachimi');
   const runtimeDir = path.join(rootDir, 'runtime');
@@ -55,10 +56,11 @@ function ensureToolsDataDir(options = {}) {
   const skinSettingsPath = path.join(skinDir, 'settings.json');
   const catSettingsPath = path.join(catDir, 'settings.json');
   const hachimiSettingsPath = path.join(hachimiDir, 'settings.json');
+  const promptsPath = path.join(rootDir, 'prompts.json');
   const hubSettingsPath = path.join(rootDir, 'hub.json');
   const markerPath = path.join(rootDir, 'migrated.json');
 
-  for (const dir of [rootDir, skinDir, catDir, hachimiDir, runtimeDir]) {
+  for (const dir of [rootDir, skinDir, themesDir, catDir, hachimiDir, runtimeDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -113,12 +115,14 @@ function ensureToolsDataDir(options = {}) {
   return {
     rootDir,
     skinDir,
+    themesDir,
     catDir,
     hachimiDir,
     runtimeDir,
     skinSettingsPath,
     catSettingsPath,
     hachimiSettingsPath,
+    promptsPath,
     hubSettingsPath,
     migratedFrom,
   };

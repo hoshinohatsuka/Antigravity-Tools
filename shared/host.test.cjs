@@ -22,3 +22,34 @@ test("only loopback websocket urls can be attached", () => {
   assert.throws(() => new Cdp("ws://10.0.0.5:9222/devtools/page/x"), /仅允许本机宿主/);
   assert.ok(WS_URL.test("ws://127.0.0.1:63708/devtools/page/4514EE78"));
 });
+
+test("Cdp forwards incoming protocol events such as Runtime.bindingCalled to onEvent", async (t) => {
+  const { WebSocketServer } = require("./vendor/ws");
+  const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await new Promise((resolve) => wss.once("listening", resolve));
+  t.after(() => wss.close());
+
+  wss.on("connection", (ws) => {
+    ws.on("message", (raw) => {
+      const req = JSON.parse(raw.toString());
+      ws.send(JSON.stringify({ id: req.id, result: {} }));
+      ws.send(JSON.stringify({
+        method: "Runtime.bindingCalled",
+        params: { name: "__agyToolsSend", payload: '{"type":"export-chat"}' },
+      }));
+    });
+  });
+
+  const events = [];
+  const client = new Cdp(`ws://127.0.0.1:${wss.address().port}/devtools/page/1`, {
+    onEvent: (method, params) => events.push({ method, params }),
+  });
+  await client.send("Runtime.enable");
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  client.close();
+
+  assert.equal(events.length, 1);
+  assert.equal(events[0].method, "Runtime.bindingCalled");
+  assert.equal(events[0].params.name, "__agyToolsSend");
+  assert.equal(events[0].params.payload, '{"type":"export-chat"}');
+});

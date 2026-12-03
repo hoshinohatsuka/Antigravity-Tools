@@ -2,6 +2,9 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { resolveFontConfig } = require("./font-catalog.cjs");
+const { buildTranslationPayload } = require("./i18n-catalog.cjs");
+const { CssThemeManager } = require("./css-themes.cjs");
 
 const MAX_WALLPAPER_BYTES = 50 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
@@ -82,6 +85,11 @@ function readHeaderBytes(absPath, len = 32) {
 class DreamSkinThemeLoader {
   constructor(options = {}) {
     this.rootDir = options.rootDir || path.resolve(__dirname, "../..");
+    this.suiteRoot = options.suiteRoot || path.resolve(this.rootDir, "..");
+    this.cssThemeManager = options.cssThemeManager || new CssThemeManager({
+      builtinDir: path.join(this.rootDir, "assets/css-themes"),
+      userDir: options.themesDir || null,
+    });
     this.wallpaperPackDir = path.join(this.rootDir, "assets/wallpapers/gemini-character-sheet-v1");
     this._cache = null;
     this._customCache = new Map();
@@ -388,14 +396,42 @@ class DreamSkinThemeLoader {
     return candidates[(idx + (direction >= 0 ? 1 : -1) + candidates.length) % candidates.length];
   }
 
-  paramsPayload(settings = {}) {
+  fontInfo(settings = {}) {
+    return resolveFontConfig(settings, { suiteRoot: this.suiteRoot });
+  }
+
+  translationKey(settings = {}) {
+    const lang = settings && settings.translationLang ? settings.translationLang : "off";
+    if (!settings || !settings.translationEnabled || lang === "off") return "off";
+    const glossaryHash = crypto
+      .createHash("sha256")
+      .update(String(settings.translationCustomGlossary || ""))
+      .digest("hex")
+      .slice(0, 12);
+    return `${lang}|${glossaryHash}`;
+  }
+
+  cssThemesKey(settings = {}) {
+    const active = Array.isArray(settings.activeCssThemes) ? settings.activeCssThemes : [];
+    if (!active.length || !this.cssThemeManager) return "none";
+    const compiled = this.cssThemeManager.compileActiveThemes(active);
+    return compiled.key || "none";
+  }
+
+  paramsPayload(settings = {}, options = {}) {
     const resolved = this.resolveActive(settings, { includeDataUrl: false });
     const multiInPool = this.validPoolCount(settings) > 1;
+    const font = this.fontInfo(settings);
+    const transKey = this.translationKey(settings);
+    const activeCssThemes = Array.isArray(settings.activeCssThemes) ? [...settings.activeCssThemes] : [];
+    const compiledThemes = activeCssThemes.length && this.cssThemeManager
+      ? this.cssThemeManager.compileActiveThemes(activeCssThemes)
+      : { key: "none", css: "" };
     let fallbackUser = "";
     try {
       fallbackUser = os.userInfo().username || "";
     } catch {}
-    return {
+    const out = {
       version: 3,
       wallpaperEnabled: settings.wallpaperEnabled !== false,
       outputMode: settings.outputMode === "glass" ? "glass" : "transparent",
@@ -419,18 +455,56 @@ class DreamSkinThemeLoader {
       ),
       uiColorCustomEnabled: Boolean(settings.uiColorCustomEnabled),
       uiPalettes: settings.uiPalettes || null,
+      activeCssThemes,
+      cssThemesKey: compiledThemes.key || "none",
+      willowMaxWidthEnabled: Boolean(settings.willowMaxWidthEnabled),
+      willowMaxWidthPx: Math.max(640, Math.min(1800, Math.round(Number(settings.willowMaxWidthPx || 920)))),
+      willowTopAccentLine: Boolean(settings.willowTopAccentLine),
+      willowSlimScrollbar: Boolean(settings.willowSlimScrollbar),
+      timelineRailEnabled: Boolean(settings.timelineRailEnabled),
+      composerQuickBtnEnabled: Boolean(settings.composerQuickBtnEnabled),
       greetingsEnabled: Boolean(settings.greetingsEnabled),
       greetingsOrder: settings.greetingsOrder === "sequential" ? "sequential" : "random",
       greetingsList: Array.isArray(settings.greetingsList) ? settings.greetingsList : [],
       fallbackUser,
+      fontEnabled: Boolean(settings.fontEnabled),
+      fontKey: font.fontKey,
+      fontFamilyCss: font.fontFamilyCss,
+      codeFontCss: font.codeFontCss,
+      fontScale: font.fontScale,
+      fontApplyToCode: Boolean(settings.fontApplyToCode),
+      fontFaceFamily: font.fontFaceFamily,
+      translationEnabled: transKey !== "off",
+      translationLang: transKey !== "off" ? settings.translationLang : "off",
+      translationTranslateAttrs: settings.translationTranslateAttrs !== false,
+      translationKey: transKey,
     };
+    if (options.includeCssThemes === true && compiledThemes.key !== "none") {
+      out.compiledCssThemes = compiledThemes.css;
+    }
+    if (Array.isArray(options.promptCards)) {
+      out.promptCards = options.promptCards.slice(0, 40).map((c) => ({
+        id: String(c.id || ""),
+        title: String(c.title || ""),
+        category: String(c.category || ""),
+        content: String(c.content || ""),
+      }));
+    }
+    if (options.includeTranslation === true && transKey !== "off") {
+      const trans = buildTranslationPayload(settings.translationLang, settings.translationCustomGlossary || "");
+      if (trans) {
+        out.translationDict = trans.dict;
+        out.translationPatterns = trans.patterns;
+      }
+    }
+    return out;
   }
 
   payload(settings = {}, options = {}) {
     const mediaServer = options.mediaServer || null;
     const preferUrl = Boolean(mediaServer && mediaServer.port);
     const resolved = this.resolveActive(settings, { includeDataUrl: true, preferUrl });
-    const base = this.paramsPayload(settings);
+    const base = this.paramsPayload(settings, options);
     const out = {
       ...base,
       mediaKey: `${resolved.id}|${resolved.mtimeMs}|${resolved.size}`,

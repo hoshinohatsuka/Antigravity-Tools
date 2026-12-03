@@ -1,6 +1,9 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('toolsApi', {
+  getPathForFile: (file) => {
+    try { return webUtils?.getPathForFile ? webUtils.getPathForFile(file) : (file?.path || ''); } catch { return file?.path || ''; }
+  },
   get: () => ipcRenderer.invoke('tools:get'),
   setTab: (tab) => ipcRenderer.invoke('tools:set-tab', tab),
   saveSkin: (partial) => ipcRenderer.invoke('tools:skin-save', partial),
@@ -9,7 +12,19 @@ contextBridge.exposeInMainWorld('toolsApi', {
   pickFolder: () => ipcRenderer.invoke('tools:skin-pick-folder'),
   removeWallpaper: (id) => ipcRenderer.invoke('tools:skin-remove-wallpaper', id),
   stepWallpaper: (dir) => ipcRenderer.invoke('tools:skin-step-wallpaper', dir),
+  pickFontFile: () => ipcRenderer.invoke('tools:skin-pick-font'),
   refreshHost: () => ipcRenderer.invoke('tools:skin-refresh'),
+  pickCssThemeFile: () => ipcRenderer.invoke('tools:theme-pick-file'),
+  pickCssThemeFolder: () => ipcRenderer.invoke('tools:theme-pick-folder'),
+  importCssThemePath: (rawPath) => ipcRenderer.invoke('tools:theme-import-path', rawPath),
+  toggleCssTheme: (id, enabled) => ipcRenderer.invoke('tools:theme-toggle', id, enabled),
+  removeCssTheme: (id) => ipcRenderer.invoke('tools:theme-remove', id),
+  openThemesDir: () => ipcRenderer.invoke('tools:theme-open-dir'),
+  savePromptCard: (card) => ipcRenderer.invoke('tools:prompt-save', card),
+  deletePromptCard: (id) => ipcRenderer.invoke('tools:prompt-delete', id),
+  resetPromptCards: () => ipcRenderer.invoke('tools:prompt-reset'),
+  insertPromptCard: (content) => ipcRenderer.invoke('tools:prompt-insert', content),
+  exportConversation: (opts) => ipcRenderer.invoke('tools:export-conversation', opts),
   toggleCat: (enabled) => ipcRenderer.invoke('tools:cat-toggle', enabled),
   saveCat: (partial) => ipcRenderer.invoke('tools:cat-save', partial),
   catCommand: (cmd) => ipcRenderer.invoke('tools:cat-command', cmd),

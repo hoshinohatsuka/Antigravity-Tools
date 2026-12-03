@@ -9,6 +9,22 @@
   let toastTimer = null;
   let saveDebounce = null;
   let dragging = null;
+  let lastFontFaceSig = '';
+  let activeTab = 'wallpaper';
+  let editingPromptId = null;
+
+  function formatDurationShort(ms) {
+    const sec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    if (sec < 60) return `${sec}秒`;
+    if (sec < 3600) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}分${s}秒`;
+    }
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    return m > 0 ? `${h}小时${m}分` : `${h}小时`;
+  }
 
   function toast(msg) {
     const el = $('saved-toast');
@@ -54,6 +70,7 @@
   }
 
   function setTab(tab) {
+    activeTab = tab;
     document.querySelectorAll('.nav-btn').forEach((b) => {
       b.setAttribute('aria-selected', String(b.dataset.tab === tab));
     });
@@ -70,20 +87,83 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'preset-btn' + (skin.settings.uiPreset === id ? ' active' : '');
+      const hex = (preset.swatch || preset.dark.accentColor || '#b99bea').toUpperCase();
       const sw = document.createElement('span');
       sw.className = 'preset-swatch';
-      sw.style.background = preset.dark.accentColor;
+      sw.style.background = hex;
       const lbl = document.createElement('span');
+      lbl.className = 'preset-label';
       lbl.textContent = preset.label;
-      btn.append(sw, lbl);
+      const hexEl = document.createElement('span');
+      hexEl.className = 'preset-hex';
+      hexEl.textContent = hex;
+      btn.append(sw, lbl, hexEl);
       btn.onclick = async () => {
         const next = await api.saveSkin({
+          enabled: true,
           uiColorCustomEnabled: true,
           uiPreset: id,
           uiPalettes: { dark: { ...preset.dark }, light: { ...preset.light } },
         });
         applyState(next);
-        toast('已应用预设');
+        toast('已应用主题色：' + preset.label);
+      };
+      grid.append(btn);
+    }
+  }
+
+  function ensureHubFontFaces(skin) {
+    const styleEl = $('hub-font-faces');
+    if (!styleEl || !skin) return;
+    const items = [];
+    for (const preset of skin.fontPresets || []) {
+      if (preset.faceFamily && preset.previewUrl) {
+        items.push([preset.faceFamily, preset.previewUrl]);
+      }
+    }
+    if (skin.activeFont?.fontFaceFamily && skin.activeFont?.previewUrl) {
+      if (!items.some(([fam]) => fam === skin.activeFont.fontFaceFamily)) {
+        items.push([skin.activeFont.fontFaceFamily, skin.activeFont.previewUrl]);
+      }
+    }
+    const sig = JSON.stringify(items);
+    if (sig === lastFontFaceSig) return;
+    lastFontFaceSig = sig;
+    styleEl.textContent = items
+      .map(([fam, url]) => `@font-face { font-family: ${JSON.stringify(fam)}; src: url(${JSON.stringify(url)}); font-display: swap; }`)
+      .join('\n');
+  }
+
+  function renderFontGrid(skin) {
+    const grid = $('font-grid');
+    if (!grid || !skin.fontPresets) return;
+    grid.innerHTML = '';
+    const activeId = skin.settings.fontPreset || 'lxgw-neoxihei';
+    for (const preset of skin.fontPresets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'font-btn' + (activeId === preset.id ? ' active' : '');
+      btn.dataset.fontPreset = preset.id;
+
+      const head = document.createElement('div');
+      head.className = 'font-btn-head';
+      const title = document.createElement('strong');
+      title.textContent = preset.label;
+      const badge = document.createElement('span');
+      badge.className = 'badge' + (preset.bundledFile ? ' gif' : '');
+      badge.textContent = preset.bundledFile ? '内置' : '系统';
+      head.append(title, badge);
+
+      const sample = document.createElement('div');
+      sample.className = 'font-btn-sample';
+      sample.style.fontFamily = preset.cssStack;
+      sample.textContent = preset.sample || 'Antigravity 字体效果预览';
+
+      btn.append(head, sample);
+      btn.onclick = async () => {
+        const next = await api.saveSkin({ fontEnabled: true, fontPreset: preset.id });
+        applyState(next);
+        toast('已切换字体：' + preset.label);
       };
       grid.append(btn);
     }
@@ -128,6 +208,169 @@
         row.append(del);
       }
       list.append(row);
+    }
+  }
+
+  function renderCssThemes(skin) {
+    const list = $('css-theme-list');
+    if (!list) return;
+    list.innerHTML = '';
+    const activeSet = new Set(skin.settings.activeCssThemes || []);
+    const items = Array.isArray(skin.cssThemes) ? skin.cssThemes : [];
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = '暂无可用 .css 主题，点击上方按钮导入。';
+      list.append(empty);
+      return;
+    }
+    for (const theme of items) {
+      const row = document.createElement('div');
+      row.className = 'theme-row' + (activeSet.has(theme.id) ? ' active' : '');
+      row.setAttribute('role', 'listitem');
+      row.dataset.themeId = theme.id;
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = activeSet.has(theme.id);
+      cb.disabled = !theme.valid;
+      cb.onchange = async (ev) => {
+        const next = await api.toggleCssTheme(theme.id, ev.target.checked);
+        applyState(next);
+        toast((ev.target.checked ? '已启用主题：' : '已停用主题：') + theme.name);
+      };
+
+      const main = document.createElement('div');
+      main.className = 'theme-row-main';
+      const titleRow = document.createElement('div');
+      titleRow.className = 'theme-row-title';
+      const nameEl = document.createElement('span');
+      nameEl.textContent = theme.name;
+      titleRow.append(nameEl);
+
+      const badge = document.createElement('span');
+      badge.className = 'badge' + (!theme.valid ? ' miss' : theme.builtin ? ' gif' : ' vid');
+      badge.textContent = !theme.valid ? '异常' : theme.builtin ? '内置 MIT' : (theme.kind === 'folder' ? '文件夹' : '.CSS');
+      titleRow.append(badge);
+
+      if (theme.author || theme.version) {
+        const metaTag = document.createElement('small');
+        metaTag.style.color = 'var(--muted)';
+        metaTag.style.fontWeight = '400';
+        metaTag.textContent = [theme.author, theme.version ? `v${theme.version}` : ''].filter(Boolean).join(' · ');
+        titleRow.append(metaTag);
+      }
+
+      const desc = document.createElement('div');
+      desc.className = 'theme-row-desc';
+      desc.textContent = theme.valid ? (theme.description || theme.path) : (theme.error || '解析失败');
+      desc.title = desc.textContent;
+      main.append(titleRow, desc);
+
+      row.append(cb, main);
+      if (!theme.builtin) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn-sm';
+        del.textContent = '移除';
+        del.onclick = async () => {
+          const res = await api.removeCssTheme(theme.id);
+          applyState(res);
+          toast('已移除主题：' + theme.name);
+        };
+        row.append(del);
+      }
+      list.append(row);
+    }
+  }
+
+  function renderPromptCards(cards) {
+    const list = $('prompt-card-list');
+    if (!list) return;
+    list.innerHTML = '';
+    const items = Array.isArray(cards) ? cards : [];
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = '暂无常用提示词卡片，可在上方添加。';
+      list.append(empty);
+      return;
+    }
+    for (const card of items) {
+      const box = document.createElement('div');
+      box.className = 'prompt-card';
+      box.setAttribute('role', 'listitem');
+
+      const head = document.createElement('div');
+      head.className = 'prompt-card-head';
+      const title = document.createElement('strong');
+      title.textContent = card.title;
+      const cat = document.createElement('span');
+      cat.className = 'badge';
+      cat.textContent = card.category || '通用';
+      head.append(title, cat);
+
+      const preview = document.createElement('p');
+      preview.className = 'prompt-card-preview';
+      preview.textContent = card.content;
+
+      const row = document.createElement('div');
+      row.className = 'row-inline';
+      const insertBtn = document.createElement('button');
+      insertBtn.type = 'button';
+      insertBtn.className = 'btn-sm btn-primary';
+      insertBtn.textContent = '填入 Antigravity';
+      insertBtn.onclick = async () => {
+        const res = await api.insertPromptCard(card.content);
+        if (res?.method === 'host') toast('已直接填入 Antigravity 输入框');
+        else if (res?.method === 'clipboard') toast('宿主未打开，已复制提示词到剪贴板');
+        else toast(res?.error || '填入失败');
+      };
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn-sm';
+      copyBtn.textContent = '复制';
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(card.content);
+          toast('已复制到剪贴板');
+        } catch {
+          const res = await api.insertPromptCard(card.content);
+          toast(res?.ok ? '已处理' : '复制失败');
+        }
+      };
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn-sm';
+      editBtn.textContent = '编辑';
+      editBtn.onclick = () => {
+        editingPromptId = card.id;
+        $('prompt-title-input').value = card.title || '';
+        $('prompt-cat-input').value = card.category || '';
+        $('prompt-content-input').value = card.content || '';
+        $('cancel-prompt-btn').hidden = false;
+        $('prompt-title-input').focus();
+      };
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-sm';
+      delBtn.textContent = '删除';
+      delBtn.onclick = async () => {
+        const res = await api.deletePromptCard(card.id);
+        if (editingPromptId === card.id) {
+          editingPromptId = null;
+          $('cancel-prompt-btn').hidden = true;
+        }
+        applyState(res);
+        toast('已删除卡片');
+      };
+
+      row.append(insertBtn, copyBtn, editBtn, delBtn);
+      box.append(head, preview, row);
+      list.append(box);
     }
   }
 
@@ -201,14 +444,42 @@
       mockApp.style.color = '';
     }
 
-    // Greeting preview
+    // Font preview
+    const af = skin.activeFont;
+    const mockCode = mockApp.querySelector('.mock-code');
+    if (s.fontEnabled && af?.fontFamilyCss) {
+      mockApp.style.fontFamily = af.fontFamilyCss;
+      mockApp.style.fontSize = Math.round((13 * (af.fontScale || 100)) / 100) + 'px';
+      if (mockCode) mockCode.style.fontFamily = s.fontApplyToCode ? (af.codeFontCss || af.fontFamilyCss) : '';
+    } else {
+      mockApp.style.fontFamily = '';
+      mockApp.style.fontSize = '';
+      if (mockCode) mockCode.style.fontFamily = '';
+    }
+
+    // Translation & Greeting preview
+    const tp = skin.translationPreview || {};
+    if ($('mock-active-item') && tp.newChat) $('mock-active-item').textContent = '✦ ' + tp.newChat;
+    if ($('mock-nav-projects') && tp.projects) $('mock-nav-projects').textContent = '📁 ' + tp.projects;
+    if ($('mock-nav-scheduled') && tp.scheduled) $('mock-nav-scheduled').textContent = '⚡ ' + tp.scheduled;
+    if ($('mock-nav-settings') && tp.settings) $('mock-nav-settings').textContent = '⚙ ' + tp.settings;
+    if ($('mock-composer-text') && tp.composerPlaceholder) $('mock-composer-text').textContent = tp.composerPlaceholder;
+    if ($('mock-chat-body') && tp.chatBody) $('mock-chat-body').textContent = tp.chatBody;
+
     const greetEl = $('mock-greeting');
     if (s.greetingsEnabled && Array.isArray(s.greetingsList) && s.greetingsList.length) {
       const hr = new Date().getHours();
       const tod = hr >= 5 && hr < 11 ? '早上好' : hr < 14 ? '中午好' : hr < 18 ? '下午好' : '晚上好';
       greetEl.textContent = s.greetingsList[0].replace(/\{user\}/g, 'hoshi').replace(/\{time\}/g, tod);
     } else {
-      greetEl.textContent = "Good to see you, hoshi. What's next?";
+      greetEl.textContent = tp.greeting || "Good to see you, hoshi. What's next?";
+    }
+
+    mockApp.classList.toggle('willow-topline', Boolean(s.willowTopAccentLine));
+    const chatEl = $('mock-chat');
+    if (chatEl) {
+      chatEl.style.maxWidth = s.willowMaxWidthEnabled ? `${Math.round((s.willowMaxWidthPx || 920) * 0.56)}px` : '';
+      chatEl.style.margin = s.willowMaxWidthEnabled ? '0 auto' : '';
     }
 
     $('preview-media-name').textContent = skin.wallpaper || '内置默认壁纸';
@@ -223,7 +494,8 @@
     const s = data.skin.settings;
     const st = data.skin.status || {};
 
-    $('version-badge').textContent = 'v' + (data.version || '0.4.0');
+    $('version-badge').textContent = 'v' + (data.version || '0.4.1');
+    ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
     $('host-title').textContent = st.connected ? (st.applied ? '已接入 Antigravity' : '宿主已连接') : '未检测到宿主';
     $('host-status').textContent = st.message || '等待 Antigravity';
@@ -275,6 +547,17 @@
     $('col-accentColor').value = activePal.accentColor;
     $('col-textColorEnabled').checked = Boolean(activePal.textColorEnabled);
     $('col-textColor').value = activePal.textColor;
+    renderCssThemes(data.skin);
+    $('willow-maxwidth-enabled').checked = Boolean(s.willowMaxWidthEnabled);
+    $('willow-maxwidth-px').value = s.willowMaxWidthPx ?? 920;
+    $('willow-maxwidth-out').textContent = (s.willowMaxWidthPx ?? 920) + 'px';
+    $('willow-topline').checked = Boolean(s.willowTopAccentLine);
+    $('willow-scrollbar').checked = Boolean(s.willowSlimScrollbar);
+
+    // Tab 6: Enhance & Prompts
+    $('enhance-timeline-enabled').checked = Boolean(s.timelineRailEnabled);
+    $('enhance-composer-btn').checked = Boolean(s.composerQuickBtnEnabled);
+    renderPromptCards(data.prompts);
 
     // Tab 3: Greetings
     $('greetings-enabled').checked = Boolean(s.greetingsEnabled);
@@ -282,6 +565,44 @@
     if (document.activeElement !== $('greetings-textarea')) {
       $('greetings-textarea').value = (s.greetingsList || []).join('\n');
     }
+
+    // Tab 4: Global Fonts
+    $('font-enabled').checked = Boolean(s.fontEnabled);
+    $('font-scale').value = s.fontScale ?? 100;
+    $('font-scale-out').textContent = (s.fontScale ?? 100) + '%';
+    $('font-apply-code').checked = Boolean(s.fontApplyToCode);
+    renderFontGrid(data.skin);
+    if (document.activeElement !== $('font-custom-name')) {
+      $('font-custom-name').value = s.fontCustomName || '';
+    }
+    const fontNote = $('font-custom-file-note');
+    if (fontNote) {
+      if (data.skin.activeFont?.fallbackWarning) {
+        fontNote.textContent = '提示：' + data.skin.activeFont.fallbackWarning;
+      } else if (s.fontPreset === 'custom-file' && s.fontCustomFile) {
+        fontNote.textContent = '当前本地字体文件：' + s.fontCustomFile;
+      } else {
+        fontNote.textContent = '支持零拷贝分块注入至 Antigravity（≤ 30MB，不修改安装目录）。';
+      }
+    }
+
+    // Tab 5: Global Translation
+    const effectiveLang = s.translationEnabled ? (s.translationLang || 'off') : 'off';
+    $('translation-enabled').checked = Boolean(s.translationEnabled && effectiveLang !== 'off');
+    $('translation-attrs').checked = s.translationTranslateAttrs !== false;
+    document.querySelectorAll('[data-trans-lang]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.transLang === effectiveLang));
+    });
+    if (document.activeElement !== $('trans-glossary')) {
+      $('trans-glossary').value = s.translationCustomGlossary || '';
+    }
+    const tStats = data.skin.translationStats || {};
+    $('trans-stats-line').textContent = `内置词库 ${tStats.entryCount || 0} 条 · 动态正则 ${tStats.patternCount || 0} 条 · 自定义词条 ${tStats.customCount || 0} 条`;
+    $('trans-host-line').textContent = st.connected
+      ? (st.translationLang && st.translationLang !== 'off'
+          ? `宿主已启用【${data.skin.translationLangs?.[st.translationLang]?.label || st.translationLang}】实时翻译（已覆盖 ${st.translatedNodes || 0} 处文本）`
+          : '宿主已连接 · 当前显示英文原版')
+      : '打开 Antigravity 后将自动实时翻译全部 UI 菜单与提示';
 
     // Tab 4: Context & Quota
     const ctx = data.context || {};
@@ -323,6 +644,12 @@
       $('cat-sound').checked = Boolean(cs.sound);
       $('cat-volume').value = Math.round((cs.volume ?? 0.35) * 100);
       $('cat-vol-out').textContent = Math.round((cs.volume ?? 0.35) * 100) + '%';
+    }
+    const act = data.cat?.agentActivity;
+    if (act && $('cat-activity-phase')) {
+      const labels = { thinking: '⚡ Agent 正在思考中', idle: '💤 Agent 空闲待命', error: '⚠ 执行出现异常', offline: '🔌 等待宿主会话' };
+      $('cat-activity-phase').textContent = `${labels[act.phase] || labels.offline} (${formatDurationShort(act.phaseElapsedMs)})`;
+      $('cat-activity-detail').textContent = `今日思考陪伴 ${formatDurationShort(act.todayThinkingMs)} · 完成 ${act.todayCompletedTurns || 0} 步`;
     }
 
     // Tab 5: Hachimi
@@ -508,9 +835,108 @@
   $('col-textColorEnabled').onchange = (e) => updatePaletteField('textColorEnabled', e.target.checked);
   $('reset-colors').onclick = async () => {
     if (!state) return;
-    const p = state.skin.presets['dream-violet'];
-    applyState(await api.saveSkin({ uiPreset: 'dream-violet', uiPalettes: { dark: { ...p.dark }, light: { ...p.light } } }));
-    toast('已恢复默认配色');
+    const curId = state.skin.settings.uiPreset;
+    const targetId = curId && state.skin.presets[curId] ? curId : 'dream-violet';
+    const p = state.skin.presets[targetId];
+    applyState(await api.saveSkin({ uiPreset: targetId, uiPalettes: { dark: { ...p.dark }, light: { ...p.light } } }));
+    toast('已恢复「' + p.label + '」默认配色');
+  };
+
+  // Portable .css Themes & Willow Polish
+  const cssDrop = $('css-drop-zone');
+  cssDrop?.addEventListener('dragover', (e) => { e.preventDefault(); cssDrop.classList.add('drag-over'); });
+  cssDrop?.addEventListener('dragleave', () => cssDrop.classList.remove('drag-over'));
+  cssDrop?.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    cssDrop.classList.remove('drag-over');
+    const files = [...(e.dataTransfer?.files || [])];
+    for (const f of files) {
+      const p = api.getPathForFile(f);
+      if (!p) continue;
+      const res = await api.importCssThemePath(p);
+      if (res) applyState(res);
+      toast(res?.cssThemeResult?.ok ? ('已导入并启用主题：' + res.cssThemeResult.theme?.name) : ('导入失败：' + (res?.cssThemeResult?.error || '')));
+    }
+  });
+  $('pick-css-file').onclick = async () => {
+    const res = await api.pickCssThemeFile();
+    if (res && !res.cssThemeResult?.canceled) {
+      applyState(res);
+      toast(res.cssThemeResult?.ok ? ('已导入并启用主题：' + res.cssThemeResult.theme?.name) : ('导入失败：' + (res.cssThemeResult?.error || '')));
+    }
+  };
+  $('pick-css-folder').onclick = async () => {
+    const res = await api.pickCssThemeFolder();
+    if (res && !res.cssThemeResult?.canceled) {
+      applyState(res);
+      toast(res.cssThemeResult?.ok ? ('已导入文件夹主题：' + res.cssThemeResult.theme?.name) : ('导入失败：' + (res.cssThemeResult?.error || '')));
+    }
+  };
+  $('open-themes-dir').onclick = () => api.openThemesDir();
+
+  $('willow-maxwidth-enabled').onchange = async (e) => applyState(await api.saveSkin({ willowMaxWidthEnabled: e.target.checked }));
+  $('willow-maxwidth-px').oninput = (e) => {
+    $('willow-maxwidth-out').textContent = e.target.value + 'px';
+    saveSkinDebounced({ willowMaxWidthEnabled: true, willowMaxWidthPx: Number(e.target.value) });
+  };
+  $('willow-topline').onchange = async (e) => applyState(await api.saveSkin({ willowTopAccentLine: e.target.checked }));
+  $('willow-scrollbar').onchange = async (e) => applyState(await api.saveSkin({ willowSlimScrollbar: e.target.checked }));
+
+  // Tab 6: Enhance & Prompts
+  $('enhance-timeline-enabled').onchange = async (e) => {
+    applyState(await api.saveSkin({ timelineRailEnabled: e.target.checked }));
+    toast(e.target.checked ? '已开启右侧时间线导轨' : '已关闭右侧时间线导轨');
+  };
+  $('enhance-composer-btn').onchange = async (e) => {
+    applyState(await api.saveSkin({ composerQuickBtnEnabled: e.target.checked }));
+    toast(e.target.checked ? '已在输入框旁挂载快捷助手按钮' : '已隐藏输入框快捷按钮');
+  };
+  async function runExport(format) {
+    const includeThinking = $('export-include-thinking').checked;
+    const includeTools = $('export-include-tools').checked;
+    const res = await api.exportConversation({ format, includeThinking, includeTools });
+    if (res?.canceled) return;
+    if (res?.ok) {
+      $('export-status-note').textContent = `最近导出成功：共 ${res.turnCount} 轮对话 (${res.filePath})`;
+      toast(`导出成功 (${res.turnCount} 轮)`);
+    } else {
+      toast(res?.error || '未找到可导出的对话');
+    }
+  }
+  $('export-md-btn').onclick = () => runExport('markdown');
+  $('export-json-btn').onclick = () => runExport('json');
+
+  $('save-prompt-btn').onclick = async () => {
+    const title = $('prompt-title-input').value.trim();
+    const category = $('prompt-cat-input').value.trim();
+    const content = $('prompt-content-input').value.trim();
+    if (!content) { toast('请先输入提示词内容'); return; }
+    const res = await api.savePromptCard({ id: editingPromptId, title: title || '未命名卡片', category: category || '通用', content });
+    if (res?.promptResult?.ok) {
+      editingPromptId = null;
+      $('prompt-title-input').value = '';
+      $('prompt-cat-input').value = '';
+      $('prompt-content-input').value = '';
+      $('cancel-prompt-btn').hidden = true;
+      applyState(res);
+      toast('已保存提示词卡片');
+    } else {
+      toast(res?.promptResult?.error || '保存失败');
+    }
+  };
+  $('cancel-prompt-btn').onclick = () => {
+    editingPromptId = null;
+    $('prompt-title-input').value = '';
+    $('prompt-cat-input').value = '';
+    $('prompt-content-input').value = '';
+    $('cancel-prompt-btn').hidden = true;
+  };
+  $('reset-prompts-btn').onclick = async () => {
+    const res = await api.resetPromptCards();
+    editingPromptId = null;
+    $('cancel-prompt-btn').hidden = true;
+    applyState(res);
+    toast('已恢复默认提示词卡片');
   };
 
   // Tab 3: Greetings
@@ -538,6 +964,70 @@
     $('greetings-textarea').value = lines.join('\n');
     applyState(await api.saveSkin({ greetingsList: lines }));
     toast('已恢复默认语料');
+  };
+
+  // Tab 4: Global Fonts
+  $('font-enabled').onchange = async (e) => {
+    applyState(await api.saveSkin({ fontEnabled: e.target.checked }));
+    toast(e.target.checked ? '已启用全局字体' : '已关闭全局字体');
+  };
+  $('font-scale').oninput = (e) => {
+    $('font-scale-out').textContent = e.target.value + '%';
+    saveSkinDebounced({ fontScale: Number(e.target.value) });
+  };
+  $('font-apply-code').onchange = async (e) => {
+    applyState(await api.saveSkin({ fontApplyToCode: e.target.checked }));
+    toast(e.target.checked ? '已同步应用到代码与终端' : '已恢复代码与终端等宽字体保护');
+  };
+  $('pick-font-file').onclick = async () => {
+    const res = await api.pickFontFile();
+    if (res?.fontImportError) {
+      toast('字体导入失败：' + res.fontImportError);
+      return;
+    }
+    if (res) {
+      applyState(res);
+      if (res.skin?.settings?.fontPreset === 'custom-file') toast('已导入本地字体并生效');
+    }
+  };
+  $('apply-font-name').onclick = async () => {
+    const name = $('font-custom-name').value.trim();
+    if (!name) { toast('请先输入系统已安装字体名'); return; }
+    applyState(await api.saveSkin({ fontEnabled: true, fontPreset: 'custom-name', fontCustomName: name }));
+    toast('已应用系统字体：' + name);
+  };
+
+  // Tab 5: Global Translation
+  $('translation-enabled').onchange = async (e) => {
+    const curLang = state?.skin?.settings?.translationLang;
+    const nextLang = e.target.checked && (!curLang || curLang === 'off') ? 'zh-CN' : curLang;
+    applyState(await api.saveSkin({ translationEnabled: e.target.checked, translationLang: nextLang }));
+    toast(e.target.checked ? '已开启全局界面翻译' : '已恢复英文原版界面');
+  };
+  document.querySelectorAll('[data-trans-lang]').forEach((b) => {
+    b.onclick = async () => {
+      const lang = b.dataset.transLang;
+      applyState(await api.saveSkin({ translationLang: lang, translationEnabled: lang !== 'off' }));
+      toast(lang === 'off' ? '已恢复英文原版界面' : '界面语言已切换并实时生效');
+    };
+  });
+  $('translation-attrs').onchange = async (e) => {
+    applyState(await api.saveSkin({ translationTranslateAttrs: e.target.checked }));
+  };
+  $('save-glossary').onclick = async () => {
+    const text = $('trans-glossary').value;
+    const curLang = state?.skin?.settings?.translationLang;
+    applyState(await api.saveSkin({
+      translationCustomGlossary: text,
+      translationEnabled: true,
+      translationLang: !curLang || curLang === 'off' ? 'zh-CN' : curLang,
+    }));
+    toast('自定义术语词表已生效');
+  };
+  $('clear-glossary').onclick = async () => {
+    $('trans-glossary').value = '';
+    applyState(await api.saveSkin({ translationCustomGlossary: '' }));
+    toast('已清空自定义术语词条');
   };
 
   // Tab 4: Context & Quota
@@ -581,6 +1071,7 @@
   $('cat-dock-right').onclick = () => api.catCommand('dock-right');
   $('cat-reset').onclick = () => api.catCommand('reset');
   $('cat-react').onclick = () => api.catCommand('preview-reaction');
+  $('cat-open-status').onclick = () => api.catCommand('open-status');
 
   $('hachimi-scheme').onchange = async (e) => applyState(await api.saveHachimi({ scheme: e.target.value, outfit: 'maid' }));
   $('hachimi-scale').oninput = async (e) => {
@@ -615,10 +1106,29 @@
     if (!ok) toast('请先通过安装包安装后使用启动管理');
   };
   $('sys-open-data').onclick = () => api.systemAction('open-data-dir');
-  $('sys-disable-skin').onclick = async () => { applyState(await api.saveSkin({ enabled: false, greetingsEnabled: false })); toast('宿主已还原'); };
+  $('sys-disable-skin').onclick = async () => {
+    applyState(await api.saveSkin({
+      enabled: false,
+      greetingsEnabled: false,
+      fontEnabled: false,
+      translationEnabled: false,
+      activeCssThemes: [],
+      willowMaxWidthEnabled: false,
+      willowTopAccentLine: false,
+      willowSlimScrollbar: false,
+      timelineRailEnabled: false,
+      composerQuickBtnEnabled: false,
+    }));
+    toast('宿主已全部还原');
+  };
   $('sys-quit').onclick = () => api.systemAction('quit');
 
-  api.subscribe((next) => applyState(next));
+  api.subscribe((next) => {
+    applyState(next);
+    if (next?.hub?.activeTab && next.hub.activeTab !== activeTab) {
+      setTab(next.hub.activeTab);
+    }
+  });
   const initial = await api.get();
   if (initial) {
     applyState(initial);
