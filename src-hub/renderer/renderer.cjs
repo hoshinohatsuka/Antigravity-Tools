@@ -12,6 +12,7 @@
   let lastFontFaceSig = '';
   let activeTab = 'wallpaper';
   let editingPromptId = null;
+  let fusionSelectedIds = [];
 
   function formatDurationShort(ms) {
     const sec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
@@ -284,11 +285,56 @@
     }
   }
 
-  function renderPromptCards(cards) {
+  function renderFusionAltar(cards) {
+    const items = Array.isArray(cards) ? cards : [];
+    const validIds = new Set(items.map((c) => c.id));
+    fusionSelectedIds = fusionSelectedIds.filter((id) => validIds.has(id)).slice(0, 3);
+    const badge = $('fusion-rank-badge');
+    const chips = $('fusion-slot-chips');
+    const fuseBtn = $('fuse-insert-btn');
+    const clearBtn = $('fuse-clear-btn');
+    if (!chips || !badge || !fuseBtn) return;
+
+    const n = fusionSelectedIds.length;
+    badge.textContent = n === 3 ? 'SSR · 三位一体超必杀 (3/3)' : n === 2 ? 'SR · 双星聚变就绪 (2/3)' : `已选 ${n} / 3`;
+    fuseBtn.disabled = n < 2;
+    if (clearBtn) clearBtn.hidden = n === 0;
+
+    chips.innerHTML = '';
+    if (!n) {
+      const hint = document.createElement('span');
+      hint.className = 'hint';
+      hint.style.margin = '0';
+      hint.textContent = '在下方手牌点击「⚗️ +合体」装填 2~3 张法术牌，碰撞生成复合超必杀指令…';
+      chips.append(hint);
+      return;
+    }
+    for (const id of fusionSelectedIds) {
+      const card = items.find((c) => c.id === id);
+      if (!card) continue;
+      const chip = document.createElement('span');
+      chip.className = 'fusion-chip';
+      const txt = document.createElement('span');
+      txt.textContent = card.title;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.textContent = '×';
+      rm.setAttribute('aria-label', '移除合体卡');
+      rm.onclick = () => {
+        fusionSelectedIds = fusionSelectedIds.filter((x) => x !== id);
+        if (state) renderPromptCards(state.prompts, state.rpg?.equippedDetails?.foil?.foilStyle);
+      };
+      chip.append(txt, rm);
+      chips.append(chip);
+    }
+  }
+
+  function renderPromptCards(cards, defaultEquippedFoil = null) {
     const list = $('prompt-card-list');
     if (!list) return;
     list.innerHTML = '';
     const items = Array.isArray(cards) ? cards : [];
+    renderFusionAltar(items);
     if (!items.length) {
       const empty = document.createElement('p');
       empty.className = 'hint';
@@ -296,19 +342,44 @@
       list.append(empty);
       return;
     }
+    const foilLabels = { polychrome: '🌈 幻彩', negative: '🌌 负片', gold: '✨ 鎏金', holo: '💎 镭射', standard: '素面' };
     for (const card of items) {
+      const inFusion = fusionSelectedIds.includes(card.id);
+      const effectiveFoil = card.foil === 'standard' && defaultEquippedFoil ? defaultEquippedFoil : (card.foil || defaultEquippedFoil || 'holo');
       const box = document.createElement('div');
-      box.className = 'prompt-card';
+      box.className = 'prompt-card' + (inFusion ? ' in-fusion' : '');
+      box.dataset.foil = effectiveFoil;
       box.setAttribute('role', 'listitem');
+
+      box.addEventListener('pointermove', (ev) => {
+        const r = box.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const px = (ev.clientX - r.left) / r.width;
+        const py = (ev.clientY - r.top) / r.height;
+        box.style.setProperty('--ry', `${((px - 0.5) * 10).toFixed(2)}deg`);
+        box.style.setProperty('--rx', `${((0.5 - py) * 8).toFixed(2)}deg`);
+        box.style.setProperty('--gx', `${Math.round(px * 100)}%`);
+        box.style.setProperty('--gy', `${Math.round(py * 100)}%`);
+      });
+      box.addEventListener('pointerleave', () => {
+        box.style.setProperty('--ry', '0deg');
+        box.style.setProperty('--rx', '0deg');
+      });
 
       const head = document.createElement('div');
       head.className = 'prompt-card-head';
       const title = document.createElement('strong');
       title.textContent = card.title;
+      const metaBadges = document.createElement('div');
+      metaBadges.className = 'row-inline';
+      const foilTag = document.createElement('span');
+      foilTag.className = 'badge vid';
+      foilTag.textContent = foilLabels[effectiveFoil] || '💎 镭射';
       const cat = document.createElement('span');
       cat.className = 'badge';
       cat.textContent = card.category || '通用';
-      head.append(title, cat);
+      metaBadges.append(foilTag, cat);
+      head.append(title, metaBadges);
 
       const preview = document.createElement('p');
       preview.className = 'prompt-card-preview';
@@ -325,6 +396,24 @@
         if (res?.method === 'host') toast('已直接填入 Antigravity 输入框');
         else if (res?.method === 'clipboard') toast('宿主未打开，已复制提示词到剪贴板');
         else toast(res?.error || '填入失败');
+      };
+
+      const fuseToggleBtn = document.createElement('button');
+      fuseToggleBtn.type = 'button';
+      fuseToggleBtn.className = 'btn-sm';
+      fuseToggleBtn.dataset.fuseId = card.id;
+      fuseToggleBtn.textContent = inFusion ? '✓ 已装填' : '⚗️ +合体';
+      fuseToggleBtn.onclick = () => {
+        if (fusionSelectedIds.includes(card.id)) {
+          fusionSelectedIds = fusionSelectedIds.filter((x) => x !== card.id);
+        } else {
+          if (fusionSelectedIds.length >= 3) {
+            toast('合体阵最多同时融合 3 张法术牌');
+            return;
+          }
+          fusionSelectedIds.push(card.id);
+        }
+        if (state) renderPromptCards(state.prompts, state.rpg?.equippedDetails?.foil?.foilStyle);
       };
 
       const copyBtn = document.createElement('button');
@@ -349,6 +438,7 @@
         editingPromptId = card.id;
         $('prompt-title-input').value = card.title || '';
         $('prompt-cat-input').value = card.category || '';
+        if ($('prompt-foil-select')) $('prompt-foil-select').value = card.foil || 'holo';
         $('prompt-content-input').value = card.content || '';
         $('cancel-prompt-btn').hidden = false;
         $('prompt-title-input').focus();
@@ -360,6 +450,7 @@
       delBtn.textContent = '删除';
       delBtn.onclick = async () => {
         const res = await api.deletePromptCard(card.id);
+        fusionSelectedIds = fusionSelectedIds.filter((x) => x !== card.id);
         if (editingPromptId === card.id) {
           editingPromptId = null;
           $('cancel-prompt-btn').hidden = true;
@@ -368,9 +459,114 @@
         toast('已删除卡片');
       };
 
-      row.append(insertBtn, copyBtn, editBtn, delBtn);
+      row.append(insertBtn, fuseToggleBtn, copyBtn, editBtn, delBtn);
       box.append(head, preview, row);
       list.append(box);
+    }
+  }
+
+  function renderCyberLabs(data) {
+    const labs = data.labs || {};
+    const rpg = data.rpg || { balance: 0, unlockedCount: 0, totalPoolCount: 24, pityRemaining: 10, equippedDetails: {}, catalog: [] };
+
+    if ($('rpg-balance')) $('rpg-balance').textContent = `${rpg.balance} ✦`;
+    if ($('rpg-unlocked')) $('rpg-unlocked').textContent = `图鉴收集：${rpg.unlockedCount} / ${rpg.totalPoolCount}`;
+    if ($('rpg-pity')) $('rpg-pity').textContent = `保底进度：距必出 SR/SSR 还有 ${rpg.pityRemaining} 抽`;
+    if ($('rpg-roll-btn')) {
+      $('rpg-roll-btn').disabled = rpg.balance < (rpg.gachaCost || 100);
+      $('rpg-roll-btn').textContent = rpg.balance >= (rpg.gachaCost || 100)
+        ? `🎰 消耗 ${rpg.gachaCost || 100}✦ 祈愿扭蛋（剩余 ${rpg.balance}✦）`
+        : `✦ 星尘不足（当前 ${rpg.balance}✦ / 需 ${rpg.gachaCost || 100}✦）`;
+    }
+
+    const eqBar = $('rpg-equipped-bar');
+    if (eqBar) {
+      eqBar.innerHTML = '';
+      const slotDefs = [
+        ['aura', '👑 桌宠悬浮光环'],
+        ['furniture', '🪴 桌边微缩家具'],
+        ['foil', '🌈 全局闪膜加成'],
+        ['badge', '🏆 陪伴荣誉称号'],
+      ];
+      for (const [slot, label] of slotDefs) {
+        const item = rpg.equippedDetails?.[slot];
+        const cell = document.createElement('div');
+        cell.className = 'equip-slot';
+        const txt = document.createElement('span');
+        txt.textContent = item ? `${item.glyph} ${item.name}` : `${label}：未穿戴`;
+        cell.append(txt);
+        if (item) {
+          const unBtn = document.createElement('button');
+          unBtn.type = 'button';
+          unBtn.className = 'btn-sm';
+          unBtn.textContent = '卸下';
+          unBtn.onclick = async () => {
+            const res = await api.equipRpgItem(slot, null);
+            applyState(res);
+            toast('已卸下：' + item.name);
+          };
+          cell.append(unBtn);
+        }
+        eqBar.append(cell);
+      }
+    }
+
+    const grid = $('rpg-catalog-grid');
+    if (grid) {
+      grid.innerHTML = '';
+      for (const item of rpg.catalog || []) {
+        const card = document.createElement('div');
+        card.className = 'rpg-item' + (item.unlocked ? '' : ' locked') + (item.equipped ? ' equipped' : '');
+        card.dataset.rarity = item.rarity;
+        card.dataset.itemId = item.id;
+        card.setAttribute('role', 'listitem');
+
+        const head = document.createElement('div');
+        head.className = 'rpg-item-head';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = `${item.glyph} ${item.unlocked ? item.name : '？？？未解锁'}`;
+        const rar = document.createElement('span');
+        rar.className = 'badge' + (item.rarity === 'SSR' ? ' gif' : item.rarity === 'SR' ? ' vid' : '');
+        rar.textContent = item.rarity;
+        head.append(nameSpan, rar);
+
+        const desc = document.createElement('small');
+        desc.style.color = 'var(--muted)';
+        desc.textContent = item.unlocked ? item.desc : '通过星尘扭蛋机祈愿解锁';
+        card.append(head, desc);
+
+        if (item.unlocked) {
+          const actBtn = document.createElement('button');
+          actBtn.type = 'button';
+          actBtn.className = 'btn-sm' + (item.equipped ? '' : ' btn-primary');
+          actBtn.textContent = item.equipped ? '✓ 已装备（点击卸下）' : '穿戴装备';
+          actBtn.onclick = async () => {
+            const nextId = item.equipped ? null : item.id;
+            const res = await api.equipRpgItem(item.slot, nextId);
+            applyState(res);
+            toast(nextId ? `已装备：${item.name}` : `已卸下：${item.name}`);
+          };
+          card.append(actBtn);
+        }
+        grid.append(card);
+      }
+    }
+
+    if ($('labs-shader-enabled')) $('labs-shader-enabled').checked = Boolean(labs.shaderEnabled);
+    if ($('labs-shader-combo')) $('labs-shader-combo').checked = labs.shaderComboParticles !== false;
+    if ($('labs-shader-atfield')) $('labs-shader-atfield').checked = labs.shaderAtFieldAlert !== false;
+    if ($('labs-shader-blackhole')) $('labs-shader-blackhole').checked = labs.shaderBlackHoleCompact !== false;
+    if ($('labs-shader-vignette')) $('labs-shader-vignette').checked = labs.shaderEdgeVignette !== false;
+
+    if ($('labs-pixel-rts')) $('labs-pixel-rts').checked = Boolean(labs.pixelRtsEnabled);
+    if ($('labs-pet-parkour')) $('labs-pet-parkour').checked = Boolean(labs.petParkourEnabled);
+    if ($('labs-code-galaxy')) $('labs-code-galaxy').checked = Boolean(labs.codeGalaxyEnabled);
+    if ($('labs-tactical-deck')) $('labs-tactical-deck').checked = Boolean(labs.tacticalDeckEnabled);
+    if ($('labs-openrgb')) $('labs-openrgb').checked = Boolean(labs.openRgbEnabled);
+
+    const rgbStrip = $('virtual-rgb-strip');
+    if (rgbStrip) {
+      rgbStrip.dataset.phase = data.cat?.agentActivity?.phase || 'idle';
     }
   }
 
@@ -476,6 +672,7 @@
     }
 
     mockApp.classList.toggle('willow-topline', Boolean(s.willowTopAccentLine));
+    mockApp.classList.toggle('cyber-vignette', Boolean(data.labs?.shaderEnabled && data.labs?.shaderEdgeVignette !== false));
     const chatEl = $('mock-chat');
     if (chatEl) {
       chatEl.style.maxWidth = s.willowMaxWidthEnabled ? `${Math.round((s.willowMaxWidthPx || 920) * 0.56)}px` : '';
@@ -554,10 +751,11 @@
     $('willow-topline').checked = Boolean(s.willowTopAccentLine);
     $('willow-scrollbar').checked = Boolean(s.willowSlimScrollbar);
 
-    // Tab 6: Enhance & Prompts
+    // Tab 6: Enhance & Prompts + Tab 7: Cyber Labs
     $('enhance-timeline-enabled').checked = Boolean(s.timelineRailEnabled);
     $('enhance-composer-btn').checked = Boolean(s.composerQuickBtnEnabled);
-    renderPromptCards(data.prompts);
+    renderPromptCards(data.prompts, data.rpg?.equippedDetails?.foil?.foilStyle);
+    renderCyberLabs(data);
 
     // Tab 3: Greetings
     $('greetings-enabled').checked = Boolean(s.greetingsEnabled);
@@ -909,9 +1107,10 @@
   $('save-prompt-btn').onclick = async () => {
     const title = $('prompt-title-input').value.trim();
     const category = $('prompt-cat-input').value.trim();
+    const foil = $('prompt-foil-select') ? $('prompt-foil-select').value : 'holo';
     const content = $('prompt-content-input').value.trim();
     if (!content) { toast('请先输入提示词内容'); return; }
-    const res = await api.savePromptCard({ id: editingPromptId, title: title || '未命名卡片', category: category || '通用', content });
+    const res = await api.savePromptCard({ id: editingPromptId, title: title || '未命名卡片', category: category || '通用', foil, content });
     if (res?.promptResult?.ok) {
       editingPromptId = null;
       $('prompt-title-input').value = '';
@@ -924,6 +1123,106 @@
       toast(res?.promptResult?.error || '保存失败');
     }
   };
+  if ($('fuse-insert-btn')) {
+    $('fuse-insert-btn').onclick = async () => {
+      if (fusionSelectedIds.length < 2) {
+        toast('请先选择 2~3 张卡片加入合体槽');
+        return;
+      }
+      const res = await api.fusePromptCards(fusionSelectedIds, true);
+      if (res?.ok) {
+        if (res.state) applyState(res.state);
+        const via = res.insertRes?.method === 'host' ? '已注入 Antigravity 输入框' : '已复制超必杀指令到剪贴板';
+        toast(`✦ ${res.fused.comboRank} 合体成功（+15✦）· ${via}`);
+      } else {
+        toast(res?.error || '法术合体失败');
+      }
+    };
+  }
+  if ($('fuse-clear-btn')) {
+    $('fuse-clear-btn').onclick = () => {
+      fusionSelectedIds = [];
+      if (state) renderPromptCards(state.prompts, state.rpg?.equippedDetails?.foil?.foilStyle);
+    };
+  }
+
+  // Tab 7: Cyber Labs & Gacha RPG bindings
+  if ($('rpg-roll-btn')) {
+    $('rpg-roll-btn').onclick = async () => {
+      const res = await api.rollGacha();
+      if (!res) return;
+      applyState(res);
+      const gr = res.gachaResult;
+      const banner = $('rpg-pull-banner');
+      if (gr?.ok && banner) {
+        banner.hidden = false;
+        banner.textContent = gr.isDuplicate
+          ? `✨ 抽中 [${gr.item.rarity}] ${gr.item.glyph} ${gr.item.name}（已拥有，自动结晶返还 +${gr.refunded}✦！）`
+          : `🎉 恭喜出货！解锁 [${gr.item.rarity}] ${gr.item.glyph} ${gr.item.name} —— ${gr.item.desc}`;
+        toast(`🎰 出货：[${gr.item.rarity}] ${gr.item.name}`);
+      } else if (gr?.error) {
+        toast(gr.error);
+      }
+    };
+  }
+  const bindLabsToggle = (id, key, onMsg, offMsg) => {
+    const el = $(id);
+    if (!el) return;
+    el.onchange = async (e) => {
+      const next = await api.saveLabs({ [key]: e.target.checked });
+      applyState(next);
+      toast(e.target.checked ? onMsg : offMsg);
+    };
+  };
+  bindLabsToggle('labs-shader-enabled', 'shaderEnabled', '已开启护眼 GPU 情绪结界', '已关闭 GPU 情绪结界');
+  bindLabsToggle('labs-shader-combo', 'shaderComboParticles', '已开启打字星尘连击', '已关闭打字星尘连击');
+  bindLabsToggle('labs-shader-atfield', 'shaderAtFieldAlert', '已开启 EVA 六边形红线力场', '已关闭边缘红线力场');
+  bindLabsToggle('labs-shader-blackhole', 'shaderBlackHoleCompact', '已开启 /compact 黑洞奇点动画', '已关闭黑洞奇点动画');
+  bindLabsToggle('labs-shader-vignette', 'shaderEdgeVignette', '已开启边缘赛博微距暗角', '已关闭边缘暗角');
+  bindLabsToggle('labs-pixel-rts', 'pixelRtsEnabled', '已登记开启像素事务所沙盘（第二纪元模块就绪）', '已关闭像素事务所沙盘');
+  bindLabsToggle('labs-pet-parkour', 'petParkourEnabled', '已登记开启双宠跨窗跑酷让路（第三纪元模块就绪）', '已关闭双宠跨窗跑酷');
+  bindLabsToggle('labs-tactical-deck', 'tacticalDeckEnabled', '已登记开启手机星舰战术副屏（第三纪元模块就绪）', '已关闭手机战术副屏');
+  bindLabsToggle('labs-openrgb', 'openRgbEnabled', '已登记开启 OpenRGB 神光同步（第三纪元模块就绪）', '已关闭 OpenRGB 同步');
+
+  if ($('labs-test-blackhole')) {
+    $('labs-test-blackhole').onclick = async () => {
+      const res = await api.triggerHostEffect('blackhole');
+      if (res?.state) applyState(res.state);
+      toast(res?.ok ? '🌀 已在 Antigravity 视口中央释放黑洞奇点！' : '请先打开并连接 Antigravity 宿主窗口');
+    };
+  }
+  if ($('labs-code-galaxy')) {
+    $('labs-code-galaxy').onchange = async (e) => {
+      if (!e.target.checked) {
+        const res = await api.setCodeGalaxy(false, false);
+        applyState(res);
+        toast('已关闭 3D 代码星系沙盘');
+        return;
+      }
+      if (!state?.labs?.codeGalaxyConfirmed) {
+        e.target.checked = false;
+        $('galaxy-confirm-modal').hidden = false;
+        return;
+      }
+      const res = await api.setCodeGalaxy(true, true);
+      applyState(res);
+      toast('已开启 3D 代码星系引力沙盘');
+    };
+  }
+  if ($('galaxy-confirm-cancel')) {
+    $('galaxy-confirm-cancel').onclick = () => {
+      $('galaxy-confirm-modal').hidden = true;
+      if ($('labs-code-galaxy')) $('labs-code-galaxy').checked = false;
+    };
+  }
+  if ($('galaxy-confirm-yes')) {
+    $('galaxy-confirm-yes').onclick = async () => {
+      $('galaxy-confirm-modal').hidden = true;
+      const res = await api.setCodeGalaxy(true, true);
+      applyState(res);
+      toast('🌌 已确认开启 3D 代码星系沙盘（0-Token 省流引擎）');
+    };
+  }
   $('cancel-prompt-btn').onclick = () => {
     editingPromptId = null;
     $('prompt-title-input').value = '';
@@ -1107,6 +1406,7 @@
   };
   $('sys-open-data').onclick = () => api.systemAction('open-data-dir');
   $('sys-disable-skin').onclick = async () => {
+    await api.saveLabs({ shaderEnabled: false, pixelRtsEnabled: false, petParkourEnabled: false, codeGalaxyEnabled: false });
     applyState(await api.saveSkin({
       enabled: false,
       greetingsEnabled: false,

@@ -12,7 +12,7 @@ const DEFAULT_HUB_CONFIG = {
 };
 
 function sanitizeHubConfig(input = {}) {
-  const tabs = new Set(['wallpaper', 'colors', 'greetings', 'fonts', 'translation', 'enhance', 'context', 'pets', 'system']);
+  const tabs = new Set(['wallpaper', 'colors', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']);
   return {
     skinEnabled: bool(input.skinEnabled, DEFAULT_HUB_CONFIG.skinEnabled),
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),
@@ -57,6 +57,8 @@ function ensureToolsDataDir(options = {}) {
   const catSettingsPath = path.join(catDir, 'settings.json');
   const hachimiSettingsPath = path.join(hachimiDir, 'settings.json');
   const promptsPath = path.join(rootDir, 'prompts.json');
+  const cyberLabsPath = path.join(rootDir, 'cyber-labs.json');
+  const stardustPath = path.join(rootDir, 'stardust-rpg.json');
   const hubSettingsPath = path.join(rootDir, 'hub.json');
   const markerPath = path.join(rootDir, 'migrated.json');
 
@@ -123,6 +125,8 @@ function ensureToolsDataDir(options = {}) {
     catSettingsPath,
     hachimiSettingsPath,
     promptsPath,
+    cyberLabsPath,
+    stardustPath,
     hubSettingsPath,
     migratedFrom,
   };

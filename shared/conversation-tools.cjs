@@ -13,11 +13,14 @@ const { readJson, writeJson } = require("./storage.cjs");
 
 const MAX_TRANSCRIPT_BYTES = 16 * 1024 * 1024; // 16 MB safety guard
 
+const VALID_CARD_FOILS = ["standard", "holo", "polychrome", "negative", "gold"];
+
 const DEFAULT_PROMPT_CARDS = [
   {
     id: "compact-high-fidelity",
     title: "高保真上下文压缩 (/compact)",
     category: "效率",
+    foil: "polychrome",
     content: [
       "/compact",
       "请执行高保真上下文压缩，严格保留以下 5 项关键事实，不得遗漏细节：",
@@ -32,18 +35,21 @@ const DEFAULT_PROMPT_CARDS = [
     id: "adversarial-review",
     title: "对抗式代码审查",
     category: "审查",
+    foil: "negative",
     content: "请对当前改动做一轮严格的代码审查：重点排查边界条件、竞态与并发安全、内存/句柄泄漏、路径穿越或权限漏洞，以及可能破坏现有测试的回归风险。逐条给出精确到 file:line 的可操作修复建议。",
   },
   {
     id: "architecture-trace",
     title: "模块架构与数据流拆解",
     category: "分析",
+    foil: "gold",
     content: "请梳理当前模块的核心入口、主数据流、状态持久化位置与外部边界依赖，列出最薄弱的两个故障点及对应防御方案。",
   },
   {
     id: "root-cause-debug",
     title: "根因排查与最小复现",
     category: "调试",
+    foil: "holo",
     content: "先不要急于打补丁：请先定位该报错的触发路径与根本原因，写一个能稳定复现问题的最小单元测试确认失败，然后再实施最小修复并验证全量测试通过。",
   },
 ];
@@ -56,12 +62,57 @@ function sanitizeCard(input = {}, existingId = null) {
   const title = String(input.title || "未命名卡片").replace(/[\r\n]+/g, " ").trim().slice(0, 80) || "未命名卡片";
   const category = String(input.category || "通用").replace(/[\r\n]+/g, " ").trim().slice(0, 24) || "通用";
   const content = String(input.content || "").trim().slice(0, 8000);
+  const foil = VALID_CARD_FOILS.includes(input.foil) ? input.foil : "holo";
   return {
     id,
     title,
     category,
+    foil,
     content,
     updatedAt: typeof input.updatedAt === "string" && input.updatedAt ? input.updatedAt : new Date().toISOString(),
+  };
+}
+
+function fusePromptCards(cards = []) {
+  if (!Array.isArray(cards)) {
+    return { ok: false, error: "请选择 2 至 3 张法术卡片进行合体" };
+  }
+  const clean = [];
+  const seenContent = new Set();
+  for (const raw of cards) {
+    if (!raw || typeof raw !== "object") continue;
+    const content = String(raw.content || "").trim();
+    if (!content || seenContent.has(content)) continue;
+    seenContent.add(content);
+    clean.push({
+      title: String(raw.title || "法术卡").trim().slice(0, 60),
+      category: String(raw.category || "通用").trim().slice(0, 24),
+      content,
+    });
+    if (clean.length >= 3) break;
+  }
+  if (clean.length < 2) {
+    return { ok: false, error: "至少需要选择 2 张不同内容的卡片才能发动炼金合体" };
+  }
+  const comboRank = clean.length === 3 ? "SSR · 三位一体超必杀" : "SR · 双星聚变连携";
+  const comboTitle = clean.map((c) => c.title).join(" × ");
+  const hasSlashPrefix = clean[0].content.startsWith("/");
+  const sections = clean.map((c, idx) => `### 法则 ${idx + 1} ·【${c.category}】${c.title}\n${c.content}`);
+  const fusedPrompt = hasSlashPrefix
+    ? `${clean[0].content}\n\n---\n【✦ 附加协同法则（${comboTitle}）】\n` + clean.slice(1).map((c, idx) => `${idx + 2}. 【${c.title}】：${c.content}`).join("\n\n")
+    : [
+        `# ✦ 复合指令协同契约（${comboRank}：${comboTitle}）`,
+        "请同时严格遵循以下组合法则完成当前任务，确保各维度要求闭环互不遗漏：",
+        "",
+        ...sections,
+      ].join("\n\n");
+
+  return {
+    ok: true,
+    cardCount: clean.length,
+    comboRank,
+    title: comboTitle,
+    fusedPrompt,
   };
 }
 
@@ -347,8 +398,10 @@ function exportConversation(options = {}) {
 }
 
 module.exports = {
+  VALID_CARD_FOILS,
   DEFAULT_PROMPT_CARDS,
   PromptVault,
+  fusePromptCards,
   cleanUserRequestText,
   findActiveTranscriptPath,
   parseTranscriptTurns,

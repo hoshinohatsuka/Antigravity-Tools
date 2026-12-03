@@ -90,8 +90,8 @@ test('buildIcons produces a valid 7-frame Windows ICO and crisp PNGs from the br
   assert.deepEqual(ico.subarray(firstOffset, firstOffset + 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 });
 
-test('sanitizeHubConfig accepts all 9 tabs including enhance, and ensureToolsDataDir prepares themes & prompts paths', () => {
-  for (const tab of ['wallpaper', 'colors', 'greetings', 'fonts', 'translation', 'enhance', 'context', 'pets', 'system']) {
+test('sanitizeHubConfig accepts all 10 tabs including enhance & labs, and ensureToolsDataDir prepares themes, prompts & labs paths', () => {
+  for (const tab of ['wallpaper', 'colors', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']) {
     assert.equal(sanitizeHubConfig({ activeTab: tab }).activeTab, tab);
   }
   assert.equal(sanitizeHubConfig({ activeTab: 'nonexistent-tab' }).activeTab, 'wallpaper');
@@ -101,5 +101,7 @@ test('sanitizeHubConfig accepts all 9 tabs including enhance, and ensureToolsDat
   const res = ensureToolsDataDir({ homeDir: home, targetDir });
   assert.equal(res.themesDir, path.join(targetDir, 'themes'));
   assert.equal(res.promptsPath, path.join(targetDir, 'prompts.json'));
+  assert.equal(res.cyberLabsPath, path.join(targetDir, 'cyber-labs.json'));
+  assert.equal(res.stardustPath, path.join(targetDir, 'stardust-rpg.json'));
   assert.ok(fs.existsSync(res.themesDir));
 });

@@ -15,7 +15,10 @@ const { LoopbackMediaServer } = require('../Antigravity-Dream-Skin/src/domain/me
 const { HostController } = require('../Antigravity-Dream-Skin/src/domain/host-controller.cjs');
 const { HostGuard } = require('../shared/host-guard.cjs');
 const { ContextMonitor, DEFAULT_COMPACT_TEMPLATE, buildHighFidelityCompactPrompt } = require('../shared/context-monitor.cjs');
-const { PromptVault, exportConversation } = require('../shared/conversation-tools.cjs');
+const { PromptVault, fusePromptCards, exportConversation } = require('../shared/conversation-tools.cjs');
+const { CyberLabsSettings } = require('../shared/cyber-labs-settings.cjs');
+const { UnifiedCyberEventBus } = require('../shared/cyber-event-bus.cjs');
+const { StardustRpgManager } = require('../shared/stardust-rpg.cjs');
 const { createCatWidgetService } = require('../Antigravity-Cat-Widget/src/main/widget-service.cjs');
 const { createHachimiPetService } = require('../Antigravity-Hachimi-Pet/plugin/app/electron/pet-service.cjs');
 const { syncHachimiPlugin } = require('../tools/sync-hachimi-plugin.cjs');
@@ -57,6 +60,9 @@ if (!app.requestSingleInstanceLock()) {
     cssThemeManager,
   });
   const promptVault = new PromptVault(paths.promptsPath);
+  const cyberLabs = new CyberLabsSettings(paths.cyberLabsPath);
+  const cyberBus = new UnifiedCyberEventBus();
+  const stardustRpg = new StardustRpgManager(paths.stardustPath);
   const contextMonitor = new ContextMonitor();
   const hostGuard = new HostGuard({
     onEvent: () => {
@@ -192,6 +198,8 @@ if (!app.requestSingleInstanceLock()) {
         themesDir: paths.themesDir,
       },
       prompts: promptVault.list(),
+      labs: cyberLabs.getAll(),
+      rpg: stardustRpg.getSnapshot(),
       context: contextMonitor.snapshot,
       defaultCompactTemplate: DEFAULT_COMPACT_TEMPLATE,
       cat: catService ? catService.getSnapshot() : null,
@@ -427,6 +435,39 @@ if (!app.requestSingleInstanceLock()) {
           { label: '📦 导出当前对话为 JSON…', click: () => { exportConversationWithDialog({ format: 'json' }).catch(() => {}); } },
           { type: 'separator' },
           { label: '打开会话增强与提示词库…', click: () => openHub('enhance') },
+        ],
+      },
+      {
+        label: `🌌 次元实验室 (${stardustRpg.getSnapshot().balance}✦)`,
+        submenu: [
+          {
+            label: '🌈 启用护眼 GPU 情绪结界 (宇宙三)',
+            type: 'checkbox',
+            checked: Boolean(cyberLabs.get('shaderEnabled')),
+            click: async () => {
+              cyberLabs.update({ shaderEnabled: !cyberLabs.get('shaderEnabled') });
+              await hostController?.update(skinSettings.getAll());
+              pushHubState();
+            },
+          },
+          {
+            label: '🌀 立即在宿主试放黑洞坍缩奇点',
+            enabled: Boolean(cyberLabs.get('shaderEnabled')),
+            click: async () => {
+              await hostController?.triggerHostEffect('blackhole');
+            },
+          },
+          {
+            label: `🎰 快速祈愿扭蛋一发 (消耗 100✦ · 剩 ${stardustRpg.getSnapshot().balance}✦)`,
+            enabled: stardustRpg.getSnapshot().balance >= 100,
+            click: () => {
+              const res = stardustRpg.rollGacha();
+              if (res.ok) catService?.setCosmetics(res.snapshot.equippedDetails);
+              pushHubState();
+            },
+          },
+          { type: 'separator' },
+          { label: '打开次元实验室总控舱…', click: () => openHub('labs') },
         ],
       },
       {
@@ -799,7 +840,64 @@ if (!app.requestSingleInstanceLock()) {
     return { ...buildFullSnapshot(), promptResult: res };
   });
   ipcMain.handle('tools:prompt-insert', async (e, content) => (trustedHub(e) ? insertPromptTextOrCopy(content) : null));
+  ipcMain.handle('tools:prompt-fuse', async (e, ids, insertNow) => {
+    if (!trustedHub(e)) return null;
+    const idList = Array.isArray(ids) ? ids : [];
+    const all = promptVault.list();
+    const picked = idList.map((id) => all.find((c) => c.id === id)).filter(Boolean);
+    const fused = fusePromptCards(picked);
+    if (!fused.ok) return { ok: false, error: fused.error, state: buildFullSnapshot() };
+    stardustRpg.award('prompt-fusion');
+    let insertRes = null;
+    if (insertNow !== false) {
+      insertRes = await insertPromptTextOrCopy(fused.fusedPrompt);
+    }
+    pushHubState();
+    return { ok: true, fused, insertRes, state: buildFullSnapshot() };
+  });
   ipcMain.handle('tools:export-conversation', async (e, opts) => (trustedHub(e) ? exportConversationWithDialog(opts || {}) : null));
+
+  ipcMain.handle('tools:labs-save', async (e, partial) => {
+    if (!trustedHub(e)) return null;
+    cyberLabs.update(partial || {});
+    await hostController?.update(skinSettings.getAll());
+    rebuildTrayMenu();
+    return buildFullSnapshot();
+  });
+  ipcMain.handle('tools:labs-code-galaxy', (e, enabled, confirmed) => {
+    if (!trustedHub(e)) return null;
+    const res = cyberLabs.setCodeGalaxy(Boolean(enabled), { confirmed: Boolean(confirmed) });
+    rebuildTrayMenu();
+    return { ...buildFullSnapshot(), galaxyGateResult: res };
+  });
+  ipcMain.handle('tools:labs-trigger-effect', async (e, effectName) => {
+    if (!trustedHub(e)) return null;
+    if (!cyberLabs.get('shaderEnabled')) {
+      cyberLabs.update({ shaderEnabled: true });
+      await hostController?.update(skinSettings.getAll());
+      rebuildTrayMenu();
+    }
+    const res = await hostController?.triggerHostEffect(effectName || 'blackhole');
+    return { ok: Boolean(res?.ok), result: res, state: buildFullSnapshot() };
+  });
+  ipcMain.handle('tools:rpg-roll-gacha', (e) => {
+    if (!trustedHub(e)) return null;
+    const res = stardustRpg.rollGacha();
+    if (res.ok) {
+      catService?.setCosmetics(res.snapshot.equippedDetails);
+      rebuildTrayMenu();
+    }
+    return { ...buildFullSnapshot(), gachaResult: res };
+  });
+  ipcMain.handle('tools:rpg-equip', (e, slot, itemId) => {
+    if (!trustedHub(e)) return null;
+    const res = stardustRpg.equipItem(slot, itemId || null);
+    if (res.ok) {
+      catService?.setCosmetics(res.snapshot.equippedDetails);
+      rebuildTrayMenu();
+    }
+    return { ...buildFullSnapshot(), equipResult: res };
+  });
 
   ipcMain.handle('tools:cat-toggle', (e, nextVal) => {
     if (!trustedHub(e)) return null;
@@ -862,6 +960,13 @@ if (!app.requestSingleInstanceLock()) {
           ? customText.trim()
           : buildHighFidelityCompactPrompt({ customTemplate: catService?.getSnapshot()?.settings?.compactPromptTemplate });
       clipboard.writeText(txt);
+      const drop = stardustRpg.award('compact');
+      if (drop.ok) cyberBus.emitStardustDrop(drop);
+      cyberBus.triggerCompactSingularity({ source: 'copy-compact' });
+      if (cyberLabs.get('shaderEnabled')) {
+        hostController?.triggerHostEffect('blackhole').catch(() => {});
+      }
+      pushHubState();
       return true;
     } catch {
       return false;
@@ -915,11 +1020,22 @@ if (!app.requestSingleInstanceLock()) {
         mediaServer,
         hint: () => hostGuard.hint,
         getPromptCards: () => promptVault.list(),
+        getCyberLabs: () => ({
+          ...cyberLabs.getAll(),
+          shaderAlertLevel: contextMonitor.snapshot?.online ? (contextMonitor.snapshot.level || 'normal') : 'normal',
+        }),
         onHostAction: (action) => {
           if (action?.type === 'export-chat') {
             exportConversationWithDialog({ format: action.format, domTurns: action.turns }).catch(() => {});
           } else if (action?.type === 'open-hub') {
             openHub(action.tab || 'enhance');
+          } else if (action?.type === 'cyber-combo') {
+            cyberBus.emitHostSignal({ kind: 'combo', count: action.count, source: action.source });
+            const drop = stardustRpg.award('combo-50');
+            if (drop.ok) {
+              cyberBus.emitStardustDrop(drop);
+              pushHubState();
+            }
           }
         },
         onRotate: (activeWallpaper) => {
@@ -930,15 +1046,40 @@ if (!app.requestSingleInstanceLock()) {
     );
     cssThemeManager.startWatching();
 
-    contextMonitor.on('change', () => pushHubState());
+    let lastShaderAlertLevel = 'normal';
+    contextMonitor.on('change', () => {
+      const snap = contextMonitor.snapshot;
+      cyberBus.emitContext(snap);
+      const nextAlert = snap?.online ? (snap.level || 'normal') : 'normal';
+      if (cyberLabs.get('shaderEnabled') && nextAlert !== lastShaderAlertLevel) {
+        lastShaderAlertLevel = nextAlert;
+        hostController?.update(skinSettings.getAll()).catch(() => {});
+      } else {
+        lastShaderAlertLevel = nextAlert;
+      }
+      if (snap?.compacted) {
+        const drop = stardustRpg.award('compact');
+        if (drop.ok) cyberBus.emitStardustDrop(drop);
+        if (cyberLabs.get('shaderEnabled')) {
+          hostController?.triggerHostEffect('blackhole').catch(() => {});
+        }
+      }
+      pushHubState();
+    });
     contextMonitor.start();
 
     catService = createCatWidgetService({
       dataDir: paths.catDir,
       contextMonitor,
+      initialCosmetics: stardustRpg.getSnapshot().equippedDetails,
       enabled: hubCfg.catPetEnabled && !process.argv.includes('--no-pets'),
       onOpenSettings: () => openHub('pets'),
       onOpenMenu: () => tray?.popUpContextMenu(),
+      onStepComplete: () => {
+        const drop = stardustRpg.award('turn-complete', { cacheHitPercent: contextMonitor.snapshot?.cacheHitPercent });
+        if (drop.ok) cyberBus.emitStardustDrop(drop);
+        pushHubState();
+      },
       onStateChange: () => pushHubState(),
     });
     catService.start();

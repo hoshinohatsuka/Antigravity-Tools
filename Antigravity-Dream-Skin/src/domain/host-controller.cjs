@@ -14,6 +14,7 @@ class HostController {
     this.onRotate = options.onRotate || null;
     this.onHostAction = options.onHostAction || null;
     this.getPromptCards = typeof options.getPromptCards === "function" ? options.getPromptCards : () => [];
+    this.getCyberLabs = typeof options.getCyberLabs === "function" ? options.getCyberLabs : () => null;
     this.mediaServer = options.mediaServer || null;
     this.rotationTickScaleMs = options.rotationTickScaleMs || 60000;
     this.client = null;
@@ -105,6 +106,18 @@ class HostController {
     }
   }
 
+  async triggerHostEffect(effectName = "blackhole") {
+    if (!this.client || this.client.closed) return { ok: false, reason: "disconnected" };
+    try {
+      const res = await this.client.evaluate(
+        `window.__agyDreamSkinV2?.triggerEffect ? window.__agyDreamSkinV2.triggerEffect(${JSON.stringify(String(effectName))}) : {ok:false,reason:"not-mounted"}`
+      );
+      return res || { ok: false };
+    } catch (err) {
+      return { ok: false, reason: err?.message || "eval-failed" };
+    }
+  }
+
   report(value) {
     this.status = { ...this.status, ...value };
     try {
@@ -185,7 +198,8 @@ class HostController {
   }
 
   async runTick(revision) {
-    const settings = { ...this.settings };
+    const labs = this.getCyberLabs?.() || null;
+    const settings = labs ? { ...this.settings, ...labs } : { ...this.settings };
     try {
       if (!this.client || this.client.closed) {
         const found = await this.discover();
@@ -223,7 +237,8 @@ class HostController {
         settings.willowTopAccentLine ||
         settings.willowSlimScrollbar ||
         settings.timelineRailEnabled ||
-        settings.composerQuickBtnEnabled
+        settings.composerQuickBtnEnabled ||
+        settings.shaderEnabled
       );
       if (!hostModActive) {
         if (current.themed && current.owner === this.owner) {

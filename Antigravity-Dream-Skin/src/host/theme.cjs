@@ -105,6 +105,8 @@ async function installTheme(config){
  let videoEndedSeq=0,mediaFallbackKey=null,greetingSeq=0;
  let loadedFontKey=null,cachedTransDict=null,cachedTransPatterns=[],cachedTransKey="off",isTranslating=false;
  let cachedCssThemes="",cachedCssThemesKey="none",lastRailSig="",composerPopOpen=false,docPopClickHandler=null;
+ let shaderCanvas=null,shaderCtx=null,comboHud=null,shaderRafId=0,comboCount=0,comboDecayTimer=null,blackholeStart=0,blackholeUntil=0,shaderKeyHandler=null,shaderResizeHandler=null;
+ const shaderParticles=[];
  const chunkBuffers=new Map();
 
  async function loadWallpaperImage(src){
@@ -185,6 +187,12 @@ async function installTheme(config){
  #agy-tools-composer-pop .agy-pop-card {display:block;width:100%;text-align:left;padding:6px 8px;margin-top:5px;border-radius:8px;border:1px solid rgba(185,155,234,0.22);background:rgba(255,255,255,0.04);color:#e9e1ff;cursor:pointer;}
  #agy-tools-composer-pop .agy-pop-card:hover {background:rgba(185,155,234,0.16);border-color:rgba(185,155,234,0.5);}
  #agy-tools-composer-pop .agy-pop-cat {font-size:10px;opacity:0.75;margin-left:6px;}
+ html.agy-cyber-vignette body::after {content:"";position:fixed;inset:0;pointer-events:none;z-index:2147481850;background:repeating-linear-gradient(0deg,rgba(185,155,234,0.045) 0 1px,transparent 1px 3px),radial-gradient(ellipse 84% 80% at 50% 50%,transparent 70%,rgba(139,92,246,0.14) 100%);-webkit-mask-image:radial-gradient(ellipse 84% 80% at 50% 50%,transparent 68%,#000 100%);mask-image:radial-gradient(ellipse 84% 80% at 50% 50%,transparent 68%,#000 100%);}
+ #agy-cyber-shader-v1 {position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147481900;}
+ #agy-cyber-combo-hud {position:fixed;top:14px;right:26px;z-index:2147482050;pointer-events:none;padding:4px 12px;border-radius:999px;font-weight:800;font-size:12px;letter-spacing:0.6px;border:1px solid rgba(185,155,234,0.48);background:rgba(18,14,32,0.85);color:#f5edff;box-shadow:0 4px 18px rgba(139,92,246,0.32);opacity:0;transform:scale(0.92);transition:opacity 180ms ease,transform 120ms ease;}
+ #agy-cyber-combo-hud[data-visible="1"] {opacity:1;transform:scale(1);}
+ #agy-cyber-combo-hud[data-tier="super"] {border-color:#fbbf24;color:#fef08a;box-shadow:0 0 18px rgba(251,191,36,0.42);}
+ #agy-cyber-combo-hud[data-tier="hyper"] {border-color:#f43f5e;color:#ffe4e6;box-shadow:0 0 22px rgba(244,63,94,0.52);}
  `;
 
  const protect=".monaco-editor,.cm-editor,.xterm,.integrated-terminal,textarea,pre,code,[contenteditable=true],[role=dialog],[role=menu],[role=listbox],[role=article],.prose,.markdown-body";
@@ -900,6 +908,220 @@ async function installTheme(config){
   if(composerPopOpen)renderComposerPopover(btn);
  }
 
+ function nowMs(){return typeof performance!=="undefined"&&typeof performance.now==="function"?performance.now():Date.now();}
+ function stopShaderLoop(){
+  if(shaderRafId&&typeof cancelAnimationFrame==="function"){try{cancelAnimationFrame(shaderRafId);}catch{}}
+  shaderRafId=0;
+ }
+ function resizeShaderCanvas(){
+  if(!shaderCanvas)return;
+  const dpr=Math.max(1,Math.min(2,Number(window.devicePixelRatio||1)));
+  const w=Math.max(1,Math.round((innerWidth||1200)*dpr));
+  const h=Math.max(1,Math.round((innerHeight||800)*dpr));
+  if(shaderCanvas.width!==w)shaderCanvas.width=w;
+  if(shaderCanvas.height!==h)shaderCanvas.height=h;
+ }
+ function hasActiveShaderWork(ts){
+  if(!active||!config.shaderEnabled||document.hidden)return false;
+  if(shaderParticles.length>0)return true;
+  if(blackholeUntil>ts)return true;
+  if(config.shaderAtFieldAlert!==false&&(config.shaderAlertLevel==="warn"||config.shaderAlertLevel==="critical"))return true;
+  return false;
+ }
+ function drawHexCell(ctx,cx,cy,r){
+  ctx.beginPath();
+  for(let i=0;i<6;i++){
+   const ang=(Math.PI/3)*i;
+   const x=cx+r*Math.cos(ang),y=cy+r*Math.sin(ang);
+   if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.closePath();
+  ctx.stroke();
+ }
+ function renderShaderFrame(tsArg){
+  shaderRafId=0;
+  if(!shaderCanvas||!shaderCtx||document.hidden||!active||!config.shaderEnabled)return;
+  const ts=typeof tsArg==="number"?tsArg:nowMs();
+  const dpr=Math.max(1,Math.min(2,Number(window.devicePixelRatio||1)));
+  const w=shaderCanvas.width||1200,h=shaderCanvas.height||800;
+  shaderCtx.clearRect(0,0,w,h);
+
+  // 1. EVA Hexagonal AT-Field Perimeter Alert (edge-only 38px band, center 100% clear)
+  if(config.shaderAtFieldAlert!==false&&(config.shaderAlertLevel==="warn"||config.shaderAlertLevel==="critical")){
+   const isCrit=config.shaderAlertLevel==="critical";
+   const pulse=0.35+0.28*Math.sin(ts*0.0045);
+   shaderCtx.save();
+   shaderCtx.strokeStyle=isCrit?`rgba(244,63,94,${pulse.toFixed(3)})`:`rgba(245,158,11,${(pulse*0.85).toFixed(3)})`;
+   shaderCtx.lineWidth=1.2*dpr;
+   const stepX=34*dpr,r=14*dpr,band=36*dpr;
+   for(let x=r;x<w;x+=stepX){
+    drawHexCell(shaderCtx,x,band*0.45,r);
+    drawHexCell(shaderCtx,x,h-band*0.45,r);
+   }
+   for(let y=band*1.2;y<h-band;y+=stepX*0.86){
+    drawHexCell(shaderCtx,band*0.45,y,r);
+    drawHexCell(shaderCtx,w-band*0.45,y,r);
+   }
+   shaderCtx.restore();
+  }
+
+  // 2. /compact Blackhole Gravitational Singularity
+  if(blackholeUntil>ts){
+   const dur=Math.max(1,blackholeUntil-blackholeStart);
+   const prog=Math.max(0,Math.min(1,(ts-blackholeStart)/dur));
+   const cx=w*0.5,cy=h*0.5;
+   const maxR=Math.min(w,h)*0.24*(1-prog*0.78);
+   shaderCtx.save();
+   const grad=shaderCtx.createRadialGradient(cx,cy,Math.max(2,maxR*0.12),cx,cy,Math.max(8,maxR));
+   grad.addColorStop(0,"rgba(8,5,18,0.92)");
+   grad.addColorStop(0.48,"rgba(168,85,247,0.62)");
+   grad.addColorStop(0.82,"rgba(56,189,248,0.28)");
+   grad.addColorStop(1,"rgba(0,0,0,0)");
+   shaderCtx.fillStyle=grad;
+   shaderCtx.beginPath();
+   shaderCtx.arc(cx,cy,Math.max(8,maxR),0,Math.PI*2);
+   shaderCtx.fill();
+   for(let i=0;i<24;i++){
+    const ang=i*(Math.PI*2/24)+prog*9.5;
+    const dist=maxR*(1.35-prog*1.1)*((i%3)*0.22+0.6);
+    const px=cx+Math.cos(ang)*dist,py=cy+Math.sin(ang)*dist;
+    shaderCtx.fillStyle=i%2===0?"rgba(250,204,21,0.85)":"rgba(232,121,249,0.85)";
+    shaderCtx.beginPath();
+    shaderCtx.arc(px,py,Math.max(1.5,3.2*dpr*(1-prog*0.5)),0,Math.PI*2);
+    shaderCtx.fill();
+   }
+   shaderCtx.restore();
+  }
+
+  // 3. Stardust Arcade Combo Particles
+  if(shaderParticles.length){
+   shaderCtx.save();
+   for(let i=shaderParticles.length-1;i>=0;i--){
+    const p=shaderParticles[i];
+    p.x+=p.vx;p.y+=p.vy;p.vy+=0.14*dpr;p.life-=0.032;
+    if(p.life<=0){shaderParticles.splice(i,1);continue;}
+    shaderCtx.fillStyle=`rgba(${p.rgb},${Math.max(0,p.life).toFixed(2)})`;
+    shaderCtx.beginPath();
+    shaderCtx.arc(p.x,p.y,Math.max(1,p.size*p.life),0,Math.PI*2);
+    shaderCtx.fill();
+   }
+   shaderCtx.restore();
+  }
+
+  if(hasActiveShaderWork(ts)&&typeof requestAnimationFrame==="function"){
+   shaderRafId=requestAnimationFrame(renderShaderFrame);
+  }
+ }
+ function scheduleShaderFrame(){
+  if(shaderRafId||document.hidden||!active||!config.shaderEnabled)return;
+  if(hasActiveShaderWork(nowMs())&&typeof requestAnimationFrame==="function"){
+   shaderRafId=requestAnimationFrame(renderShaderFrame);
+  }
+ }
+ function spawnComboSparks(originX,originY,burst=6){
+  if(!shaderCanvas||config.shaderComboParticles===false||document.hidden)return;
+  const dpr=Math.max(1,Math.min(2,Number(window.devicePixelRatio||1)));
+  const palette=["185,155,234","56,189,248","250,204,21","244,114,182","52,211,153"];
+  for(let i=0;i<burst;i++){
+   if(shaderParticles.length>=140)shaderParticles.shift();
+   const ang=Math.random()*Math.PI*2,spd=(1.4+Math.random()*3.6)*dpr;
+   shaderParticles.push({
+    x:originX*dpr,y:originY*dpr,
+    vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd-1.5*dpr,
+    size:(2+Math.random()*2.6)*dpr,
+    life:0.85+Math.random()*0.25,
+    rgb:palette[(comboCount+i)%palette.length],
+   });
+  }
+  scheduleShaderFrame();
+ }
+ function bumpCombo(source="keystroke"){
+  if(!config.shaderEnabled||config.shaderComboParticles===false)return;
+  comboCount++;
+  if(comboHud){
+   const tier=comboCount>=60?"hyper":comboCount>=25?"super":"normal";
+   const prefix=tier==="hyper"?"⚡ HYPER":tier==="super"?"🔥 SUPER":"✦ COMBO";
+   comboHud.textContent=`${prefix} x${comboCount}`;
+   comboHud.setAttribute("data-tier",tier);
+   comboHud.setAttribute("data-visible","1");
+  }
+  clearTimeout(comboDecayTimer);
+  comboDecayTimer=setTimeout(()=>{
+   comboCount=0;
+   if(comboHud)comboHud.setAttribute("data-visible","0");
+  },3200);
+  const comp=document.querySelector('[data-testid="agent-input-box"]')||document.querySelector('.surface-composer');
+  const rect=comp?.getBoundingClientRect?.();
+  const sx=rect&&rect.width>0?(rect.left+Math.min(rect.width-24,48+(comboCount*13)%Math.max(60,rect.width-80))):((innerWidth||1200)*0.55);
+  const sy=rect&&rect.height>0?(rect.top+16):((innerHeight||800)*0.78);
+  spawnComboSparks(sx,sy,5);
+  if(comboCount>0&&comboCount%50===0){
+   emitHostAction({type:"cyber-combo",count:comboCount,source});
+  }
+ }
+ function triggerEffect(kind="blackhole"){
+  if(!active||!config.shaderEnabled)return{ok:false,reason:"shader-disabled"};
+  const ts=nowMs();
+  if(kind==="blackhole"&&config.shaderBlackHoleCompact!==false){
+   blackholeStart=ts;
+   blackholeUntil=ts+1800;
+   spawnComboSparks((innerWidth||1200)*0.5,(innerHeight||800)*0.5,24);
+   scheduleShaderFrame();
+   return{ok:true,effect:"blackhole"};
+  }
+  spawnComboSparks((innerWidth||1200)*0.5,(innerHeight||800)*0.5,18);
+  scheduleShaderFrame();
+  return{ok:true,effect:"burst"};
+ }
+ function removeShaderField(){
+  stopShaderLoop();
+  clearTimeout(comboDecayTimer);comboDecayTimer=null;comboCount=0;
+  shaderParticles.length=0;blackholeUntil=0;
+  if(shaderKeyHandler&&typeof document.removeEventListener==="function"){
+   document.removeEventListener("keydown",shaderKeyHandler);
+  }
+  if(shaderResizeHandler&&typeof window.removeEventListener==="function"){
+   window.removeEventListener("resize",shaderResizeHandler);
+  }
+  shaderKeyHandler=null;shaderResizeHandler=null;
+  shaderCanvas?.remove?.();shaderCanvas=null;shaderCtx=null;
+  comboHud?.remove?.();comboHud=null;
+  document.documentElement.classList.remove("agy-cyber-vignette");
+ }
+ function syncShaderField(){
+  if(!config.shaderEnabled){removeShaderField();return;}
+  if(config.shaderEdgeVignette!==false)document.documentElement.classList.add("agy-cyber-vignette");
+  else document.documentElement.classList.remove("agy-cyber-vignette");
+  if(!shaderCanvas){
+   shaderCanvas=document.createElement("canvas");
+   shaderCanvas.id="agy-cyber-shader-v1";
+   shaderCanvas.setAttribute("data-agy-tools-ui","1");
+   shaderCanvas.setAttribute("aria-hidden","true");
+   document.body.append(shaderCanvas);
+   shaderCtx=typeof shaderCanvas.getContext==="function"?shaderCanvas.getContext("2d"):null;
+   resizeShaderCanvas();
+   shaderResizeHandler=()=>resizeShaderCanvas();
+   if(typeof window.addEventListener==="function")window.addEventListener("resize",shaderResizeHandler);
+  }
+  if(!comboHud){
+   comboHud=document.createElement("div");
+   comboHud.id="agy-cyber-combo-hud";
+   comboHud.setAttribute("data-agy-tools-ui","1");
+   comboHud.setAttribute("data-visible","0");
+   comboHud.textContent="✦ COMBO x0";
+   document.body.append(comboHud);
+  }
+  if(!shaderKeyHandler&&typeof document.addEventListener==="function"){
+   shaderKeyHandler=ev=>{
+    const k=String(ev?.key||"");
+    if(k==="Shift"||k==="Control"||k==="Alt"||k==="Meta"||k==="CapsLock")return;
+    bumpCombo("keystroke");
+   };
+   document.addEventListener("keydown",shaderKeyHandler);
+  }
+  scheduleShaderFrame();
+ }
+
  function scan(){
   if(!active)return;
   for(const el of [...savedStyles.keys(),...savedAttrs.keys(),...savedGreetings.keys()]){
@@ -998,7 +1220,12 @@ async function installTheme(config){
    if(config.skinEnabled!==false)applyPalette();
   }
  }
- function onVisibilityChange(){if(active)syncVideoPlayback();}
+ function onVisibilityChange(){
+  if(!active)return;
+  syncVideoPlayback();
+  if(document.hidden)stopShaderLoop();
+  else scheduleShaderFrame();
+ }
 
  async function update(next){
   if(next&&next.translationDict&&typeof next.translationDict==="object"){
@@ -1033,6 +1260,7 @@ async function installTheme(config){
   applyCssThemes();
   applyWillow();
   applyFont();
+  syncShaderField();
   root.setAttribute("data-agy-output-mode",config.outputMode==="glass"?"glass":"transparent");
   layer.style.display=wallOn?"block":"none";
   layer.style.opacity=String(config.opacity??.55);
@@ -1107,6 +1335,7 @@ async function installTheme(config){
   docPopClickHandler=null;
   removeTimelineRail();
   removeComposerQuickUi();
+  removeShaderField();
   restoreAllTranslations();
   if(typeof document.fonts!=="undefined"&&document.fonts){
    for(const face of loadedFonts.values()){try{document.fonts.delete(face);}catch{}}
@@ -1148,6 +1377,6 @@ async function installTheme(config){
  }
  resize=new ResizeObserver(schedule);resize.observe(root);
  const status=()=>({applied:active&&root.isConnected&&layer.isConnected&&style.isConnected,dark,videoEndedSeq,mediaFallbackKey,loadedFontKey,cssThemesKey:cachedCssThemesKey,fontEnabled:Boolean(config.fontEnabled),translationLang:config.translationEnabled?config.translationLang:"off",translatedNodes:savedTextNodes.size,protected:root.querySelectorAll("[data-agy-dream-protect]").length,surfaces:root.querySelectorAll("[data-agy-dream-clear]").length,trackedChanges:trackedCount(),pane:!!document.querySelector(".agy-sheet"),build:(String(navigator.userAgent||"").match(/Antigravity\/[\d.]+/)||[null])[0]});
- window[key]={update,destroy,status,insertPrompt,extractConversation,beginChunk,pushChunk,commitChunk,beginFontChunk,pushFontChunk,commitFontChunk,owner:config.owner};return status();
+ window[key]={update,destroy,status,insertPrompt,extractConversation,triggerEffect,beginChunk,pushChunk,commitChunk,beginFontChunk,pushFontChunk,commitFontChunk,owner:config.owner};return status();
 }
 module.exports={installTheme};

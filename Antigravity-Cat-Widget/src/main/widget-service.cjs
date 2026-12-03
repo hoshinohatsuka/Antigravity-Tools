@@ -19,8 +19,10 @@ function createCatWidgetService(options = {}) {
   const onStateChange = options.onStateChange || (() => {});
   const onOpenSettings = options.onOpenSettings || null;
   const onOpenMenu = options.onOpenMenu || null;
+  const onStepComplete = typeof options.onStepComplete === "function" ? options.onStepComplete : null;
 
   let enabled = options.enabled !== false;
+  let cosmetics = options.initialCosmetics || { aura: null, furniture: null, badge: null };
   let started = false;
   let quitting = false;
   let win = null;
@@ -83,6 +85,7 @@ function createCatWidgetService(options = {}) {
         withinHost: !!hostArea,
       },
       ledger: ledgerSnap,
+      cosmetics,
       source,
       presets: audio.getPresetList(),
     };
@@ -544,6 +547,7 @@ function createCatWidgetService(options = {}) {
         if (!step.historical && !recorded.updated) {
           sm.handleTurnSuccess();
           send("widget:step", recorded);
+          try { onStepComplete?.(recorded); } catch {}
         }
       }
     });
@@ -673,6 +677,10 @@ function createCatWidgetService(options = {}) {
     recall,
     openContextPage,
     openStatusPage,
+    setCosmetics: (next) => {
+      cosmetics = next && typeof next === "object" ? { ...next } : { aura: null, furniture: null, badge: null };
+      publish();
+    },
     copyCompactPrompt,
     previewReaction: () => send("widget:reaction", {}),
     refresh: () => { adapter.scan(); quotaAdapter.tick(); contextMonitor.scan(); publish(); },

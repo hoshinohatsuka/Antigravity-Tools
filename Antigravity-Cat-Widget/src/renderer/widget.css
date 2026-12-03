@@ -84,3 +84,9 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .agy-art .ctx-copy-btn{margin-top:7px;width:100%;padding:5px 8px;border-radius:8px;border:1px solid #c2a0f2;background:linear-gradient(135deg,#f8f1ff,#eae0ff);color:#502d8a;font-size:11px;font-weight:700;cursor:pointer;transition:transform 120ms ease,background 120ms ease}
 .agy-art .ctx-copy-btn:hover{background:linear-gradient(135deg,#ffffff,#e4d5ff)}
 .agy-art .ctx-copy-btn:active{transform:scale(.98)}
+.pet-aura-slot{position:absolute;top:-14px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;font-size:24px;filter:drop-shadow(0 0 10px var(--aura-color,#b99bea)) drop-shadow(0 2px 4px rgba(20,12,38,.35));animation:pet-aura-float 2.8s ease-in-out infinite}
+.pet-furniture-slot{position:absolute;bottom:4px;left:8px;z-index:5;pointer-events:none;font-size:26px;padding:3px 6px;border-radius:12px;background:radial-gradient(circle at 50% 80%,rgba(255,255,255,.55),transparent 72%);filter:drop-shadow(0 0 8px var(--furn-color,#a78bfa)) drop-shadow(0 3px 5px rgba(20,12,38,.35));animation:pet-furn-pulse 3.6s ease-in-out infinite}
+.agy-art[data-dock="left"] .pet-furniture-slot{left:auto;right:8px}
+@keyframes pet-aura-float{0%,100%{transform:translateX(-50%) translateY(0) scale(1)}50%{transform:translateX(-50%) translateY(-6px) scale(1.07)}}
+@keyframes pet-furn-pulse{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+.agy-art[data-reduced-motion="true"] .pet-aura-slot,.agy-art[data-reduced-motion="true"] .pet-furniture-slot{animation:none}

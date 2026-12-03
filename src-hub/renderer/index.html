@@ -34,6 +34,7 @@
         <button class="nav-btn" data-tab="fonts" role="tab">🔤 全局字体</button>
         <button class="nav-btn" data-tab="translation" role="tab">🌐 全局翻译</button>
         <button class="nav-btn" data-tab="enhance" role="tab">⚡ 会话增强</button>
+        <button class="nav-btn" data-tab="labs" role="tab">🌌 次元实验室</button>
         <button class="nav-btn" data-tab="context" role="tab">📊 上下文与配额</button>
         <button class="nav-btn" data-tab="pets" role="tab">🐾 双桌宠管理</button>
         <button class="nav-btn" data-tab="system" role="tab">⚙ 连接与系统</button>
@@ -304,10 +305,31 @@
         </div>
 
         <div class="card">
-          <h2>常用提示词卡片库</h2>
-          <div class="row">
+          <h2>🃏 小丑牌全息法术手牌库 &amp; 炼金合体阵</h2>
+          <div class="fusion-altar" id="fusion-altar-box">
+            <div class="row-between">
+              <strong>⚗️ 法术炼金合体槽（任选 2~3 张卡片融合超必杀）</strong>
+              <span class="badge gif" id="fusion-rank-badge">已选 0 / 3</span>
+            </div>
+            <div class="fusion-chips" id="fusion-slot-chips">
+              <span class="hint" style="margin:0">在下方手牌点击「+ 合体」装填法术牌，碰撞生成结构化复合指令…</span>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <button id="fuse-insert-btn" class="btn-primary" disabled>✦ 发动超必杀合体填入 (+15✦)</button>
+              <button id="fuse-clear-btn" class="btn" hidden>清空合体槽</button>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:10px">
             <input id="prompt-title-input" type="text" placeholder="卡片标题（如：高保真上下文压缩）">
-            <input id="prompt-cat-input" type="text" style="max-width:110px" placeholder="分类（如：效率）">
+            <input id="prompt-cat-input" type="text" style="max-width:96px" placeholder="分类">
+            <select id="prompt-foil-select" style="max-width:128px" aria-label="全息闪膜">
+              <option value="holo">💎 星钻镭射</option>
+              <option value="polychrome">🌈 棱镜幻彩</option>
+              <option value="negative">🌌 暗物质负片</option>
+              <option value="gold">✨ 皇家鎏金</option>
+              <option value="standard">📄 经典素面</option>
+            </select>
           </div>
           <textarea id="prompt-content-input" rows="4" placeholder="输入需要快速复用或一键填入 Antigravity 输入框的提示词正文…"></textarea>
           <div class="row" style="margin-top:8px">
@@ -316,6 +338,57 @@
             <button id="reset-prompts-btn" class="btn">恢复默认卡片</button>
           </div>
           <div id="prompt-card-list" class="prompt-list" style="margin-top:10px" role="list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 7: 次元实验室 (Cyber Labs) -->
+      <div class="tab-panel" data-panel="labs" hidden>
+        <div class="card">
+          <div class="row-between">
+            <h2 style="margin:0">✦ 星尘账本 &amp; 星际扭蛋机（宇宙七）</h2>
+            <span class="stardust-pill" id="rpg-balance">200 ✦</span>
+          </div>
+          <p class="hint">每完成推理步骤、达成 ≥80% 高缓存省流、执行 /compact 或触发 50 连击自动掉落星尘！10 抽必出 SR/SSR 桌宠悬浮光环、桌边微缩像素家具或小丑牌传奇闪膜。</p>
+          <div class="rpg-stats-row">
+            <span id="rpg-unlocked">图鉴收集：0 / 24</span>
+            <span id="rpg-pity">保底进度：距必出 SR/SSR 还有 10 抽</span>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="rpg-roll-btn" class="btn-primary gacha-btn">🎰 消耗 100✦ 祈愿扭蛋</button>
+          </div>
+          <div id="rpg-pull-banner" class="gacha-banner" hidden role="status"></div>
+          <div id="rpg-equipped-bar" class="equipped-bar" style="margin-top:10px"></div>
+          <div id="rpg-catalog-grid" class="rpg-grid" style="margin-top:10px" role="list"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2 style="margin:0">🌈 宇宙三：护眼 GPU 物理结界</h2>
+            <span class="badge vid">第一纪元 · 已实装</span>
+          </div>
+          <label class="toggle" style="margin-top:6px"><span>启用 Antigravity 情绪结界与粒子连击（默认关闭）</span><input type="checkbox" id="labs-shader-enabled"></label>
+          <p class="hint">零破除 CSP、不碰代码与正文清晰度（绝不糊字），窗口切后台瞬间 0% GPU 休眠，与有声视频壁纸完美共存。</p>
+          <label class="toggle compact"><span>打字与流式输出星尘刀光连击 (COMBO xN)</span><input type="checkbox" id="labs-shader-combo"></label>
+          <label class="toggle compact"><span>上下文 ≥85% 或异常时《EVA》蜂巢六边形边缘力场警报</span><input type="checkbox" id="labs-shader-atfield"></label>
+          <label class="toggle compact"><span>复制/执行 /compact 时上演 1.8s 黑洞引力坍缩奇点动画</span><input type="checkbox" id="labs-shader-blackhole"></label>
+          <label class="toggle compact"><span>边缘微距赛博扫描暗角（中间阅读区 100% 透亮）</span><input type="checkbox" id="labs-shader-vignette"></label>
+          <div class="row" style="margin-top:8px">
+            <button id="labs-test-blackhole" class="btn">🌀 立即在宿主试放黑洞奇点</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>🪐 次元跃迁矩阵总控（默认关闭 · 按需确认开启）</h2>
+          <p class="hint">已严格禁用宇宙二（防抢背景视频音轨）与宇宙四（防冲突原生功能）；以下跨次元沙盘均独立受控：</p>
+          <label class="toggle compact"><span>🪐 宇宙一：双形态赛博像素事务所 / RTS 安全空投 <small class="badge">纪元2</small></span><input type="checkbox" id="labs-pixel-rts"></label>
+          <label class="toggle compact"><span>🐾 宇宙五：双桌宠跨窗跑酷让路 + 纯文字俏皮漫画气泡 <small class="badge">纪元3</small></span><input type="checkbox" id="labs-pet-parkour"></label>
+          <label class="toggle compact"><span>🌌 宇宙六：独立悬浮窗 0-Token 3D 代码星系 + 15s 生长大片 <small class="badge gif">需二次确认</small></span><input type="checkbox" id="labs-code-galaxy"></label>
+          <label class="toggle compact"><span>📱 宇宙八：局域网动态令牌手机扫码星舰战术副屏 <small class="badge">纪元3</small></span><input type="checkbox" id="labs-tactical-deck"></label>
+          <label class="toggle compact"><span>⌨️ 宇宙八：OpenRGB (127.0.0.1:6742) 机械键盘神光同步 <small class="badge">纪元3</small></span><input type="checkbox" id="labs-openrgb"></label>
+          <div class="virtual-rgb-wrap" style="margin-top:8px">
+            <small class="hint" style="margin:0 0 4px;display:block">实时神光状态灯带预览（随 Agent 思考/空闲/告警同步流淌）：</small>
+            <div class="virtual-rgb-strip" id="virtual-rgb-strip" data-phase="idle"></div>
+          </div>
         </div>
       </div>
 
@@ -514,6 +587,21 @@ export function greet(user: string) {
         <span id="preview-media-badge" class="badge">IMAGE</span>
       </footer>
     </main>
+  </div>
+
+  <!-- Universe 6 Mandatory Token/Compute Confirmation Modal -->
+  <div class="modal-backdrop" id="galaxy-confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="galaxy-modal-title">
+    <div class="modal-card">
+      <h3 id="galaxy-modal-title">🌌 开启「3D 代码星系引力沙盘」确认</h3>
+      <p class="hint" style="font-size:12.5px;line-height:1.6;color:#e4dcf7">
+        开启此功能将召唤独立的 Three.js 3D 代码星球悬浮窗口，<strong>可能会增加显卡算力或潜在 Token 消耗</strong>。<br>
+        <small style="color:#a78bfa">（省流保护：底层默认启用纯本机静态依赖与 Git 热度解析引擎，日常观赏与录制 15 秒生长大片实际消耗 0 个大模型 Token！）</small>
+      </p>
+      <div class="row" style="margin-top:14px;justify-content:flex-end">
+        <button type="button" id="galaxy-confirm-cancel" class="btn">暂不开启</button>
+        <button type="button" id="galaxy-confirm-yes" class="btn-primary">确认已知晓并开启</button>
+      </div>
+    </div>
   </div>
   <script src="renderer.cjs"></script>
 </body>

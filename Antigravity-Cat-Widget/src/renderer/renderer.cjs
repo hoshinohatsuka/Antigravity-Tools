@@ -61,13 +61,39 @@
    $("status-badge").textContent=labels[phase]||labels.offline;
    $("status-elapsed").textContent=formatDurationShort(elapsed);
    $("status-today").textContent="今日思考陪伴 "+formatDurationVerbose(todayThinking)+" · 完成 "+(act.todayCompletedTurns||0)+" 步";
-   $("status-sub").textContent=phase==="thinking"?"正在专注协作本轮请求 · 本机实时计时":"当前阶段已持续 "+formatDurationVerbose(elapsed)+" · 本机零上报";
+   const badgeItem=snapshot.cosmetics?.badge;
+   $("status-sub").textContent=badgeItem
+    ?(badgeItem.glyph+" 已佩戴勋章：【"+badgeItem.name+"】")
+    :(phase==="thinking"?"正在专注协作本轮请求 · 本机实时计时":"当前阶段已持续 "+formatDurationVerbose(elapsed)+" · 本机零上报");
+  }
+ }
+ function renderCosmetics(){
+  const cos=snapshot?.cosmetics||{};
+  const auraEl=$("pet-aura-slot"),furnEl=$("pet-furniture-slot");
+  if(auraEl){
+   if(cos.aura&&cos.aura.glyph){
+    auraEl.hidden=false;
+    auraEl.textContent=cos.aura.glyph;
+    auraEl.style.setProperty("--aura-color",cos.aura.color||"#b99bea");
+   }else{
+    auraEl.hidden=true;auraEl.textContent="";
+   }
+  }
+  if(furnEl){
+   if(cos.furniture&&cos.furniture.glyph){
+    furnEl.hidden=false;
+    furnEl.textContent=cos.furniture.glyph;
+    furnEl.style.setProperty("--furn-color",cos.furniture.color||"#a78bfa");
+   }else{
+    furnEl.hidden=true;furnEl.textContent="";
+   }
   }
  }
  function render(){
   if(!snapshot)return;const s=snapshot.settings,l=snapshot.ledger,pages=getPages();
   if(!pages.includes(selected))selected="quota";
   mascot.style.setProperty("--agy-width",(snapshot.displayScale||s.scale)+"px");mascot.style.setProperty("--agy-shift",(snapshot.artShift||0)+"px");mascot.dataset.state=snapshot.state;mascot.dataset.dock=snapshot.dockSide||"";mascot.dataset.facing=snapshot.facing||"left";mascot.dataset.reducedMotion=String(s.reducedMotion);
+  renderCosmetics();
   bubbleVisibility(!closed&&s.bubbleOn);for(const id of ["quota","status-panel","context-panel","value","detail"])$(id).hidden=true;
   $("title").textContent="Gemini Models";$("meta").textContent="";$("page").textContent=(pages.indexOf(selected)+1)+" / "+pages.length;
   updateLiveActivityDom();
