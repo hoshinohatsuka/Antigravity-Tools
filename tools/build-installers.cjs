@@ -29,9 +29,11 @@ try {
   fs.copyFileSync(brandIcon, path.join(dir, 'app-icon.ico'));
   fs.mkdirSync(app, { recursive: true });
 
-  // Copy unified hub, shared libraries, brand icons, legal docs, and sync utility
-  for (const name of ['src-hub', 'shared', 'assets', 'LICENSE', 'NOTICE.md', 'ASSETS.md']) {
-    fs.cpSync(path.join(root, name), path.join(app, name), { recursive: true });
+  // Copy unified hub, cyber labs, shared libraries, brand icons, legal docs, and sync utility
+  for (const name of ['src-hub', 'src-labs', 'shared', 'assets', 'LICENSE', 'NOTICE.md', 'ASSETS.md']) {
+    if (fs.existsSync(path.join(root, name))) {
+      fs.cpSync(path.join(root, name), path.join(app, name), { recursive: true });
+    }
   }
   fs.mkdirSync(path.join(app, 'tools'), { recursive: true });
   fs.copyFileSync(path.join(root, 'tools/sync-hachimi-plugin.cjs'), path.join(app, 'tools/sync-hachimi-plugin.cjs'));

@@ -32,3 +32,7 @@
 
 - `midnight.css`：Midnight（`Copyright (c) 2026 BetterGravity Contributors`，来自 https://github.com/YashjitPal/BetterGravity `community/themes/midnight.css`，MIT）
 - `catppuccin-turbo.css`：Catppuccin Turbo（派生自 `catppuccin/catppuccin`，`Copyright (c) 2021 Catppuccin` / `BetterGravity Contributors`，MIT）
+
+## 内置 3D 星系渲染库（MIT License）
+
+- `assets/vendor/three.min.js`：Three.js r161（`Copyright 2010-2023 Three.js Authors`，SPDX: `MIT`，来自 https://github.com/mrdoob/three.js），仅用于「次元实验室 · 3D 代码星系引力沙盘」纯本地离线渲染。

@@ -19,6 +19,9 @@ const { PromptVault, fusePromptCards, exportConversation } = require('../shared/
 const { CyberLabsSettings } = require('../shared/cyber-labs-settings.cjs');
 const { UnifiedCyberEventBus } = require('../shared/cyber-event-bus.cjs');
 const { StardustRpgManager } = require('../shared/stardust-rpg.cjs');
+const { LiveToolStreamWatcher } = require('../shared/repo-graph-scanner.cjs');
+const { createPixelRtsService } = require('../src-labs/pixel-rts/pixel-rts-service.cjs');
+const { createCodeGalaxyService } = require('../src-labs/code-galaxy/code-galaxy-service.cjs');
 const { createCatWidgetService } = require('../Antigravity-Cat-Widget/src/main/widget-service.cjs');
 const { createHachimiPetService } = require('../Antigravity-Hachimi-Pet/plugin/app/electron/pet-service.cjs');
 const { syncHachimiPlugin } = require('../tools/sync-hachimi-plugin.cjs');
@@ -73,6 +76,34 @@ if (!app.requestSingleInstanceLock()) {
   let hostController = null;
   let catService = null;
   let hachimiService = null;
+  let pixelRtsService = null;
+  let codeGalaxyService = null;
+  let liveToolWatcher = null;
+
+  function syncSpatialServices() {
+    const labs = cyberLabs.getAll();
+    if (pixelRtsService) {
+      if (pixelRtsService.isExpanded() !== Boolean(labs.pixelRtsExpanded)) {
+        pixelRtsService.setExpanded(Boolean(labs.pixelRtsExpanded));
+      }
+      if (pixelRtsService.isEnabled() !== Boolean(labs.pixelRtsEnabled)) {
+        pixelRtsService.setEnabled(Boolean(labs.pixelRtsEnabled));
+      }
+    }
+    if (codeGalaxyService) {
+      const wantGalaxy = Boolean(labs.codeGalaxyEnabled && labs.codeGalaxyConfirmed);
+      if (codeGalaxyService.isEnabled() !== wantGalaxy) {
+        codeGalaxyService.setEnabled(wantGalaxy);
+      }
+    }
+    if (liveToolWatcher) {
+      if (labs.pixelRtsEnabled || (labs.codeGalaxyEnabled && labs.codeGalaxyConfirmed)) {
+        liveToolWatcher.start();
+      } else {
+        liveToolWatcher.stop();
+      }
+    }
+  }
 
   const BRAND_ICO = path.join(ROOT, 'assets', 'brand', 'app-icon.ico');
   const BRAND_TRAY = path.join(ROOT, 'assets', 'brand', 'tray-icon-32.png');
@@ -447,6 +478,46 @@ if (!app.requestSingleInstanceLock()) {
             click: async () => {
               cyberLabs.update({ shaderEnabled: !cyberLabs.get('shaderEnabled') });
               await hostController?.update(skinSettings.getAll());
+              pushHubState();
+            },
+          },
+          {
+            label: '🪐 召唤赛博像素事务所 / RTS 甲板 (宇宙一)',
+            type: 'checkbox',
+            checked: Boolean(cyberLabs.get('pixelRtsEnabled')),
+            click: () => {
+              cyberLabs.update({ pixelRtsEnabled: !cyberLabs.get('pixelRtsEnabled') });
+              syncSpatialServices();
+              pushHubState();
+            },
+          },
+          {
+            label: '🌌 召唤 3D 代码星系引力沙盘 (宇宙六 · 0-Token)',
+            type: 'checkbox',
+            checked: Boolean(cyberLabs.get('codeGalaxyEnabled')),
+            click: async () => {
+              if (cyberLabs.get('codeGalaxyEnabled')) {
+                cyberLabs.setCodeGalaxy(false);
+                syncSpatialServices();
+                pushHubState();
+                return;
+              }
+              if (!cyberLabs.get('codeGalaxyConfirmed')) {
+                const ans = await dialog.showMessageBox({
+                  type: 'question',
+                  buttons: ['确认已知晓并开启', '取消'],
+                  defaultId: 0,
+                  cancelId: 1,
+                  title: '开启 3D 代码星系引力沙盘确认',
+                  message: '开启 3D 代码星系引力沙盘可能会增加显卡算力或潜在 Token 消耗（默认启用纯本地 0-Token 依赖引擎），是否确认召唤？',
+                });
+                if (ans.response !== 0) {
+                  rebuildTrayMenu();
+                  return;
+                }
+              }
+              cyberLabs.setCodeGalaxy(true, { confirmed: true });
+              syncSpatialServices();
               pushHubState();
             },
           },
@@ -860,6 +931,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('tools:labs-save', async (e, partial) => {
     if (!trustedHub(e)) return null;
     cyberLabs.update(partial || {});
+    syncSpatialServices();
     await hostController?.update(skinSettings.getAll());
     rebuildTrayMenu();
     return buildFullSnapshot();
@@ -867,6 +939,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('tools:labs-code-galaxy', (e, enabled, confirmed) => {
     if (!trustedHub(e)) return null;
     const res = cyberLabs.setCodeGalaxy(Boolean(enabled), { confirmed: Boolean(confirmed) });
+    syncSpatialServices();
     rebuildTrayMenu();
     return { ...buildFullSnapshot(), galaxyGateResult: res };
   });
@@ -1094,6 +1167,56 @@ if (!app.requestSingleInstanceLock()) {
     });
     await hachimiService.start();
 
+    liveToolWatcher = new LiveToolStreamWatcher({
+      defaultWorkspace: ROOT,
+      onEvent: (ev) => {
+        if (liveToolWatcher?.activeWorkspace) {
+          pixelRtsService?.setWorkspace(liveToolWatcher.activeWorkspace);
+          codeGalaxyService?.setWorkspace(liveToolWatcher.activeWorkspace);
+        }
+        cyberBus.emitTool(ev);
+        pixelRtsService?.pushLiveEvent(ev);
+        codeGalaxyService?.pushLiveEvent(ev);
+      },
+    });
+
+    pixelRtsService = createPixelRtsService({
+      enabled: false,
+      expanded: Boolean(cyberLabs.get('pixelRtsExpanded')),
+      workspaceDir: ROOT,
+      onStateChange: ({ expanded }) => {
+        if (Boolean(expanded) !== Boolean(cyberLabs.get('pixelRtsExpanded'))) {
+          cyberLabs.update({ pixelRtsExpanded: Boolean(expanded) });
+          pushHubState();
+        }
+      },
+      onDispatchPrompt: async (promptText) => {
+        stardustRpg.award('prompt-fusion');
+        const res = await insertPromptTextOrCopy(promptText);
+        pushHubState();
+        return res;
+      },
+      onRequestClose: () => {
+        cyberLabs.update({ pixelRtsEnabled: false });
+        syncSpatialServices();
+        pushHubState();
+      },
+    });
+
+    codeGalaxyService = createCodeGalaxyService({
+      enabled: false,
+      workspaceDir: ROOT,
+      isConfirmed: () => Boolean(cyberLabs.get('codeGalaxyConfirmed')),
+      onStateChange: () => {},
+      onRequestClose: () => {
+        cyberLabs.setCodeGalaxy(false);
+        syncSpatialServices();
+        pushHubState();
+      },
+    });
+
+    syncSpatialServices();
+
     tray = new Tray(getAppIcon());
     tray.setToolTip('Antigravity-tools · 改造你的 Antigravity');
     tray.on('double-click', () => openHub());
@@ -1117,6 +1240,9 @@ if (!app.requestSingleInstanceLock()) {
     contextMonitor.stop();
     try { catService?.stop(); } catch {}
     try { hachimiService?.stop(); } catch {}
+    try { liveToolWatcher?.stop(); } catch {}
+    try { pixelRtsService?.stop(); } catch {}
+    try { codeGalaxyService?.stop(); } catch {}
     Promise.allSettled([
       hostController ? hostController.stop() : Promise.resolve(),
       mediaServer.close(),

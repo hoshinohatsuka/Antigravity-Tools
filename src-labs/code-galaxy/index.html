@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'none'">
+  <title>3D 代码星系引力沙盘</title>
+  <link rel="stylesheet" href="galaxy.css">
+</head>
+<body>
+  <div class="galaxy-shell">
+    <header class="galaxy-header">
+      <div class="galaxy-drag">
+        <strong>🌌 3D 代码星系引力沙盘</strong>
+        <span class="zero-token-pill">0-Token 本地引擎</span>
+      </div>
+      <div class="galaxy-actions">
+        <button id="demo-laser-btn" type="button" class="g-btn" title="发射星际读写脉冲激光">⚡ 脉冲巡礼</button>
+        <button id="pick-repo-btn" type="button" class="g-btn" title="切换可视化仓库">📁 仓库</button>
+        <button id="rescan-btn" type="button" class="g-btn" title="重新扫描依赖星系">↻</button>
+        <button id="export-video-btn" type="button" class="g-btn primary">🎬 导出 15s 生长大片</button>
+        <button id="close-btn" type="button" class="g-btn icon">×</button>
+      </div>
+    </header>
+
+    <div class="viewport" id="viewport">
+      <canvas id="hud-overlay-canvas" class="overlay-canvas"></canvas>
+      <div class="hud-stats" id="hud-stats">
+        <div id="stat-repo">加载星系中…</div>
+        <div id="stat-counts">恒星 0 · 引力航线 0 · 🔥 红巨星 0</div>
+      </div>
+      <div id="hover-label" class="hover-label" hidden></div>
+      <div id="galaxy-toast" class="galaxy-toast" hidden></div>
+    </div>
+
+    <footer class="galaxy-footer">
+      <span>拖拽旋转星球 · 滚轮缩放 · 橙红搏动光球为近期高频修改「高温红巨星」</span>
+      <span id="laser-feed">等待实时文件脉冲…</span>
+    </footer>
+  </div>
+
+  <script src="../../assets/vendor/three.min.js"></script>
+  <script src="galaxy-renderer.cjs"></script>
+</body>
+</html>

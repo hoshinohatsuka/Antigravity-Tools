@@ -27,9 +27,9 @@
 - [x] **Task 1.4 — 主控台第 10 舱室「🌌 次元实验室」、小丑牌 3D 全息牌桌合体槽、猫娘悬浮光环/桌边微缩家具挂载与系统托盘联动**（`src-hub/`、`Antigravity-Cat-Widget/`）
 - [x] **Task 1.5 — 第一纪元全量单测与 Playwright Electron 实机冒烟验收**（`test/cyber-labs-epoch1.test.cjs`）
 
-### 🪐 第二纪元（Epoch 2 · 活体空间沙盘，待开启）
-- [ ] **Task 2.1 — 【宇宙一】双形态像素事务所 / RTS 星际指挥部（微缩星舰悬浮条 ↔ 等距像素城框选安全空投）**（`src-labs/pixel-rts/`）
-- [ ] **Task 2.2 — 【宇宙六】二次确认门禁 + 本地 0-Token Three.js 3D 代码星系悬浮窗 + 15s 1080p 生长大片导出**（`src-labs/code-galaxy/`、`shared/repo-graph-scanner.cjs`）
+### 🪐 第二纪元（Epoch 2 · 活体空间沙盘 · 已完成验收）
+- [x] **Task 2.1 — 【宇宙一】双形态像素事务所 / RTS 星际指挥部（微缩星舰悬浮条 ↔ 等距像素城框选安全空投）**（`src-labs/pixel-rts/`）
+- [x] **Task 2.2 — 【宇宙六】二次确认门禁 + 本地 0-Token Three.js 3D 代码星系悬浮窗 + 15s 1080p 生长大片导出**（`src-labs/code-galaxy/`、`shared/repo-graph-scanner.cjs`）
 
 ### 🐾 第三纪元（Epoch 3 · 跨窗与跨硬件破壁，待开启）
 - [ ] **Task 3.1 — 【宇宙五】双桌宠跨窗跑酷让路（90px 害羞闪避）+ 24 条纯文字俏皮漫画气泡（零 TTS / 零麦克风）**（`shared/pet-choreographer.cjs`）

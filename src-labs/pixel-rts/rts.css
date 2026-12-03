@@ -1,0 +1,183 @@
+* { box-sizing: border-box; user-select: none; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  color: #f3ecff;
+}
+[hidden] { display: none !important; }
+
+.mini-deck {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: rgba(16, 13, 28, 0.88);
+  border: 1px solid rgba(168, 85, 247, 0.52);
+  box-shadow: 0 8px 24px rgba(6, 4, 14, 0.55), inset 0 0 14px rgba(139, 92, 246, 0.18);
+}
+.mini-drag {
+  -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.mini-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: rgba(139, 92, 246, 0.28);
+  border: 1px solid rgba(185, 155, 234, 0.4);
+  white-space: nowrap;
+}
+.mini-actions {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rts-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(14, 11, 24, 0.94);
+  border: 1.5px solid rgba(168, 85, 247, 0.58);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+}
+.rts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: rgba(25, 19, 42, 0.95);
+  border-bottom: 1px solid rgba(185, 155, 234, 0.25);
+}
+.rts-title-drag {
+  -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  font-size: 13px;
+}
+.ws-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #bae6fd;
+}
+.rts-toolbar {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.squad-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #6ee7b7;
+}
+.hud-btn {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(185, 155, 234, 0.35);
+  background: rgba(36, 28, 58, 0.9);
+  color: #ede4ff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hud-btn:hover { border-color: #c084fc; background: rgba(139, 92, 246, 0.32); }
+.hud-btn.primary { background: linear-gradient(135deg, #7c3aed, #a855f7); border-color: #c084fc; color: #fff; }
+.hud-btn.icon { padding: 3px 8px; font-size: 13px; }
+
+.canvas-wrap {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+#rts-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+.rts-toast {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.92);
+  color: #052e16;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.tactical-menu {
+  position: absolute;
+  width: 248px;
+  padding: 9px;
+  border-radius: 12px;
+  background: rgba(20, 15, 36, 0.97);
+  border: 1px solid #fbbf24;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  z-index: 20;
+}
+.tactical-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #fde047;
+  margin-bottom: 6px;
+}
+.tactical-head button { background: transparent; border: 0; color: #cfc3ee; cursor: pointer; font-size: 14px; }
+.tactical-list { display: flex; flex-direction: column; gap: 5px; }
+.tactical-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(185, 155, 234, 0.25);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f3ecff;
+  text-align: left;
+  cursor: pointer;
+}
+.tactical-item:hover { background: rgba(250, 204, 21, 0.16); border-color: #fbbf24; }
+.tactical-item strong { font-size: 11.5px; }
+.tactical-item small { font-size: 10px; color: #b9aed8; }
+
+.rts-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: #bfb3dc;
+  background: rgba(20, 16, 34, 0.95);
+  border-top: 1px solid rgba(185, 155, 234, 0.2);
+}

@@ -33,6 +33,8 @@ Portions originating from `Monokumakuki/Antigravity-Star-Suite` (`Antigravity-Ca
   > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
   > The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
   > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+- **Three.js r161 (`assets/vendor/three.min.js`, MIT License)**:
+  - `Copyright 2010-2023 Three.js Authors` (`https://github.com/mrdoob/three.js`), bundled offline for the opt-in Cyber Labs 3D Code Galaxy visualizer under the MIT License.
 - **Electron**：开发或按需回退时由 npm 安装，不包含在源码仓库；许可证与 Chromium 第三方通知以各自发行包为准。
 - **Codex Maid Widget 0.3.51**：https://github.com/Feeesack/codex-maid-widget 。公开版复用其四套八段可记录许可的互动音效，原始字节不改。许可、来源和上游清单在 `Antigravity-Cat-Widget/assets/audio/codex-maid-widget/upstream/`。
 - **Kenney Interface Sounds / Impact Sounds**：https://kenney.nl/assets/interface-sounds 、https://kenney.nl/assets/impact-sounds 。相关音效为 CC0，原始通知随音效保留。

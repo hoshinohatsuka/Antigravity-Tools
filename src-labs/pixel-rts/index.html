@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'none'">
+  <title>赛博像素事务所 · RTS 星际指挥部</title>
+  <link rel="stylesheet" href="rts.css">
+</head>
+<body>
+  <!-- Mode A: Compact Starship Deck Bar (420x74) -->
+  <div id="mini-deck" class="mini-deck">
+    <div class="mini-drag">
+      <span class="mini-badge">🪐 RTS 甲板</span>
+      <canvas id="mini-canvas" width="210" height="44"></canvas>
+    </div>
+    <div class="mini-actions">
+      <button id="expand-btn" type="button" class="hud-btn primary" title="展开等距像素事务所大地图">🗺️ 展开</button>
+      <button id="mini-close-btn" type="button" class="hud-btn icon" title="关闭悬浮沙盘">×</button>
+    </div>
+  </div>
+
+  <!-- Mode B: Expanded Isometric 2.5D Pixel Office / RTS Map (860x560) -->
+  <div id="rts-stage" class="rts-stage" hidden>
+    <header class="rts-header">
+      <div class="rts-title-drag">
+        <strong>🪐 赛博像素事务所 · RTS 星际指挥部</strong>
+        <span id="ws-badge" class="ws-badge">加载工作区…</span>
+      </div>
+      <div class="rts-toolbar">
+        <span id="squad-status" class="squad-pill">已选特工：0</span>
+        <button id="demo-fire-btn" type="button" class="hud-btn" title="演练模块起火与 QA 猫娘冲刺救火">🔥 演练火情</button>
+        <button id="pick-ws-btn" type="button" class="hud-btn" title="切换扫描的代码仓库目录">📁 切目录</button>
+        <button id="rescan-btn" type="button" class="hud-btn" title="刷新目录建筑">↻ 刷新</button>
+        <button id="collapse-btn" type="button" class="hud-btn primary">▬ 收起为微缩条</button>
+        <button id="full-close-btn" type="button" class="hud-btn icon">×</button>
+      </div>
+    </header>
+
+    <div class="canvas-wrap" id="canvas-wrap">
+      <canvas id="rts-canvas" width="840" height="476"></canvas>
+      <div id="rts-toast" class="rts-toast" hidden></div>
+
+      <!-- Right-Click / Click Building Tactical Directive Wheel -->
+      <div id="tactical-menu" class="tactical-menu" hidden role="menu">
+        <div class="tactical-head">
+          <strong id="tactical-target">目标建筑</strong>
+          <button id="tactical-close" type="button">×</button>
+        </div>
+        <div id="tactical-list" class="tactical-list"></div>
+      </div>
+    </div>
+
+    <footer class="rts-footer">
+      <span>💡 玩法：按住左键<strong>拉框圈选</strong>像素猫娘特工 → <strong>右键点击</strong>任意目录建筑空投重构指令（安全填入宿主输入框待你回车确认）</span>
+      <span id="event-feed">本机实时监听就绪 · 0 Token 消耗</span>
+    </footer>
+  </div>
+  <script src="rts-renderer.cjs"></script>
+</body>
+</html>

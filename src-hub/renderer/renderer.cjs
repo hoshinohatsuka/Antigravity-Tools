@@ -1179,7 +1179,15 @@
   bindLabsToggle('labs-shader-atfield', 'shaderAtFieldAlert', '已开启 EVA 六边形红线力场', '已关闭边缘红线力场');
   bindLabsToggle('labs-shader-blackhole', 'shaderBlackHoleCompact', '已开启 /compact 黑洞奇点动画', '已关闭黑洞奇点动画');
   bindLabsToggle('labs-shader-vignette', 'shaderEdgeVignette', '已开启边缘赛博微距暗角', '已关闭边缘暗角');
-  bindLabsToggle('labs-pixel-rts', 'pixelRtsEnabled', '已登记开启像素事务所沙盘（第二纪元模块就绪）', '已关闭像素事务所沙盘');
+  bindLabsToggle('labs-pixel-rts', 'pixelRtsEnabled', '🪐 已召唤赛博像素事务所悬浮沙盘！', '已收起像素事务所沙盘');
+  if ($('labs-rts-expand-toggle')) {
+    $('labs-rts-expand-toggle').onclick = async () => {
+      const nextExp = !Boolean(state?.labs?.pixelRtsExpanded);
+      const next = await api.saveLabs({ pixelRtsEnabled: true, pixelRtsExpanded: nextExp });
+      applyState(next);
+      toast(nextExp ? '🗺️ 已展开全景等距像素事务所大地图' : '▬ 已收起为透明微缩星舰甲板条');
+    };
+  }
   bindLabsToggle('labs-pet-parkour', 'petParkourEnabled', '已登记开启双宠跨窗跑酷让路（第三纪元模块就绪）', '已关闭双宠跨窗跑酷');
   bindLabsToggle('labs-tactical-deck', 'tacticalDeckEnabled', '已登记开启手机星舰战术副屏（第三纪元模块就绪）', '已关闭手机战术副屏');
   bindLabsToggle('labs-openrgb', 'openRgbEnabled', '已登记开启 OpenRGB 神光同步（第三纪元模块就绪）', '已关闭 OpenRGB 同步');
