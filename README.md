@@ -87,6 +87,7 @@
 
 - `Antigravity-Tools-Setup-0.5.6-x64.exe`：单文件 Windows x64 安装包（内含锁定版 Electron 45 运行时，完整集成 11 舱室主控台、Dream Skin、BetterGravity 增强页、四款开源字体、双内置 `.css` 主题、次元实验室各宇宙、星语猫娘、哈基米桌宠及可选同步安装的 `/hachimi` Antigravity 插件，无需额外安装 Node.js 或 Python）。
 - `SHA256SUMS.txt`：安装包的 SHA-256 校验值清单。
+- **国内高速镜像（腾讯 CNB）**：[https://cnb.cool/muhestudio/Antigravity-Tools](https://cnb.cool/muhestudio/Antigravity-Tools)（Releases 安装包国内镜像直下：[CNB Releases](https://cnb.cool/muhestudio/Antigravity-Tools/-/releases)）。
 
 ### 安装向导与系统需求
 - **运行环境**：Windows 10 / 11 x64 与系统自带 .NET Framework 4.x（安装到当前用户目录，无需管理员权限）。

@@ -1,0 +1,17 @@
+branch:
+  - reg: "^main$"
+    buttons:
+      - name: "从 GitHub 同步代码与标签"
+        description: "从 GitHub (hoshinohatsuka/Antigravity-Tools) 拉取 main 分支与全部标签并同步到 CNB"
+        event: web_trigger_sync_github
+        isDefault: true
+      - name: "从 GitHub 同步 Release 与安装包"
+        description: "从 GitHub 拉取指定版本（默认 latest）的 Release 说明与 Windows 安装包附件到 CNB Release"
+        event: web_trigger_sync_release
+        inputs:
+          TARGET_TAG:
+            name: "目标 Release 标签"
+            description: "留空或填 latest 同步最新版本；也可填写指定标签如 v0.5.6"
+            type: input
+            required: false
+            default: "latest"

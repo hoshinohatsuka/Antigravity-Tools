@@ -1,0 +1,92 @@
+main:
+  "crontab: 0 */6 * * *":
+    - name: scheduled-sync-from-github
+      docker:
+        image: node:22
+      stages:
+        - name: sync main and tags from github
+          script: bash .cnb/scripts/sync-from-github.sh
+
+  web_trigger_sync_github:
+    - name: manual-sync-from-github
+      docker:
+        image: node:22
+      stages:
+        - name: sync main and tags from github
+          script: bash .cnb/scripts/sync-from-github.sh
+
+  web_trigger_sync_release:
+    - name: manual-sync-github-release
+      docker:
+        image: node:22
+      stages:
+        - name: fetch github release and assets
+          script: node .cnb/scripts/sync-github-release.mjs "${TARGET_TAG:-latest}"
+          exports:
+            hasRelease: HAS_RELEASE
+            releaseTag: RELEASE_TAG
+            releaseTitle: RELEASE_TITLE
+            isLatest: IS_LATEST
+            hasAssets: HAS_ASSETS
+        - name: create or update latest cnb release
+          if: '[ -f .cnb-release/IS_LATEST ]'
+          type: git:release
+          options:
+            tag: "${RELEASE_TAG}"
+            title: "${RELEASE_TITLE}"
+            descriptionFromFile: ".cnb-release/RELEASE_NOTES.md"
+            latest: true
+            overlying: true
+        - name: create or update normal cnb release
+          if: '[ -f .cnb-release/HAS_RELEASE ] && [ ! -f .cnb-release/IS_LATEST ]'
+          type: git:release
+          options:
+            tag: "${RELEASE_TAG}"
+            title: "${RELEASE_TITLE}"
+            descriptionFromFile: ".cnb-release/RELEASE_NOTES.md"
+            latest: false
+            overlying: true
+        - name: upload github release assets to cnb
+          if: '[ -f .cnb-release/HAS_ASSETS ]'
+          image: cnbcool/attachments:latest
+          settings:
+            tag: "${RELEASE_TAG}"
+            attachments:
+              - ".cnb-release/assets/*"
+
+"v*.*.*":
+  tag_push:
+    - name: auto-sync-github-release
+      docker:
+        image: node:22
+      stages:
+        - name: fetch github release for tag
+          script: node .cnb/scripts/sync-github-release.mjs "${CNB_BRANCH}"
+          exports:
+            hasRelease: HAS_RELEASE
+            releaseTag: RELEASE_TAG
+            releaseTitle: RELEASE_TITLE
+            isLatest: IS_LATEST
+            hasAssets: HAS_ASSETS
+        - name: create or update latest cnb release
+          if: '[ -f .cnb-release/IS_LATEST ]'
+          type: git:release
+          options:
+            title: "${RELEASE_TITLE}"
+            descriptionFromFile: ".cnb-release/RELEASE_NOTES.md"
+            latest: true
+            overlying: true
+        - name: create or update normal cnb release
+          if: '[ -f .cnb-release/HAS_RELEASE ] && [ ! -f .cnb-release/IS_LATEST ]'
+          type: git:release
+          options:
+            title: "${RELEASE_TITLE}"
+            descriptionFromFile: ".cnb-release/RELEASE_NOTES.md"
+            latest: false
+            overlying: true
+        - name: upload release assets to cnb
+          if: '[ -f .cnb-release/HAS_ASSETS ]'
+          image: cnbcool/attachments:latest
+          settings:
+            attachments:
+              - ".cnb-release/assets/*"

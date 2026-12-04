@@ -12,3 +12,7 @@
 *.woff2 binary
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+*.sh text eol=lf
+.cnb.yml text eol=lf
+.cnb/** text eol=lf
+.github/workflows/*.yml text eol=lf
