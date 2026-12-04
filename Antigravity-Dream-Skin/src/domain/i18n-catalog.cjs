@@ -1026,6 +1026,66 @@ const PATTERN_SPECS = [
       ko: "아직 $1이(가) 없습니다",
     },
   },
+  {
+    source: "^You have used some of your (weekly|5-hour|daily|monthly) limit,\\s*it will fully refresh in ([^.]+?)\\.?$",
+    flags: "i",
+    repl: {
+      "zh-CN": "已使用部分$1额度，将于 $2 后完全重置。",
+      "zh-TW": "已使用部分$1額度，將於 $2 後完全重設。",
+      ja: "$1上限の一部を使用しました。$2 後に完全にリセットされます。",
+      ko: "$1 한도의 일부를 사용했으며 $2 후에 완전히 초기화됩니다.",
+    },
+  },
+  {
+    source: "^You have not used any of your (weekly|5-hour|daily|monthly) limit(?:,\\s*it will fully refresh in ([^.]+?))?\\.?$",
+    flags: "i",
+    repl: {
+      "zh-CN": "尚未使用$1额度。",
+      "zh-TW": "尚未使用$1額度。",
+      ja: "$1上限はまだ使用されていません。",
+      ko: "$1 한도를 아직 사용하지 않았습니다.",
+    },
+  },
+  {
+    source: "^You have hit your (weekly|5-hour|daily|monthly) limit,\\s*it refreshes in ([^.]+?)\\.?$",
+    flags: "i",
+    repl: {
+      "zh-CN": "已达到$1额度上限，将于 $2 后重置。",
+      "zh-TW": "已達到$1額度上限，將於 $2 後重設。",
+      ja: "$1上限に達しました。$2 後にリセットされます。",
+      ko: "$1 한도에 도달했으며 $2 후에 초기화됩니다.",
+    },
+  },
+  {
+    source: "^You have hit your (weekly|5-hour|daily|monthly) limit,\\s*the (5-hour|daily) limit does not currently apply\\.?$",
+    flags: "i",
+    repl: {
+      "zh-CN": "已达到$1额度上限，当前暂不计算$2限制。",
+      "zh-TW": "已達到$1額度上限，目前暫不套用$2限制。",
+      ja: "$1上限に達したため、現在$2制限は適用されません。",
+      ko: "$1 한도에 도달하여 현재 $2 한도가 적용되지 않습니다.",
+    },
+  },
+  {
+    source: "^Your (weekly|5-hour|daily|monthly) limit will fully refresh in ([^.]+?)\\.?$",
+    flags: "i",
+    repl: {
+      "zh-CN": "你的$1额度将于 $2 后完全重置。",
+      "zh-TW": "你的$1額度將於 $2 後完全重設。",
+      ja: "$1上限は $2 後に完全にリセットされます。",
+      ko: "$1 한도가 $2 후에 완전히 초기화됩니다.",
+    },
+  },
+  {
+    source: "^([A-Za-z0-9 .+&-]+?)\\s+models$",
+    flags: "i",
+    repl: {
+      "zh-CN": "$1 模型额度",
+      "zh-TW": "$1 模型額度",
+      ja: "$1 モデル",
+      ko: "$1 모델",
+    },
+  },
 ];
 
 // Additional rich entries for Antigravity UI coverage (>=450 total)
@@ -1048,7 +1108,7 @@ const EXTRA_ENTRIES = {
   "Auto-Save": ["自动保存", "自動儲存", "自動保存", "자동 저장"],
   "Automatic": ["自动", "自動", "自動", "자동"],
   "Available": ["可用", "可用", "利用可能", "사용 가능"],
-  "Background": ["后台", "背景", "バックグラウンド", "백그라운드"],
+  "Background": ["背景", "背景", "背景", "배경"],
   "Badge": ["徽章", "徽章", "バッジ", "배지"],
   "Branch Name": ["分支名称", "分支名稱", "ブランチ名", "브랜치 이름"],
   "Build": ["构建", "建置", "ビルド", "빌드"],
@@ -1439,6 +1499,18 @@ const SETTINGS_ENTRIES = {
     "Antigravity는 항상 AI 크레딧보다 모델 할당량을 먼저 사용합니다.",
   ],
   "Orchestrator Settings": ["编排器设置", "編排器設定", "オーケストレーター設定", "오케스트레이터 설정"],
+  "Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens.": [
+    "选择编排器使用的模型组合。使用更强大聪明的编排模型搭配更快更省的执行模型，可以用更少 Token 获得高质量结果。",
+    "選擇編排器使用的模型組合。使用更強大聰明的編排模型搭配更快更省的執行模型，可以用更少 Token 獲得高品質結果。",
+    "オーケストレーターが使用するモデルを選択します。高性能なオーケストレーターと高速で低コストなエグゼキューターの組み合わせにより、少ないトークンで高品質な結果を得られます。",
+    "오케스트레이터가 사용할 모델을 선택하세요. 더 크고 똑똑한 오케스트레이터 모델과 빠르고 저렴한 실행자 모델을 조합하면 더 적은 토큰으로 높은 품질을 얻을 수 있습니다.",
+  ],
+  "A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens.": [
+    "使用更强大聪明的编排模型搭配更快更省的执行模型，可以用更少 Token 获得高质量结果。",
+    "使用更強大聰明的編排模型搭配更快更省的執行模型，可以用更少 Token 獲得高品質結果。",
+    "高性能なオーケストレーターと高速で低コストなエグゼキューターの組み合わせにより、少ないトークンで高品質な結果を得られます。",
+    "더 크고 똑똑한 오케스트레이터 모델과 빠르고 저렴한 실행자 모델을 조합하면 더 적은 토큰으로 높은 품질을 얻을 수 있습니다.",
+  ],
   "Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor model gives high quality for fewer tokens.": [
     "选择编排器使用的模型组合。使用更强大聪明的编排模型搭配更快更省的执行模型，可以用更少 Token 获得高质量结果。",
     "選擇編排器使用的模型組合。使用更強大聰明的編排模型搭配更快更省的執行模型，可以用更少 Token 獲得高品質結果。",
@@ -1693,6 +1765,271 @@ const SETTINGS_ENTRIES = {
   "Add files or images": ["添加文件或图片", "新增檔案或圖片", "ファイルまたは画像を追加", "파일 또는 이미지 추가"],
   "Drag and drop files here": ["拖拽文件到此处上传", "拖曳檔案到此處上傳", "ここにファイルをドラッグ＆ドロップ", "여기에 파일을 끌어다 놓기"],
   "Attach context": ["附加上下文", "附加上下文", "コンテキストを添付", "컨텍스트 첨부"],
+
+  // ===== Screenshot 1: General / Interface Layout / Permissions / Input Box =====
+  "Configure agent execution, queued message delivery, and permissions.": [
+    "配置智能体执行策略、排队消息发送方式与权限控制。",
+    "設定智慧體執行策略、佇列訊息傳送方式與權限控制。",
+    "エージェントの実行、キューされたメッセージ配信、および権限を設定します。",
+    "에이전트 실행, 대기열 메시지 전달 및 권한을 구성합니다.",
+  ],
+  "Interface Layout": ["界面布局", "介面佈局", "インターフェースレイアウト", "인터페이스 레이아웃"],
+  "Knowledge Work": ["知识工作", "知識工作", "ナレッジワーク", "지식 작업"],
+  "Simplified interface for research, writing, and everyday tasks.": [
+    "专为研究、写作与日常任务打造的简洁界面。",
+    "專為研究、寫作與日常任務打造的簡潔介面。",
+    "リサーチ、執筆、日常タスク向けのシンプルなインターフェースです。",
+    "연구, 글쓰기 및 일상 작업을 위한 간소화된 인터페이스입니다.",
+  ],
+  "Software Engineering": ["软件工程", "軟體工程", "ソフトウェアエンジニアリング", "소프트웨어 엔지니어링"],
+  "Full interface for coding, developer tools, and managing agents.": [
+    "面向编码、开发者工具与智能体管理的完整界面。",
+    "面向編碼、開發者工具與智慧體管理的完整介面。",
+    "コーディング、開発者ツール、エージェント管理向けのフルインターフェースです。",
+    "코딩, 개발자 도구 및 에이전트 관리를 위한 전체 인터페이스입니다.",
+  ],
+  "Configure what the agent can do in local and remote conversations.": [
+    "配置智能体在本地和远程对话中可执行的操作。",
+    "設定智慧體在本地與遠端對話中可執行的操作。",
+    "ローカルおよびリモート会話でエージェントが実行できる操作を設定します。",
+    "로컬 및 원격 대화에서 에이전트가 수행할 수 있는 작업을 구성합니다.",
+  ],
+  "This computer": ["本机（此电脑）", "本機（此電腦）", "このコンピューター", "이 컴퓨터"],
+  "Controls the actions the agent can take.": [
+    "控制智能体可执行的动作与操作范围。",
+    "控制智慧體可執行的動作與操作範圍。",
+    "エージェントが実行できるアクションを制御します。",
+    "에이전트가 수행할 수 있는 작업을 제어합니다.",
+  ],
+  "Default and Auto need the terminal sandbox, which isn't available on this host.": [
+    "“默认”与“自动”模式需要终端沙盒环境，当前主机暂不支持。",
+    "「預設」與「自動」模式需要終端機沙盒環境，目前主機暫不支援。",
+    "Default と Auto にはターミナルサンドボックスが必要ですが、このホストでは利用できません。",
+    "Default 및 Auto에는 터미널 샌드박스가 필요하지만 이 호스트에서는 사용할 수 없습니다.",
+  ],
+  "Remote": ["远程环境", "遠端環境", "リモート", "원격"],
+  "Controls permissions for remote conversations.": [
+    "控制智能体在远程对话中的权限策略。",
+    "控制智慧體在遠端對話中的權限策略。",
+    "リモート会話の権限を制御します。",
+    "원격 대화에 대한 권한을 제어합니다.",
+  ],
+  "Input Box": ["输入框", "輸入框", "入力ボックス", "입력 상자"],
+  "Queued messages": ["排队消息", "佇列訊息", "キュー済みメッセージ", "대기열 메시지"],
+  "Configure when follow-up messages are sent.": [
+    "配置智能体忙碌时追加消息的发送时机。",
+    "設定智慧體忙碌時追加訊息的發送時機。",
+    "フォローアップメッセージを送信するタイミングを設定します。",
+    "후속 메시지를 보낼 시점을 구성합니다.",
+  ],
+  "Send Immediately": ["立即发送", "立即傳送", "すぐに送信", "즉시 전송"],
+  "Choose which key sends a message in the chat composer.": [
+    "选择在对话输入框中发送消息的快捷键。",
+    "選擇在對話輸入框中傳送訊息的快速鍵。",
+    "チャット入力欄でメッセージを送信するキーを選択します。",
+    "채팅 입력창에서 메시지를 보내는 키를 선택하세요.",
+  ],
+
+  // ===== Screenshot 2: App / Remote Control / Notification Settings =====
+  "Manage Antigravity app settings.": [
+    "管理 Antigravity 应用程序设置。",
+    "管理 Antigravity 應用程式設定。",
+    "Antigravity アプリの設定を管理します。",
+    "Antigravity 앱 설정을 관리합니다.",
+  ],
+  "Prevent sleep": ["防止系统休眠", "防止系統休眠", "スリープを防止", "절전 방지"],
+  "Prevent the computer from sleeping while the app is running.": [
+    "应用运行期间阻止电脑自动进入休眠。",
+    "應用程式執行期間阻止電腦自動進入休眠。",
+    "アプリ実行中にコンピューターがスリープしないようにします。",
+    "앱이 실행되는 동안 컴퓨터가 절전 모드로 전환되지 않도록 합니다.",
+  ],
+  "Keep in menu bar": ["保留在菜单栏", "保留在選單列", "メニューバーに常駐", "메뉴 막대에 유지"],
+  "Keep the app accessible from the menu bar and running in the background when all windows are closed.": [
+    "关闭所有窗口后仍从菜单栏保留入口并在后台持续运行。",
+    "關閉所有視窗後仍從選單列保留入口並在背景持續執行。",
+    "すべてのウィンドウを閉じた後もメニューバーからアクセスでき、バックグラウンドで実行を続けます。",
+    "모든 창을 닫은 후에도 메뉴 막대에서 접근 가능하며 백그라운드에서 계속 실행합니다.",
+  ],
+  "Remote Control": ["远程控制", "遠端控制", "リモートコントロール", "원격 제어"],
+  "Enable Remote Control": ["启用远程控制", "啟用遠端控制", "リモートコントロールを有効にする", "원격 제어 활성화"],
+  "Work with local agents from another device.": [
+    "允许从其他设备协同控制本地智能体。",
+    "允許從其他裝置協同控制本地智慧體。",
+    "別のデバイスからローカルエージェントを操作します。",
+    "다른 기기에서 로컬 에이전트와 함께 작업합니다.",
+  ],
+  "Notification settings": ["通知设置", "通知設定", "通知設定", "알림 설정"],
+  "To modify notification settings, open your operating system's system preferences.": [
+    "若需更改通知设置，请打开操作系统的系统偏好设置。",
+    "如需變更通知設定，請開啟作業系統的系統偏好設定。",
+    "通知設定を変更するには、OS のシステム環境設定を開いてください。",
+    "알림 설정을 수정하려면 운영 체제의 시스템 환경설정을 여세요.",
+  ],
+  "Open System Preferences": ["打开系统偏好设置", "開啟系統偏好設定", "システム環境設定を開く", "시스템 환경설정 열기"],
+  "Open System Settings": ["打开系统设置", "開啟系統設定", "システム設定を開く", "시스템 설정 열기"],
+
+  // ===== Screenshot 3: Appearance =====
+  "Contrast": ["对比度", "對比度", "コントラスト", "대비"],
+  "Strong": ["高对比", "高對比", "強め", "강하게"],
+  "Font": ["字体", "字體", "フォント", "글꼴"],
+  "Dark Theme": ["深色主题", "深色主題", "ダークテーマ", "다크 테마"],
+  "Light Theme": ["浅色主题", "淺色主題", "ライトテーマ", "라이트 테마"],
+  "Default Dark": ["默认深色", "預設深色", "デフォルトダーク", "기본 다크"],
+  "Default Light": ["默认浅色", "預設淺色", "デフォルトライト", "기본 라이트"],
+  "Foreground": ["前景色", "前景色", "前景色", "전경색"],
+  "Accent": ["强调色", "強調色", "アクセント", "강조색"],
+  "Code Preview": ["代码预览", "程式碼預覽", "コードプレビュー", "코드 미리 보기"],
+  "Advanced Settings": ["高级设置", "進階設定", "詳細設定", "고급 설정"],
+
+  // ===== Screenshot 4: Keyboard Shortcuts =====
+  "Keyboard shortcuts for quick navigation and control.": [
+    "用于快速导航与操控的键盘快捷键。",
+    "用於快速導航與操控的鍵盤快速鍵。",
+    "素早いナビゲーションと操作のためのキーボードショートカットです。",
+    "빠른 탐색 및 제어를 위한 키보드 단축키입니다.",
+  ],
+  "Navigation": ["导航", "導航", "ナビゲーション", "탐색"],
+  "Open Conversation Picker": ["打开对话选择器", "開啟對話選擇器", "会話ピッカーを開く", "대화 선택기 열기"],
+  "Open File Search": ["打开文件搜索", "開啟檔案搜尋", "ファイル検索を開く", "파일 검색 열기"],
+  "Open Command Palette": ["打开命令面板", "開啟命令面板", "コマンドパレットを開く", "명령 팔레트 열기"],
+  "Close Tab": ["关闭标签页", "關閉分頁", "タブを閉じる", "탭 닫기"],
+  "Reopen Closed Tab": ["重新打开已关闭的标签页", "重新開啟已關閉的分頁", "閉じたタブを再度開く", "닫은 탭 다시 열기"],
+  "Toggle Sidebar": ["显示/隐藏侧边栏", "顯示/隱藏側邊欄", "サイドバーを切り替え", "사이드바 전환"],
+  "Toggle Auxiliary Pane": ["显示/隐藏辅助面板", "顯示/隱藏輔助面板", "補助ペインを切り替え", "보조 창 전환"],
+  "Toggle Terminal": ["显示/隐藏终端", "顯示/隱藏終端機", "ターミナルを切り替え", "터미널 전환"],
+  "Toggle Browser": ["显示/隐藏浏览器", "顯示/隱藏瀏覽器", "ブラウザーを切り替え", "브라우저 전환"],
+  "Focus Composer": ["聚焦对话输入框", "聚焦對話輸入框", "入力欄にフォーカス", "입력창 포커스"],
+  "Focus Chat Input": ["聚焦对话输入框", "聚焦對話輸入框", "チャット入力にフォーカス", "채팅 입력창 포커스"],
+  "Stop Generation": ["停止生成", "停止生成", "生成を停止", "생성 중지"],
+  "Cancel Generation": ["取消生成", "取消生成", "生成をキャンセル", "생성 취소"],
+  "Next Tab": ["下一个标签页", "下一個分頁", "次のタブ", "다음 탭"],
+  "Previous Tab": ["上一个标签页", "上一個分頁", "前のタブ", "이전 탭"],
+  "New Window": ["新建窗口", "新增視窗", "新しいウィンドウ", "새 창"],
+  "Close Window": ["关闭窗口", "關閉視窗", "ウィンドウを閉じる", "창 닫기"],
+  "Reload Window": ["重新加载窗口", "重新載入視窗", "ウィンドウを再読み込み", "창 다시 로드"],
+  "Open Settings": ["打开设置", "開啟設定", "設定を開く", "설정 열기"],
+  "Zoom In": ["放大界面", "放大介面", "拡大", "확대"],
+  "Zoom Out": ["缩小界面", "縮小介面", "縮小", "축소"],
+  "Reset Zoom": ["重置缩放", "重設縮放", "ズームをリセット", "확대/축소 재설정"],
+  "Toggle Full Screen": ["切换全屏", "切換全螢幕", "フルスクリーン切り替え", "전체 화면 전환"],
+  "Switch Model": ["切换模型", "切換模型", "モデルを切り替え", "모델 전환"],
+  "Toggle Plan Mode": ["切换计划模式", "切換計畫模式", "プランモードを切り替え", "계획 모드 전환"],
+  "Accept All": ["全部接受", "全部接受", "すべて承認", "모두 수락"],
+  "Reject All": ["全部拒绝", "全部拒絕", "すべて拒否", "모두 거절"],
+  "Conversation": ["对话控制", "對話控制", "会話", "대화"],
+  "Editing": ["编辑操作", "編輯操作", "編集", "편집"],
+  "Panels": ["面板视图", "面板檢視", "パネル", "패널"],
+  "Reset": ["重置", "重設", "リセット", "재설정"],
+
+  // ===== Screenshot 5: Models & Usage Extras =====
+  "Five Hour Limit Remaining": ["5 小时剩余额度", "5 小時剩餘額度", "5時間枠の残量", "5시간 남은 한도"],
+  "Claude and GPT models": ["Claude 和 GPT 模型额度", "Claude 和 GPT 模型額度", "Claude / GPT モデル", "Claude 및 GPT 모델"],
+  "If on a supported paid plan, you can use AI credits in the interim or upgrade to a higher tier.": [
+    "若当前处于支持的付费方案，你可暂用 AI 积分抵扣或升级至更高档位。",
+    "若目前處於支援的付費方案，你可暫用 AI 點數抵扣或升級至更高方案。",
+    "対応する有料プランをご利用の場合、その間 AI クレジットを使用するか上位プランへアップグレードできます。",
+    "지원되는 유료 요금제를 사용 중인 경우 그 동안 AI 크레딧을 사용하거나 상위 등급으로 업그레이드할 수 있습니다.",
+  ],
+
+  // ===== Screenshot 6: Browser =====
+  "Configure built-in browser, link opening, and browser subagent preferences.": [
+    "配置内置浏览器、链接打开方式与浏览器子代理偏好设置。",
+    "設定內建瀏覽器、連結開啟方式與瀏覽器子代理偏好設定。",
+    "内蔵ブラウザー、リンクの開き方、ブラウザーサブエージェントの設定を行います。",
+    "내장 브라우저, 링크 열기 및 브라우저 하위 에이전트 기본 설정을 구성합니다.",
+  ],
+  "Built-in Browser": ["内置浏览器", "內建瀏覽器", "内蔵ブラウザー", "내장 브라우저"],
+  "Open links in": ["链接默认打开方式", "連結預設開啟方式", "リンクを開く場所", "링크 열기 위치"],
+  "Choose where links open by default when clicked.": [
+    "选择点击链接时的默认打开位置。",
+    "選擇點擊連結時的預設開啟位置。",
+    "リンクをクリックしたときに既定で開く場所を選択します。",
+    "링크를 클릭할 때 기본적으로 열릴 위치를 선택합니다.",
+  ],
+  "External Browser": ["外部浏览器", "外部瀏覽器", "外部ブラウザー", "외부 브라우저"],
+  "Download location": ["下载保存位置", "下載儲存位置", "ダウンロード先", "다운로드 위치"],
+  "Folder where files downloaded in the built-in browser are saved.": [
+    "在内置浏览器中下载的文件默认保存的文件夹。",
+    "在內建瀏覽器中下載的檔案預設儲存的資料夾。",
+    "内蔵ブラウザーでダウンロードしたファイルの保存先フォルダーです。",
+    "내장 브라우저에서 다운로드한 파일이 저장되는 폴더입니다.",
+  ],
+  "Change": ["更改", "變更", "変更", "변경"],
+  "Change...": ["更改…", "變更…", "変更…", "변경..."],
+  "Browsing history": ["浏览历史", "瀏覽歷史", "閲覧履歴", "검색 기록"],
+  "Clear visited URLs and autocomplete suggestions from the built-in browser.": [
+    "清除内置浏览器中访问过的 URL 与自动补全建议。",
+    "清除內建瀏覽器中造訪過的 URL 與自動補全建議。",
+    "内蔵ブラウザーの閲覧済み URL と自動補完候補を消去します。",
+    "내장 브라우저에서 방문한 URL 및 자동 완성 제안을 지웁니다.",
+  ],
+  "Browser Subagent": ["浏览器子代理", "瀏覽器子代理", "ブラウザーサブエージェント", "브라우저 하위 에이전트"],
+  "Browser actuation rules": ["浏览器操作规则", "瀏覽器操作規則", "ブラウザー操作ルール", "브라우저 작동 규칙"],
+  "Configure allowed and denied URLs for the browser subagent. It runs in the built-in browser, so no separate browser install is needed.": [
+    "配置浏览器子代理允许与禁止访问的 URL 规则。它在内置浏览器中运行，无需额外安装独立浏览器。",
+    "設定瀏覽器子代理允許與禁止存取的 URL 規則。它在內建瀏覽器中執行，無需額外安裝獨立瀏覽器。",
+    "ブラウザーサブエージェントで許可および拒否する URL を設定します。内蔵ブラウザーで動作するため、別のブラウザーのインストールは不要です。",
+    "브라우저 하위 에이전트에 대해 허용 및 거부할 URL을 구성합니다. 내장 브라우저에서 실행되므로 별도의 브라우저 설치가 필요하지 않습니다.",
+  ],
+  "Configure allowed and denied URLs for the browser subagent.": [
+    "配置浏览器子代理允许与禁止访问的 URL 规则。",
+    "設定瀏覽器子代理允許與禁止存取的 URL 規則。",
+    "ブラウザーサブエージェントで許可および拒否する URL を設定します。",
+    "브라우저 하위 에이전트에 대해 허용 및 거부할 URL을 구성합니다.",
+  ],
+  "It runs in the built-in browser, so no separate browser install is needed.": [
+    "它在内置浏览器中运行，无需额外安装独立浏览器。",
+    "它在內建瀏覽器中執行，無需額外安裝獨立瀏覽器。",
+    "内蔵ブラウザーで動作するため、別のブラウザーのインストールは不要です。",
+    "내장 브라우저에서 실행되므로 별도의 브라우저 설치가 필요하지 않습니다.",
+  ],
+
+  // ===== Additional Settings Tabs, Descriptions & Notes =====
+  "Account & Subscription": ["账户与订阅", "帳戶與訂閱", "アカウントとサブスクリプション", "계정 및 구독"],
+  "Agent Preferences": ["智能体偏好设置", "智慧體偏好設定", "エージェント設定", "에이전트 기본 설정"],
+  "Auto-update": ["自动更新", "自動更新", "自動アップデート", "자동 업데이트"],
+  "Check for updates": ["检查更新", "檢查更新", "アップデートを確認", "업데이트 확인"],
+  "Update available": ["发现新版本", "發現新版本", "アップデートがあります", "업데이트 사용 가능"],
+  "Restart to update": ["重启并更新", "重新啟動並更新", "再起動してアップデート", "다시 시작하여 업데이트"],
+  "Installing update...": ["正在安装更新…", "正在安裝更新…", "アップデートをインストール中…", "업데이트 설치 중..."],
+  "Privacy & Security": ["隐私与安全", "隱私權與安全性", "プライバシーとセキュリティ", "개인정보 보호 및 보안"],
+  "Developer Mode": ["开发者模式", "開發者模式", "開発者モード", "개발자 모드"],
+  "Experimental Features": ["实验性功能", "實驗性功能", "試験的な機能", "실험적 기능"],
+  "Enable experimental features": ["启用实验性功能", "啟用實驗性功能", "試験的な機能を有効にする", "실험적 기능 활성화"],
+  "Try out upcoming capabilities before general release.": [
+    "在正式发布前抢先体验即将推出的新特性。",
+    "在正式發佈前搶先體驗即將推出的新功能。",
+    "一般公開前の新機能をいち早くお試しいただけます。",
+    "정식 출시 전에 예정된 기능을 미리 사용해 보세요.",
+  ],
+  "Memory & Context": ["记忆与上下文", "記憶與上下文", "メモリとコンテキスト", "메모리 및 컨텍스트"],
+  "Manage what Antigravity remembers across conversations.": [
+    "管理 Antigravity 在多次对话之间保留的长期记忆内容。",
+    "管理 Antigravity 在多次對話之間保留的長期記憶內容。",
+    "Antigravity が会話をまたいで記憶する内容を管理します。",
+    "Antigravity가 대화 간에 기억하는 내용을 관리합니다.",
+  ],
+  "Clear memory": ["清空记忆", "清空記憶", "メモリを消去", "메모리 지우기"],
+  "Learn more": ["了解更多", "了解更多", "詳細はこちら", "자세히 알아보기"],
+  "Open Logs Folder": ["打开日志文件夹", "開啟紀錄資料夾", "ログフォルダーを開く", "로그 폴더 열기"],
+  "Copy Diagnostics": ["复制诊断信息", "複製診斷資訊", "診断情報をコピー", "진단 정보 복사"],
+  "Focus Input": ["聚焦输入框", "聚焦輸入框", "入力欄にフォーカス", "입력창 포커스"],
+  "Toggle Right Panel": ["显示/隐藏右侧面板", "顯示/隱藏右側面板", "右パネルを切り替え", "오른쪽 패널 전환"],
+  "Toggle Panel": ["显示/隐藏面板", "顯示/隱藏面板", "パネルを切り替え", "패널 전환"],
+  "Toggle DevTools": ["打开/关闭开发者工具", "開啟/關閉開發人員工具", "開発者ツールを切り替え", "개발자 도구 전환"],
+  "Search in Conversation": ["在对话中搜索", "在對話中搜尋", "会話内を検索", "대화 내 검색"],
+  "Review Changes": ["审查更改", "檢視變更", "変更をレビュー", "변경 사항 검토"],
+  "Next Conversation": ["下一个对话", "下一個對話", "次の会話", "다음 대화"],
+  "Previous Conversation": ["上一个对话", "上一個對話", "前の会話", "이전 대화"],
+  "Archive Conversation": ["归档对话", "封存對話", "会話をアーカイブ", "대화 보관"],
+  "Delete Conversation": ["删除对话", "刪除對話", "会話を削除", "대화 삭제"],
+  "Rename Conversation": ["重命名对话", "重新命名對話", "会話名を変更", "대화 이름 바꾸기"],
+  "Memory": ["记忆", "記憶", "メモリ", "메모리"],
+  "Manage MCP servers": ["管理 MCP 服务器", "管理 MCP 伺服器", "MCP サーバーを管理", "MCP 서버 관리"],
+  "Send anonymous usage data": ["发送匿名使用数据", "傳送匿名使用資料", "匿名の使用状況データを送信", "익명 사용 데이터 전송"],
+  "Help improve Antigravity": ["帮助改进 Antigravity", "協助改進 Antigravity", "Antigravity の改善に協力", "Antigravity 개선에 참여"],
+  "About Antigravity": ["关于 Antigravity", "關於 Antigravity", "Antigravity について", "Antigravity 정보"],
 };
 
 const ALL_ENTRIES = { ...BASE_ENTRIES, ...EXTRA_ENTRIES, ...SETTINGS_ENTRIES };
@@ -1760,7 +2097,7 @@ function normalizeSourceText(s) {
 function isSkippableSource(trimmed) {
   if (!trimmed || trimmed.length > 520) return true;
   if (!/[A-Za-z]/.test(trimmed)) return true;
-  if (/[^\x00-\x7F]/.test(trimmed)) return true;
+  if (/[\u3000-\u9FFF\uAC00-\uD7AF\u3040-\u30FF]/.test(trimmed)) return true;
   if (/^(https?:\/\/|wss?:\/\/|file:\/\/|data:|blob:)/i.test(trimmed)) return true;
   if (/^[A-Za-z]:[\\/]/.test(trimmed)) return true;
   if (/^\/[\w.-]+(\/[\w.-]+)+$/.test(trimmed)) return true;
@@ -1771,6 +2108,7 @@ function isSkippableSource(trimmed) {
 function localizePunctuation(punc, lang) {
   if (!punc) return "";
   if (punc === "..." || punc === "…") return lang === "ko" ? "..." : "…";
+  if (/^[›»>]$/.test(punc)) return " " + punc;
   if (lang === "ko") return punc;
   return punc
     .replace(".", "。")
@@ -1779,13 +2117,57 @@ function localizePunctuation(punc, lang) {
     .replace("!", "！");
 }
 
+function localizeDynamicText(text, lang) {
+  if (!text) return text;
+  let out = String(text);
+  const wMap = lang === "zh-TW"
+    ? { weekly: "每週", "5-hour": "5 小時", daily: "每日", monthly: "每月" }
+    : lang === "ja"
+      ? { weekly: "週間", "5-hour": "5時間", daily: "日次", monthly: "月次" }
+      : lang === "ko"
+        ? { weekly: "주간", "5-hour": "5시간", daily: "일일", monthly: "월간" }
+        : { weekly: "每周", "5-hour": "5 小时", daily: "每日", monthly: "每月" };
+  out = out.replace(/\b(weekly|5-hour|daily|monthly)\b/gi, (m) => wMap[m.toLowerCase()] || m);
+  if (lang === "zh-TW") {
+    out = out
+      .replace(/\bless than a minute\b/gi, "不到 1 分鐘")
+      .replace(/(\d+)\s*days?\b/gi, "$1 天")
+      .replace(/(\d+)\s*hours?\b/gi, "$1 小時")
+      .replace(/(\d+)\s*minutes?\b/gi, "$1 分鐘")
+      .replace(/(\d+)\s*seconds?\b/gi, "$1 秒");
+  } else if (lang === "ja") {
+    out = out
+      .replace(/\bless than a minute\b/gi, "1 分未満")
+      .replace(/(\d+)\s*days?\b/gi, "$1 日")
+      .replace(/(\d+)\s*hours?\b/gi, "$1 時間")
+      .replace(/(\d+)\s*minutes?\b/gi, "$1 分")
+      .replace(/(\d+)\s*seconds?\b/gi, "$1 秒");
+  } else if (lang === "ko") {
+    out = out
+      .replace(/\bless than a minute\b/gi, "1분 미만")
+      .replace(/(\d+)\s*days?\b/gi, "$1일")
+      .replace(/(\d+)\s*hours?\b/gi, "$1시간")
+      .replace(/(\d+)\s*minutes?\b/gi, "$1분")
+      .replace(/(\d+)\s*seconds?\b/gi, "$1초");
+  } else {
+    out = out
+      .replace(/\bless than a minute\b/gi, "不到 1 分钟")
+      .replace(/(\d+)\s*days?\b/gi, "$1 天")
+      .replace(/(\d+)\s*hours?\b/gi, "$1 小时")
+      .replace(/(\d+)\s*minutes?\b/gi, "$1 分钟")
+      .replace(/(\d+)\s*seconds?\b/gi, "$1 秒");
+  }
+  out = out.replace(/(\d+\s*(?:天|小时|小時|分钟|分鐘|秒|日|時間|分|일|시간|분|초)),\s*/g, "$1 ");
+  return out;
+}
+
 function translateSingleSegment(norm, dict, compiledPatterns, lang) {
   const lower = norm.toLowerCase();
   if (Object.prototype.hasOwnProperty.call(dict, lower)) {
     return dict[lower];
   }
 
-  const puncMatch = norm.match(/^(.+?)(\s*(?:\.{3}|\.|:|\?|!))$/);
+  const puncMatch = norm.match(/^(.+?)(\s*(?:\.{3}|\.|:|\?|!|›|»|>))$/);
   if (puncMatch) {
     const stemLower = puncMatch[1].trim().toLowerCase();
     if (Object.prototype.hasOwnProperty.call(dict, stemLower)) {
@@ -1796,7 +2178,8 @@ function translateSingleSegment(norm, dict, compiledPatterns, lang) {
   for (let i = 0; i < compiledPatterns.length; i++) {
     const p = compiledPatterns[i];
     if (p.re.test(norm)) {
-      const out = norm.replace(p.re, p.repl);
+      const rawOut = norm.replace(p.re, p.repl);
+      const out = localizeDynamicText(rawOut, lang);
       if (out && out !== norm) return out;
     }
   }

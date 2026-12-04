@@ -9,7 +9,7 @@ const { WidgetStateMachine } = require("../domain/state-machine.cjs");
 const { TranscriptAdapter } = require("../adapters/transcript-adapter.cjs");
 const { AudioManager } = require("../domain/audio-manager.cjs");
 const { HostQuotaAdapter } = require("../adapters/host-quota.cjs");
-const { ForegroundMonitor, hostPlacement, characterPlacement, snapToEdges } = require("../domain/host-visibility.cjs");
+const { ForegroundMonitor, hostPlacement, characterPlacement, snapToEdges, clampRectToWorkArea, pickRoamDelayMs } = require("../domain/host-visibility.cjs");
 const { computeShyDodgePosition } = require("../../../shared/pet-choreographer.cjs");
 const { ContextMonitor, buildHighFidelityCompactPrompt } = require("../../../shared/context-monitor.cjs");
 
@@ -26,6 +26,8 @@ function createCatWidgetService(options = {}) {
   let cosmetics = options.initialCosmetics || { aura: null, furniture: null, badge: null };
   let parkourEnabled = false;
   let parkourTimer = null;
+  let roamTimer = null;
+  let lastAutonomousMoveAt = Date.now();
   let savedPreDodgeBounds = null;
   let started = false;
   let quitting = false;
@@ -120,11 +122,28 @@ function createCatWidgetService(options = {}) {
     return { width: Math.max(360, size + 80), height: Math.round((size * 1146) / 1372 + 340) };
   }
 
+  const isDockLocked = () => ["left", "right"].includes(settings.get("dockLock"));
+
+  function getClampedArea(refBounds = null) {
+    const fallback = (win && !win.isDestroyed()) ? win.getBounds() : screen.getPrimaryDisplay().workArea;
+    const dispWork = screen.getDisplayMatching(refBounds || fallback).workArea;
+    return hostArea ? (clampRectToWorkArea(hostArea, dispWork) || dispWork) : dispWork;
+  }
+
   function safePosition(x, y, w, h) {
     const area = screen.getDisplayNearestPoint({
       x: Number.isFinite(x) ? x : screen.getPrimaryDisplay().workArea.x,
       y: Number.isFinite(y) ? y : 0,
     }).workArea;
+    const lock = settings.get("dockLock");
+    if (lock === "left" || lock === "right") {
+      const size = displayScale || settings.get("scale");
+      const pl = characterPlacement(area, size, { width: w, height: h }, lock === "left" ? area.x : area.x + area.width - size, area.y + area.height - h);
+      artShift = pl.artShift;
+      dockSide = lock;
+      facing = lock;
+      return { x: pl.bounds.x, y: pl.bounds.y };
+    }
     // Default fresh position: bottom-left corner when dock is left so dual pets stay neatly staggered
     const defaultX = settings.get("hostDock") === "left" ? area.x + 18 : area.x + area.width - w - 18;
     return {
@@ -139,19 +158,44 @@ function createCatWidgetService(options = {}) {
       hostArea = null;
       hostLayout = null;
       displayScale = settings.get("scale");
+      if (!drag) {
+        const cur = win.getBounds();
+        const dim = bounds(displayScale);
+        const dispWork = screen.getDisplayMatching(cur).workArea;
+        const lock = settings.get("dockLock");
+        if (lock === "left" || lock === "right") {
+          const pl = characterPlacement(dispWork, displayScale, dim, lock === "left" ? dispWork.x : dispWork.x + dispWork.width - displayScale, dispWork.y + dispWork.height - dim.height);
+          if (Math.abs(cur.x - pl.bounds.x) > 2 || Math.abs(cur.y - pl.bounds.y) > 2 || cur.width !== pl.bounds.width || cur.height !== pl.bounds.height) {
+            win.setBounds(pl.bounds);
+          }
+          artShift = pl.artShift;
+          dockSide = lock;
+          facing = lock;
+        } else {
+          const clampedX = Math.max(dispWork.x, Math.min(dispWork.x + dispWork.width - dim.width, cur.x));
+          const clampedY = Math.max(dispWork.y, Math.min(dispWork.y + dispWork.height - dim.height, cur.y));
+          if (Math.abs(cur.x - clampedX) > 2 || Math.abs(cur.y - clampedY) > 2) {
+            win.setBounds({ x: clampedX, y: clampedY, width: cur.width, height: cur.height });
+          }
+        }
+      }
       if (!win.isVisible()) win.showInactive();
       return;
     }
     if (drag) return;
     const previousArea = hostArea;
     let state = foreground.state;
-    if (state.bounds) state = { ...state, bounds: screen.screenToDipRect(null, state.bounds) };
+    const dipBounds = state.bounds ? screen.screenToDipRect(null, state.bounds) : null;
+    if (dipBounds) state = { ...state, bounds: dipBounds };
+    const dispWork = dipBounds ? screen.getDisplayMatching(dipBounds).workArea : null;
+    const effectiveDock = settings.get("dockLock") || settings.get("hostDock");
     const placement = hostPlacement(
       state,
       settings.get("scale"),
       settings.get("hostOffsetX"),
       settings.get("hostOffsetY"),
-      settings.get("hostDock")
+      effectiveDock,
+      dispWork
     );
     if (!placement) {
       hostArea = null;
@@ -159,7 +203,7 @@ function createCatWidgetService(options = {}) {
       if (win.isVisible()) win.hide();
       return;
     }
-    hostArea = state.bounds;
+    hostArea = clampRectToWorkArea(state.bounds, dispWork) || dispWork;
     displayScale = placement.scale;
     artShift = placement.artShift;
     dockSide =
@@ -177,7 +221,8 @@ function createCatWidgetService(options = {}) {
       hostArea.height,
       settings.get("hostOffsetX"),
       settings.get("hostOffsetY"),
-      settings.get("hostDock"),
+      effectiveDock,
+      dispWork ? dispWork.height : 0,
     ]);
     const nativeTranslation = state.nativeFollowing && previousArea && hostLayout === nextLayout;
     const layoutChanged = hostLayout !== nextLayout;
@@ -265,6 +310,8 @@ function createCatWidgetService(options = {}) {
   }
 
   function hideWindow() {
+    clearTimeout(roamTimer);
+    roamTimer = null;
     foreground.stop();
     if (win && !win.isDestroyed()) {
       const w = win;
@@ -273,17 +320,56 @@ function createCatWidgetService(options = {}) {
     }
   }
 
+  function performCalmRoam() {
+    roamTimer = null;
+    if (!enabled || quitting || drag || isDockLocked() || !win || win.isDestroyed() || !win.isVisible()) {
+      if (enabled && !quitting && !isDockLocked()) scheduleRoam();
+      return false;
+    }
+    const cur = win.getBounds();
+    const a = getClampedArea(cur);
+    const size = displayScale || settings.get("scale");
+    const dim = bounds(size);
+    const maxVisualX = Math.max(a.x, a.x + a.width - size);
+    const span = Math.max(0, maxVisualX - a.x);
+    const visualX = Math.round(a.x + Math.random() * span);
+    const top = a.y + a.height - dim.height - 12;
+    const pl = characterPlacement(a, size, dim, visualX, top);
+    win.setBounds(pl.bounds);
+    artShift = pl.artShift;
+    dockSide = "";
+    facing = visualX + size / 2 < a.x + a.width / 2 ? "left" : "right";
+    if (!hostArea) settings.update({ x: pl.bounds.x, y: pl.bounds.y });
+    lastAutonomousMoveAt = Date.now();
+    publish();
+    scheduleRoam();
+    return true;
+  }
+
+  function scheduleRoam() {
+    clearTimeout(roamTimer);
+    roamTimer = null;
+    if (!started || !enabled || quitting || isDockLocked()) return;
+    const delay = pickRoamDelayMs(settings.get("roamMinMinutes"), settings.get("roamMaxMinutes"));
+    roamTimer = setTimeout(performCalmRoam, delay);
+    roamTimer.unref?.();
+  }
+
   function apply(partial) {
     const allowed = [
       "scale", "alwaysOnTop", "reducedMotion", "sound", "volume", "soundSet",
       "bubbleOn", "turnCostOn", "turnCostDurationMs", "clickThrough", "snap",
       "bubblePage", "multiDayOn", "multiDayDays", "multiDayEndDate",
       "manualQuota", "manualPercent", "manualWeeklyPercent", "hostWindowOnly",
+      "dockLock", "roamMinMinutes", "roamMaxMinutes",
       "easterEggs", "contextAlertOn", "contextWarnPercent", "contextCritPercent",
       "compactPromptTemplate",
     ];
     const oldScale = settings.get("scale");
     const oldHostOnly = settings.get("hostWindowOnly");
+    const oldDockLock = settings.get("dockLock");
+    const oldMin = settings.get("roamMinMinutes");
+    const oldMax = settings.get("roamMaxMinutes");
     if (!oldHostOnly && partial?.hostWindowOnly === true && win && !win.isDestroyed()) {
       const pos = win.getBounds();
       settings.update({ x: pos.x, y: pos.y });
@@ -292,6 +378,7 @@ function createCatWidgetService(options = {}) {
     contextMonitor.setThresholds(settings.get("contextWarnPercent"), settings.get("contextCritPercent"));
     contextMonitor.scan();
     syncQuotaState();
+    const newDockLock = settings.get("dockLock");
     if (enabled && win && !win.isDestroyed()) {
       if (settings.get("hostWindowOnly")) foreground.start(win.getNativeWindowHandle());
       else foreground.stop();
@@ -310,6 +397,18 @@ function createCatWidgetService(options = {}) {
     audio.setEnabled(settings.get("sound"));
     audio.setVolume(settings.get("volume"));
     audio.setPreset(settings.get("soundSet"));
+    if (newDockLock && newDockLock !== oldDockLock) {
+      dock(newDockLock);
+      return snapshot();
+    }
+    if (oldDockLock && !newDockLock) {
+      savedPreDodgeBounds = null;
+      dockSide = "";
+      lastAutonomousMoveAt = Date.now();
+      scheduleRoam();
+    } else if (settings.get("roamMinMinutes") !== oldMin || settings.get("roamMaxMinutes") !== oldMax) {
+      scheduleRoam();
+    }
     publish();
     return snapshot();
   }
@@ -317,7 +416,8 @@ function createCatWidgetService(options = {}) {
   function reset() {
     if (!win || win.isDestroyed()) return;
     if (settings.get("hostWindowOnly")) {
-      settings.update({ hostOffsetX: 18, hostOffsetY: 18, hostDock: "left" });
+      const targetDock = isDockLocked() ? settings.get("dockLock") : "left";
+      settings.update({ hostOffsetX: 18, hostOffsetY: 18, hostDock: targetDock });
       syncVisibility();
       publish();
       return;
@@ -327,24 +427,43 @@ function createCatWidgetService(options = {}) {
     win.setBounds({ ...pos, ...dim });
     settings.update(pos);
     show();
+    publish();
   }
 
   function dock(side) {
-    if (!win || win.isDestroyed()) return;
+    const s = side === "left" ? "left" : "right";
+    savedPreDodgeBounds = null;
+    clearTimeout(roamTimer);
+    roamTimer = null;
+    lastAutonomousMoveAt = Date.now();
+    if (!win || win.isDestroyed()) {
+      settings.update({ dockLock: s, hostDock: s });
+      publish();
+      return;
+    }
     if (settings.get("hostWindowOnly")) syncVisibility();
     const size = displayScale || settings.get("scale");
     const b = { ...win.getBounds(), ...bounds(size) };
-    const a = hostArea || screen.getDisplayMatching(b).workArea;
-    const placement = characterPlacement(a, size, b, side === "left" ? a.x : a.x + a.width - size, a.y + a.height - b.height);
+    const a = getClampedArea(b);
+    const placement = characterPlacement(a, size, b, s === "left" ? a.x : a.x + a.width - size, a.y + a.height - b.height);
     win.setBounds(placement.bounds);
     artShift = placement.artShift;
-    dockSide = side;
-    facing = side;
+    dockSide = s;
+    facing = s;
     if (hostArea) {
-      settings.update({ hostOffsetX: side === "left" ? a.width - size : 0, hostOffsetY: 0, hostDock: side });
+      settings.update({ hostOffsetX: s === "left" ? a.width - size : 0, hostOffsetY: 0, hostDock: s, dockLock: s });
     } else {
-      settings.update({ x: placement.bounds.x, y: placement.bounds.y, hostDock: side });
+      settings.update({ x: placement.bounds.x, y: placement.bounds.y, hostDock: s, dockLock: s });
     }
+    publish();
+  }
+
+  function undock() {
+    savedPreDodgeBounds = null;
+    lastAutonomousMoveAt = Date.now();
+    settings.update({ dockLock: "", hostDock: "" });
+    dockSide = "";
+    scheduleRoam();
     publish();
   }
 
@@ -357,8 +476,12 @@ function createCatWidgetService(options = {}) {
     const val = Boolean(next);
     if (enabled === val) return snapshot();
     enabled = val;
-    if (enabled) show();
-    else hideWindow();
+    if (enabled) {
+      show();
+      scheduleRoam();
+    } else {
+      hideWindow();
+    }
     publish();
     return snapshot();
   }
@@ -386,7 +509,7 @@ function createCatWidgetService(options = {}) {
   }
 
   function dragMove(point) {
-    if (!drag || !win || win.isDestroyed()) return;
+    if (!drag || !win || win.isDestroyed() || isDockLocked()) return;
     const p = point || drag.last;
     const dx = p.x - drag.point.x;
     const dy = p.y - drag.point.y;
@@ -396,7 +519,8 @@ function createCatWidgetService(options = {}) {
       drag.moved = true;
       sm.handleDragStart();
     }
-    const a = hostArea || screen.getDisplayNearestPoint(p).workArea;
+    const dispWork = screen.getDisplayNearestPoint(p).workArea;
+    const a = hostArea ? (clampRectToWorkArea(hostArea, dispWork) || dispWork) : dispWork;
     const size = displayScale || settings.get("scale");
     const placement = characterPlacement(a, size, drag.bounds, drag.visualX + dx, drag.bounds.y + dy);
     win.setBounds(placement.bounds);
@@ -443,10 +567,10 @@ function createCatWidgetService(options = {}) {
         dragMove();
         const moved = drag.moved;
         drag = null;
-        if (moved) {
+        if (moved && !isDockLocked()) {
           const size = displayScale || settings.get("scale");
           const old = { ...win.getBounds(), ...bounds(size) };
-          const area = hostArea || screen.getDisplayMatching(old).workArea;
+          const area = getClampedArea(old);
           let visualX = old.x + (old.width - size) / 2 + artShift;
           let y = old.y;
           if (settings.get("snap")) ({ visualX, y } = snapToEdges(area, size, old.height, visualX, y));
@@ -487,6 +611,7 @@ function createCatWidgetService(options = {}) {
       else if (command === "reset") reset();
       else if (command === "dock-left") dock("left");
       else if (command === "dock-right") dock("right");
+      else if (command === "undock") undock();
       else if (command === "show-bubble") apply({ bubbleOn: true });
       else if (command === "preview-reaction") send("widget:reaction", {});
       else if (command === "quota-refresh") quotaAdapter.openNativeQuota().catch(() => {});
@@ -512,7 +637,7 @@ function createCatWidgetService(options = {}) {
     }
   };
   const onDisplayMetrics = () => {
-    if (enabled && settings.get("hostWindowOnly")) {
+    if (enabled) {
       syncVisibility();
       publish();
     }
@@ -595,6 +720,8 @@ function createCatWidgetService(options = {}) {
     try { globalShortcut.register("CommandOrControl+Alt+Shift+G", () => { apply({ clickThrough: false }); recall(); }); } catch {}
 
     if (enabled) createWindow();
+    lastAutonomousMoveAt = Date.now();
+    scheduleRoam();
 
     recoveryTimer = setInterval(() => {
       if (!enabled) return;
@@ -655,6 +782,8 @@ function createCatWidgetService(options = {}) {
     clearInterval(recoveryTimer);
     clearInterval(dragTimer);
     clearInterval(parkourTimer);
+    clearTimeout(roamTimer);
+    roamTimer = null;
     clearTimeout(saveTimer);
     powerMonitor.removeListener("resume", onResume);
     powerMonitor.removeListener("unlock-screen", onResume);
@@ -678,6 +807,7 @@ function createCatWidgetService(options = {}) {
     getSnapshot: snapshot,
     apply,
     dock,
+    undock,
     reset,
     recall,
     openContextPage,
@@ -707,11 +837,11 @@ function createCatWidgetService(options = {}) {
         return;
       }
       parkourTimer = setInterval(() => {
-        if (!parkourEnabled || !enabled || drag || !win || win.isDestroyed() || !win.isVisible()) return;
+        if (!parkourEnabled || !enabled || drag || isDockLocked() || !win || win.isDestroyed() || !win.isVisible()) return;
         try {
           const curBounds = win.getBounds();
           const cursor = screen.getCursorScreenPoint();
-          const wa = hostArea || screen.getDisplayMatching(curBounds).workArea;
+          const wa = getClampedArea(curBounds);
           const res = computeShyDodgePosition(curBounds, cursor, wa);
           if (res.dodging) {
             if (!savedPreDodgeBounds) savedPreDodgeBounds = { ...curBounds };
@@ -722,9 +852,11 @@ function createCatWidgetService(options = {}) {
       parkourTimer.unref?.();
     },
     performParkourJump: (targetKind = "composer") => {
-      if (!parkourEnabled || !enabled || drag || !win || win.isDestroyed()) return false;
+      if (!parkourEnabled || !enabled || drag || isDockLocked() || !win || win.isDestroyed()) return false;
+      const minGapMs = Math.max(1, settings.get("roamMinMinutes") || 5) * 60000;
+      if (Date.now() - lastAutonomousMoveAt < minGapMs) return false;
       const cur = win.getBounds();
-      const wa = hostArea || screen.getDisplayMatching(cur).workArea;
+      const wa = getClampedArea(cur);
       let tx = cur.x;
       let ty = cur.y;
       if (targetKind === "scrollbar") {
@@ -740,6 +872,7 @@ function createCatWidgetService(options = {}) {
       const cursor = screen.getCursorScreenPoint();
       const safe = computeShyDodgePosition({ x: tx, y: ty, width: cur.width, height: cur.height }, cursor, wa);
       win.setBounds({ x: safe.x, y: safe.y, width: cur.width, height: cur.height });
+      lastAutonomousMoveAt = Date.now();
       return true;
     },
     getWindowBounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),

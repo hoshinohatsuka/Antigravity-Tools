@@ -88,7 +88,19 @@ class HostController {
     }
     const mode = ["fill", "append", "replace"].includes(options?.mode) ? options.mode : "fill";
     const onlyIfEmpty = Boolean(options?.onlyIfEmpty);
+    const canCdpInput = typeof this.client.send === "function";
+    const compact = (s) => String(s || "").replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
+    const verifyWrite = (beforeText, afterText) => {
+      const a = compact(afterText);
+      const b = compact(beforeText);
+      const ins = compact(text);
+      if (!ins) return false;
+      if (mode === "replace" || !b) return a === ins || a.endsWith(ins);
+      return a.includes(ins) && a.includes(b) && a.length >= b.length + ins.length;
+    };
     try {
+      const beforeSnap = onlyIfEmpty ? null : await this.inspectHostComposer();
+      const beforeText = beforeSnap?.found ? String(beforeSnap.text || "") : "";
       const expr = `(function(txt,opts){
         if(window.__agyDreamSkinV2?.insertPrompt)return window.__agyDreamSkinV2.insertPrompt(txt,opts);
         const box=document.querySelector('[data-testid="agent-input-box"]')||document.querySelector('.surface-composer');
@@ -101,23 +113,145 @@ class HostController {
           return{ok:false,conflict:true,existingPreview:curTrim.slice(0,140),existingLength:curTrim.length};
         }
         try{el.focus?.();}catch{}
+        const payload=(opts.mode==="replace"||!curTrim)?txt:((opts.mode==="append"?"\\n\\n":"\\n")+txt);
         if(isEd){
-          if(opts.mode==="replace"){el.textContent=txt;}
-          else{
-            const payload=(opts.mode==="append"&&curTrim)?("\\n\\n"+txt):txt;
-            let ok=false;try{if(typeof document.execCommand==="function")ok=document.execCommand("insertText",false,payload);}catch{}
-            if(!ok)el.textContent=curTrim?(curRaw+"\\n\\n"+txt):txt;
+          if(typeof window.getSelection==="function"&&typeof document.createRange==="function"){
+            try{
+              const sel=window.getSelection();
+              const r=document.createRange();
+              r.selectNodeContents(el);
+              if(opts.mode!=="replace")r.collapse(false);
+              sel?.removeAllRanges?.();sel?.addRange?.(r);
+            }catch{}
+          }
+          if(typeof ClipboardEvent==="function"&&typeof DataTransfer==="function"){
+            try{
+              const dt=new DataTransfer();dt.setData("text/plain",payload);
+              el.dispatchEvent?.(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:dt}));
+              const afterP=String(el.textContent||"").replace(/[\\u200B-\\u200D\\uFEFF]/g,"").trim();
+              if(afterP.includes(txt.trim()))return{ok:true,method:"paste-event",mode:opts.mode};
+            }catch{}
+          }
+          let ok=false;
+          try{
+            if(opts.mode==="replace"&&curTrim){try{document.execCommand?.("selectAll",false,null);document.execCommand?.("delete",false,null);}catch{}}
+            if(typeof document.execCommand==="function")ok=Boolean(document.execCommand("insertText",false,(opts.mode==="replace"||!curTrim)?txt:payload));
+          }catch{}
+          if(!ok){
+            if(opts.allowDirectFallback===false)return{ok:false,needsCdp:true,isEditable:true,mode:opts.mode,payload,existingLength:curTrim.length,reason:"needs-cdp-input"};
+            el.textContent=(opts.mode==="replace"||!curTrim)?txt:(curRaw+(opts.mode==="append"?"\\n\\n":"\\n")+txt);
           }
         }else{
-          const nv=(opts.mode==="replace"||!curTrim)?txt:(curRaw+"\\n\\n"+txt);
+          const nv=(opts.mode==="replace"||!curTrim)?txt:(curRaw+(opts.mode==="append"?"\\n\\n":"\\n")+txt);
           const proto=el.tagName==="INPUT"?typeof HTMLInputElement!=="undefined"&&HTMLInputElement.prototype:typeof HTMLTextAreaElement!=="undefined"&&HTMLTextAreaElement.prototype;
           const setter=proto&&Object.getOwnPropertyDescriptor(proto,"value")?.set;
-          if(setter)setter.call(el,nv);else el.value=nv;
+          if(setter){try{el._valueTracker?.setValue?.(curRaw);}catch{}setter.call(el,nv);}else el.value=nv;
         }
         try{el.dispatchEvent(new Event("input",{bubbles:true}));}catch{}
         return{ok:true,method:"direct",mode:opts.mode};
-      })(${JSON.stringify(text)},${JSON.stringify({ mode, onlyIfEmpty })})`;
-      return await this.client.evaluate(expr);
+      })(${JSON.stringify(text)},${JSON.stringify({ mode, onlyIfEmpty, allowDirectFallback: !canCdpInput })})`;
+      const evalRes = await this.client.evaluate(expr);
+      if (evalRes?.conflict) return evalRes;
+      if (evalRes?.ok) {
+        if (canCdpInput && beforeSnap?.found) {
+          const check = await this.inspectHostComposer();
+          if (check?.ok && check.found && !verifyWrite(beforeText, check.text)) {
+            // Fall through to CDP Input.insertText below
+          } else {
+            return evalRes;
+          }
+        } else {
+          return evalRes;
+        }
+      }
+      if (!canCdpInput || (!evalRes?.needsCdp && evalRes?.reason === "composer-not-found")) {
+        return evalRes || { ok: false, reason: "eval-failed" };
+      }
+
+      // CDP Input escalation for Lexical / ProseMirror / React-controlled composers
+      const prepExpr = `(function(m){
+        if(window.__agyDreamSkinV2?.prepareComposerSelection)return window.__agyDreamSkinV2.prepareComposerSelection(m);
+        const box=document.querySelector('[data-testid="agent-input-box"]')||document.querySelector('.surface-composer');
+        const el=box&&(box.querySelector('[contenteditable="true"],textarea,input')||((box.getAttribute?.("contenteditable")==="true"||box.tagName==="TEXTAREA")?box:null));
+        if(!el)return{ok:false,reason:"composer-not-found"};
+        try{el.focus?.();}catch{}
+        const isEd=el.getAttribute?.("contenteditable")==="true"||el.isContentEditable;
+        if(isEd&&typeof window.getSelection==="function"&&typeof document.createRange==="function"){
+          const sel=window.getSelection();const r=document.createRange();r.selectNodeContents(el);
+          if(m!=="replace")r.collapse(false);
+          sel?.removeAllRanges?.();sel?.addRange?.(r);
+        }else if(!isEd&&typeof el.setSelectionRange==="function"){
+          const l=String(el.value||"").length;
+          if(m==="replace")el.setSelectionRange(0,l);else el.setSelectionRange(l,l);
+        }
+        return{ok:true,isEditable:isEd};
+      })(${JSON.stringify(mode)})`;
+      const prep = await this.client.evaluate(prepExpr);
+      if (!prep?.ok) return { ok: false, reason: prep?.reason || "composer-not-found" };
+
+      if (mode === "replace" && beforeText.length > 0) {
+        await this.client.send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Backspace",
+          code: "Backspace",
+          windowsVirtualKeyCode: 8,
+          nativeVirtualKeyCode: 8,
+        });
+        await this.client.send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Backspace",
+          code: "Backspace",
+          windowsVirtualKeyCode: 8,
+          nativeVirtualKeyCode: 8,
+        });
+        const afterClear = await this.inspectHostComposer();
+        if (afterClear?.found && afterClear.hasContent) {
+          const selectAllMod = process.platform === "darwin" ? 4 : 2;
+          await this.client.send("Input.dispatchKeyEvent", {
+            type: "keyDown",
+            modifiers: selectAllMod,
+            key: "a",
+            code: "KeyA",
+            windowsVirtualKeyCode: 65,
+            nativeVirtualKeyCode: 65,
+          });
+          await this.client.send("Input.dispatchKeyEvent", {
+            type: "keyUp",
+            modifiers: selectAllMod,
+            key: "a",
+            code: "KeyA",
+            windowsVirtualKeyCode: 65,
+            nativeVirtualKeyCode: 65,
+          });
+          await this.client.send("Input.dispatchKeyEvent", {
+            type: "keyDown",
+            key: "Backspace",
+            code: "Backspace",
+            windowsVirtualKeyCode: 8,
+            nativeVirtualKeyCode: 8,
+          });
+          await this.client.send("Input.dispatchKeyEvent", {
+            type: "keyUp",
+            key: "Backspace",
+            code: "Backspace",
+            windowsVirtualKeyCode: 8,
+            nativeVirtualKeyCode: 8,
+          });
+        }
+        await this.client.evaluate(prepExpr);
+      }
+
+      const afterClearSnap = mode === "replace" ? await this.inspectHostComposer() : beforeSnap;
+      const hasRemaining = Boolean(afterClearSnap?.hasContent);
+      const cdpPayload = evalRes?.payload || ((mode === "replace" || !hasRemaining) ? text : ((mode === "append" ? "\n\n" : "\n") + text));
+      await this.client.send("Input.insertText", { text: cdpPayload });
+      await new Promise((r) => setTimeout(r, 40));
+
+      const afterCdp = await this.inspectHostComposer();
+      if (afterCdp?.ok && afterCdp.found && verifyWrite(beforeText, afterCdp.text)) {
+        return { ok: true, method: "cdp-input", mode };
+      }
+      return { ok: false, reason: "insert-verification-failed", mode };
     } catch (err) {
       return { ok: false, reason: err?.message || "eval-failed" };
     }

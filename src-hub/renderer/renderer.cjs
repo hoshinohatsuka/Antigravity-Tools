@@ -83,10 +83,12 @@
 
   function hexToRgba(hex, alphaPct) {
     if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return hex;
+    const raw = Number(alphaPct ?? 100);
+    if (Number.isFinite(raw) && raw <= 0) return 'transparent';
     const r = parseInt(hex.slice(1, 3), 16);
     const g = parseInt(hex.slice(3, 5), 16);
     const b = parseInt(hex.slice(5, 7), 16);
-    const a = Math.max(0.05, Math.min(1, Number(alphaPct ?? 100) / 100));
+    const a = Math.max(0, Math.min(1, raw / 100));
     return `rgba(${r},${g},${b},${a.toFixed(2)})`;
   }
 
@@ -873,11 +875,17 @@
     const pal = s.uiColorCustomEnabled
       ? (previewTheme === 'dark' ? s.uiPalettes.dark : s.uiPalettes.light)
       : (previewTheme === 'dark' ? skin.presets['dream-violet'].dark : skin.presets['dream-violet'].light);
+    const sA = Number(pal.sidebarAlpha ?? 96);
+    const cA = Number(pal.composerAlpha ?? 72);
+    const rA = Number(pal.readingAlpha ?? 78);
 
-    mockApp.style.setProperty('--p-sidebar', hexToRgba(pal.sidebarBg, pal.sidebarAlpha));
-    mockApp.style.setProperty('--p-workspace', pal.workspaceBg);
-    mockApp.style.setProperty('--p-composer', hexToRgba(pal.composerBg, pal.composerAlpha));
-    mockApp.style.setProperty('--p-reading', s.outputMode === 'glass' ? hexToRgba(pal.readingBg, pal.readingAlpha) : 'transparent');
+    mockApp.style.setProperty('--p-sidebar', hexToRgba(pal.sidebarBg, sA));
+    mockApp.style.setProperty('--p-sidebar-blur', sA <= 0 ? 'none' : 'blur(14px)');
+    mockApp.style.setProperty('--p-workspace', (wallVisible && skin.previewUrl) ? 'transparent' : pal.workspaceBg);
+    mockApp.style.setProperty('--p-composer', hexToRgba(pal.composerBg, cA));
+    mockApp.style.setProperty('--p-composer-blur', cA <= 0 ? 'none' : 'blur(18px)');
+    mockApp.style.setProperty('--p-reading', (s.outputMode === 'glass' && rA > 0) ? hexToRgba(pal.readingBg, rA) : 'transparent');
+    mockApp.style.setProperty('--p-reading-blur', (s.outputMode === 'glass' && rA > 0) ? 'blur(14px)' : 'none');
     mockApp.style.setProperty('--p-accent', pal.accentColor);
     mockApp.style.setProperty('--p-selected', hexToRgba(pal.accentColor, 0.25));
     mockApp.style.setProperty('--p-border', hexToRgba(pal.accentColor, 0.3));
@@ -944,7 +952,7 @@
     const s = data.skin.settings;
     const st = data.skin.status || {};
 
-    $('version-badge').textContent = 'v' + (data.version || '0.5.5');
+    $('version-badge').textContent = 'v' + (data.version || '0.5.6');
     ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
     $('host-title').textContent = st.connected ? (st.applied ? '已接入 Antigravity' : '宿主已连接') : '未检测到宿主';
@@ -1116,6 +1124,18 @@
       $('cat-sound').checked = Boolean(cs.sound);
       $('cat-volume').value = Math.round((cs.volume ?? 0.35) * 100);
       $('cat-vol-out').textContent = Math.round((cs.volume ?? 0.35) * 100) + '%';
+      const lock = cs.dockLock || '';
+      $('cat-dock-left')?.setAttribute('aria-pressed', String(lock === 'left'));
+      $('cat-dock-right')?.setAttribute('aria-pressed', String(lock === 'right'));
+      if ($('cat-undock')) $('cat-undock').disabled = !lock;
+      if ($('cat-dock-lock-note')) {
+        $('cat-dock-lock-note').textContent =
+          lock === 'left'
+            ? '📌 当前已永久停靠左下角，不会乱动（点“取消停靠”后恢复 5~10 分钟轻度移动）'
+            : lock === 'right'
+              ? '📌 当前已永久停靠右下角，不会乱动（点“取消停靠”后恢复 5~10 分钟轻度移动）'
+              : '🐾 当前未停靠锁定：每 5~10 分钟自由轻度移动一次，且始终位于任务栏上方';
+      }
     }
     const act = data.cat?.agentActivity;
     if (act) {
@@ -1845,9 +1865,10 @@
     $('cat-vol-out').textContent = e.target.value + '%';
     applyState(await api.saveCat({ volume: Number(e.target.value) / 100 }));
   };
-  $('cat-dock-left').onclick = () => api.catCommand('dock-left');
-  $('cat-dock-right').onclick = () => api.catCommand('dock-right');
-  $('cat-reset').onclick = () => api.catCommand('reset');
+  $('cat-dock-left').onclick = async () => applyState(await api.catCommand('dock-left'));
+  $('cat-dock-right').onclick = async () => applyState(await api.catCommand('dock-right'));
+  $('cat-undock').onclick = async () => applyState(await api.catCommand('undock'));
+  $('cat-reset').onclick = async () => applyState(await api.catCommand('reset'));
   $('cat-react').onclick = () => api.catCommand('preview-reaction');
   $('cat-open-status').onclick = () => api.catCommand('open-status');
 

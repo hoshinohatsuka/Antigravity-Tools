@@ -48,7 +48,7 @@
       </div>
 
       <div class="rail-footer">
-        <span id="version-badge">v0.5.5</span>
+        <span id="version-badge">v0.5.6</span>
         <span id="saved-toast" role="status"></span>
       </div>
     </nav>
@@ -147,18 +147,18 @@
           <div class="color-grid">
             <div class="color-item">
               <div class="color-head"><span>1. 侧边栏与顶栏底色</span><input type="color" id="col-sidebarBg"></div>
-              <label class="slider-row"><span>不透明度 <output id="out-sidebarAlpha">96%</output></span><input type="range" id="col-sidebarAlpha" min="10" max="100"></label>
+              <label class="slider-row"><span>不透明度 <output id="out-sidebarAlpha">96%</output></span><input type="range" id="col-sidebarAlpha" min="0" max="100"></label>
             </div>
             <div class="color-item">
-              <div class="color-head"><span>2. 主工作区画布底色</span><input type="color" id="col-workspaceBg"></div>
+              <div class="color-head"><span>2. 无壁纸时工作区纯色底（开壁纸时全透）</span><input type="color" id="col-workspaceBg"></div>
             </div>
             <div class="color-item">
-              <div class="color-head"><span>3. 对话输入框毛玻璃底色</span><input type="color" id="col-composerBg"></div>
-              <label class="slider-row"><span>不透明度 <output id="out-composerAlpha">72%</output></span><input type="range" id="col-composerAlpha" min="10" max="100"></label>
+              <div class="color-head"><span>3. 对话输入框毛玻璃底色（0% 时无模糊）</span><input type="color" id="col-composerBg"></div>
+              <label class="slider-row"><span>不透明度 <output id="out-composerAlpha">72%</output></span><input type="range" id="col-composerAlpha" min="0" max="100"></label>
             </div>
             <div class="color-item">
-              <div class="color-head"><span>4. AI 回复阅读卡片底色</span><input type="color" id="col-readingBg"></div>
-              <label class="slider-row"><span>不透明度 <output id="out-readingAlpha">78%</output></span><input type="range" id="col-readingAlpha" min="10" max="100"></label>
+              <div class="color-head"><span>4. AI 回复阅读卡片底色（0% 时无模糊）</span><input type="color" id="col-readingBg"></div>
+              <label class="slider-row"><span>不透明度 <output id="out-readingAlpha">78%</output></span><input type="range" id="col-readingAlpha" min="0" max="100"></label>
             </div>
             <div class="color-item">
               <div class="color-head"><span>5. 强调色 / 选中高亮与边框</span><input type="color" id="col-accentColor"></div>
@@ -540,11 +540,13 @@
           <label class="toggle compact"><span>互动音效</span><input type="checkbox" id="cat-sound"></label>
           <label class="slider-row"><span>音量 <output id="cat-vol-out">35%</output></span><input id="cat-volume" type="range" min="0" max="100" value="35"></label>
           <div class="row" style="margin-top:8px">
-            <button id="cat-dock-left" class="btn-sm">停靠左下</button>
-            <button id="cat-dock-right" class="btn-sm">停靠右下</button>
+            <button id="cat-dock-left" class="btn-sm">📌 永久停靠左下</button>
+            <button id="cat-dock-right" class="btn-sm">📌 永久停靠右下</button>
+            <button id="cat-undock" class="btn-sm">🔓 取消停靠</button>
             <button id="cat-reset" class="btn-sm">重置位置</button>
             <button id="cat-react" class="btn-sm">触发彩蛋表情</button>
           </div>
+          <small id="cat-dock-lock-note" class="hint" style="display:block;margin-top:6px"></small>
         </div>
 
         <div class="card">

@@ -501,12 +501,12 @@ function sanitizePalette(input, defaults) {
   const src = input && typeof input === "object" ? input : {};
   return {
     sidebarBg: sanitizeHex(src.sidebarBg, defaults.sidebarBg),
-    sidebarAlpha: Math.round(finite(src.sidebarAlpha, defaults.sidebarAlpha, 10, 100)),
+    sidebarAlpha: Math.round(finite(src.sidebarAlpha, defaults.sidebarAlpha, 0, 100)),
     workspaceBg: sanitizeHex(src.workspaceBg, defaults.workspaceBg),
     composerBg: sanitizeHex(src.composerBg, defaults.composerBg),
-    composerAlpha: Math.round(finite(src.composerAlpha, defaults.composerAlpha, 10, 100)),
+    composerAlpha: Math.round(finite(src.composerAlpha, defaults.composerAlpha, 0, 100)),
     readingBg: sanitizeHex(src.readingBg, defaults.readingBg),
-    readingAlpha: Math.round(finite(src.readingAlpha, defaults.readingAlpha, 10, 100)),
+    readingAlpha: Math.round(finite(src.readingAlpha, defaults.readingAlpha, 0, 100)),
     accentColor: sanitizeHex(src.accentColor, defaults.accentColor),
     textColorEnabled: bool(src.textColorEnabled, defaults.textColorEnabled),
     textColor: sanitizeHex(src.textColor, defaults.textColor),

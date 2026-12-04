@@ -1245,3 +1245,170 @@ test("comprehensive Settings translation, light/dark composer popover adaptation
  assert.equal(refs['Manage your notification preferences.'].textContent,'Manage your notification preferences.');
  assert.equal(opt.textContent,'Sound');
 });
+
+
+test("Settings translation covers all screenshot tabs, multi-sentence quotas and keeps proper nouns",()=>{
+ const {buildTranslationPayload,translateText}=require("../src/domain/i18n-catalog.cjs");
+ for(const lang of ["zh-CN","zh-TW","ja","ko"]){
+  const pl=buildTranslationPayload(lang);
+  assert.equal(translateText("Background",pl),lang==="ko"?"배경":"背景");
+  assert.ok(translateText("Code Preview ›",pl)?.endsWith(" ›"));
+  assert.ok(translateText("Advanced Settings ›",pl)?.endsWith(" ›"));
+  assert.ok(translateText("Five Hour Limit Remaining",pl));
+  assert.ok(translateText("Claude and GPT models",pl));
+  assert.ok(translateText("Open links in",pl));
+  assert.ok(translateText("Change…",pl));
+  assert.ok(translateText("Browser actuation rules",pl));
+  assert.ok(translateText("Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens.",pl));
+ }
+ const zh=buildTranslationPayload("zh-CN");
+ const quotaTwo=translateText("You have hit your weekly limit, it refreshes in 2 days, 22 hours. If on a supported paid plan, you can use AI credits in the interim or upgrade to a higher tier.",zh);
+ assert.match(quotaTwo,/2 天 22 小时/);
+ assert.match(quotaTwo,/AI 积分抵扣/);
+ assert.equal(/[a-z]{4,}/i.test(quotaTwo.replace(/AI/g,"")),false,"both sentences must be translated");
+ for(const noun of ["Antigravity","Google Sans","Turbo","Gemini 4 Neon Experimental"]){
+  assert.equal(translateText(noun,zh),null);
+ }
+});
+
+test("0% palette opacity disables fill and blur while wallpaper mode keeps form/workspace transparent",async()=>{
+ const {installTheme}=require("../src/host/theme.cjs");
+ const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),"dream-zero-alpha-")),"settings.json");
+ const s=new DreamSkinSettings(file);
+ s.update({
+  uiColorCustomEnabled:true,
+  uiPalettes:{
+   dark:{sidebarAlpha:0,composerAlpha:0,readingAlpha:0,workspaceBg:"#112233",sidebarBg:"#223344",composerBg:"#334455",readingBg:"#445566"},
+   light:{sidebarAlpha:-5,composerAlpha:0,readingAlpha:0},
+  },
+ });
+ assert.equal(s.get("uiPalettes").dark.sidebarAlpha,0);
+ assert.equal(s.get("uiPalettes").dark.composerAlpha,0);
+ assert.equal(s.get("uiPalettes").dark.readingAlpha,0);
+ assert.equal(s.get("uiPalettes").light.sidebarAlpha,0);
+
+ function makeNode(nodeType,tag){
+  const attrs=new Map(),children=[],childNodes=[],cls=new Set(),styleProps={},stylePrios={};
+  const n={
+   nodeType,tagName:nodeType===1?tag.toUpperCase():undefined,isConnected:true,children,childNodes,parentElement:null,
+   id:"",className:"",rect:{left:0,top:0,width:1200,height:800},
+   style:{
+    setProperty(k,v,p=""){styleProps[k]=String(v);stylePrios[k]=p?String(p):"";},
+    getPropertyValue:k=>styleProps[k]||"",
+    getPropertyPriority:k=>stylePrios[k]||"",
+    removeProperty(k){delete styleProps[k];delete stylePrios[k];},
+   },
+   classList:{add:c=>cls.add(c),remove:c=>cls.delete(c),contains:c=>cls.has(c),toggle:(c,f)=>{const next=f===undefined?!cls.has(c):Boolean(f);if(next)cls.add(c);else cls.delete(c);return next;}},
+   setAttribute(k,v){attrs.set(k,String(v));if(k==="id")this.id=String(v);if(k==="class"){this.className=String(v);for(const c of String(v).split(/\s+/).filter(Boolean))cls.add(c);}},
+   getAttribute:k=>attrs.get(k)??null,hasAttribute:k=>attrs.has(k),removeAttribute(k){attrs.delete(k);},
+   matches(sel){return String(sel).split(",").some(part=>{let p=part.trim().replace(/:not\([^)]+\)/g,"");if(!p)return true;if(p.startsWith("."))return cls.has(p.slice(1));const eq=p.match(/^\[([^=\]]+)(?:=['"]?([^'"\]]+)['"]?)?\]$/);if(eq)return eq[2]!==undefined?this.getAttribute(eq[1])===eq[2]:this.hasAttribute(eq[1]);return this.tagName===p.toUpperCase();});},
+   closest(sel){let cur=this;while(cur){if(cur.nodeType===1&&cur.matches(sel))return cur;cur=cur.parentElement;}return null;},
+   contains:node=>node===n||children.some(c=>c.contains(node)),
+   querySelector:sel=>n.querySelectorAll(sel)[0]||null,
+   querySelectorAll(sel){const out=[];const w=c=>{for(const ch of c.children){if(ch.matches(sel))out.push(ch);w(ch);}};w(n);return out;},
+   getBoundingClientRect(){return this.rect;},
+   append(...nodes){for(const ch of nodes){ch.parentElement=this;childNodes.push(ch);if(ch.nodeType===1)children.push(ch);}},
+   prepend(...nodes){for(let i=nodes.length-1;i>=0;i--){const ch=nodes[i];ch.parentElement=this;childNodes.unshift(ch);if(ch.nodeType===1)children.unshift(ch);}},
+   remove(){this.isConnected=false;},
+  };
+  return n;
+ }
+ const docEl=makeNode(1,"html");docEl.setAttribute("data-theme","dark");
+ const head=makeNode(1,"head"),body=makeNode(1,"body"),root=makeNode(1,"div");root.id="root";
+ const sheet=makeNode(1,"div");sheet.setAttribute("class","agy-sheet");sheet.rect={left:180,top:40,width:1020,height:760};
+ const hugeForm=makeNode(1,"form");hugeForm.rect={left:220,top:100,width:820,height:540};
+ const compBox=makeNode(1,"div");compBox.setAttribute("data-testid","agent-input-box");compBox.rect={left:260,top:620,width:680,height:64};
+ sheet.append(hugeForm,compBox);root.append(sheet);body.append(root);docEl.append(head,body);
+ const findById=(node,id)=>{if(node.id===id)return node;for(const ch of node.children){const h=findById(ch,id);if(h)return h;}return null;};
+ const win={navigator:{userAgent:"Antigravity/2.0"},Image:class{decode(){return Promise.resolve();}}};win.window=win;
+ win.document={body,head,documentElement:docEl,hidden:false,createElement:t=>makeNode(1,t),getElementById:id=>findById(docEl,id),querySelector:s=>docEl.querySelector(s),querySelectorAll:s=>docEl.querySelectorAll(s)};
+ const fn=vm.runInNewContext("("+installTheme.toString()+")",{
+  window:win,navigator:win.navigator,document:win.document,innerHeight:800,innerWidth:1200,Image:win.Image,
+  MutationObserver:class{observe(){}disconnect(){}takeRecords(){return [];}},ResizeObserver:class{observe(){}disconnect(){}},
+  getComputedStyle:()=>({backgroundColor:"rgb(18, 18, 28)",backgroundImage:"none",colorScheme:"dark"}),
+  setTimeout,clearTimeout,
+ });
+ await fn({
+  owner:"zero-test",skinEnabled:true,wallpaperEnabled:true,outputMode:"glass",
+  image:"data:image/png;base64,iVBORw0KGgo=",uiColorCustomEnabled:true,uiPalettes:s.get("uiPalettes"),
+ });
+ assert.equal(docEl.classList.contains("agy-wallpaper-on"),true);
+ assert.equal(body.style.getPropertyValue("--agy-ui-surface"),"transparent");
+ assert.equal(body.style.getPropertyValue("--agy-ui-sidebar-bg-img"),"none");
+ assert.equal(body.style.getPropertyValue("--agy-ui-glass"),"none");
+ assert.equal(body.style.getPropertyValue("--agy-ui-reading"),"transparent");
+ assert.equal(body.style.getPropertyValue("--agy-ui-reading-glass"),"none");
+ assert.equal(body.style.getPropertyValue("--agy-chrome-blur"),"none");
+ assert.equal(body.style.getPropertyValue("--agy-composer-blur"),"none");
+ assert.equal(body.style.getPropertyValue("--agy-reading-blur"),"none");
+ const styleEl=win.document.getElementById("agy-dream-style-v2");
+ assert.ok(styleEl.textContent.includes("html.agy-dream-active-v2.agy-wallpaper-on :is([data-agy-dream-root],.agy-sheet) { --background:transparent!important; }"));
+ assert.equal(hugeForm.hasAttribute("data-agy-dream-card"),false,"large <form> must never be fogged as a composer card");
+ assert.equal(hugeForm.hasAttribute("data-agy-dream-clear"),true);
+ assert.equal(compBox.hasAttribute("data-agy-dream-card"),true);
+ win.__agyDreamSkinV2.destroy();
+ assert.equal(docEl.classList.contains("agy-wallpaper-on"),false);
+});
+
+test("HostController.insertPromptToHost escalates append & replace via CDP Input.insertText and verifies write",async()=>{
+ const sent=[];
+ let editorParagraphs=["old draft line"];
+ let rejectCdp=false;
+ const makeClient=()=>({
+  closed:false,
+  async send(method,params){
+   sent.push({method,params});
+   if(rejectCdp)return {};
+   if(method==="Input.dispatchKeyEvent"&&params?.type==="keyDown"&&params?.key==="Backspace"){
+    editorParagraphs=[];
+   }else if(method==="Input.insertText"){
+    const lines=String(params.text||"").split(/\n+/).filter(Boolean);
+    if(editorParagraphs.length===0)editorParagraphs=lines;
+    else editorParagraphs=[...editorParagraphs,...lines];
+   }
+   return {};
+  },
+  async evaluate(expression){
+   if(expression.includes("inspectComposer")||expression.includes("curText")||expression.includes("text=chunks.join")||expression.includes("hasContent")){
+    const joined=editorParagraphs.join("");
+    return {ok:true,found:true,hasContent:joined.length>0,text:joined,length:joined.length,preview:joined.slice(0,140),tag:"DIV"};
+   }
+   if(expression.includes("prepareComposerSelection")){
+    return {ok:true,isEditable:true};
+   }
+   if(expression.includes("insertPrompt")){
+    const isReplace=expression.includes('"mode":"replace"');
+    return {
+     ok:false,
+     needsCdp:true,
+     isEditable:true,
+     mode:isReplace?"replace":"append",
+     payload:isReplace?"line one\n\nline two":"\n\nappended block",
+     existingLength:editorParagraphs.join("").length,
+     tag:"DIV",
+     reason:"needs-cdp-input",
+    };
+   }
+   return {ok:true};
+  },
+  close(){this.closed=true;}
+ });
+ const hc=new HostController({payload:s=>s},()=>{},{discover:async()=>null});
+ hc.client=makeClient();
+ const appRes=await hc.insertPromptToHost("appended block",{mode:"append"});
+ assert.equal(appRes.ok,true);
+ assert.equal(appRes.method,"cdp-input");
+ assert.deepEqual(editorParagraphs,["old draft line","appended block"]);
+ assert.ok(sent.some(x=>x.method==="Input.insertText"&&x.params.text==="\n\nappended block"));
+
+ const repRes=await hc.insertPromptToHost("line one\n\nline two",{mode:"replace"});
+ assert.equal(repRes.ok,true);
+ assert.equal(repRes.method,"cdp-input");
+ assert.deepEqual(editorParagraphs,["line one","line two"]);
+ assert.ok(sent.some(x=>x.method==="Input.dispatchKeyEvent"&&x.params.key==="Backspace"));
+
+ rejectCdp=true;
+ const failRes=await hc.insertPromptToHost("wont land",{mode:"replace"});
+ assert.equal(failRes.ok,false);
+ assert.equal(failRes.reason,"insert-verification-failed");
+});

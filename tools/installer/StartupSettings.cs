@@ -11,7 +11,7 @@ internal static class StartupSettings {
  public static string AppVersion {
   get {
    var attr=(System.Reflection.AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(StartupSettings).Assembly,typeof(System.Reflection.AssemblyInformationalVersionAttribute));
-   return attr!=null&&!String.IsNullOrEmpty(attr.InformationalVersion)?attr.InformationalVersion:"0.5.5";
+   return attr!=null&&!String.IsNullOrEmpty(attr.InformationalVersion)?attr.InformationalVersion:"0.5.6";
   }
  }
  const string RunKey="Software\\Microsoft\\Windows\\CurrentVersion\\Run";

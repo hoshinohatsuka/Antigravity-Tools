@@ -83,3 +83,16 @@ test('explicit host docking stays at the same side after resizing',()=>{
  assert.equal(side==='left'?p.visualX:p.visualX+p.scale,side==='left'?area.x:area.x+area.width);
  }
 });
+
+test('clampRectToWorkArea keeps cat placement above Windows taskbar and pickRoamDelayMs stays in 5-10 min band',()=>{
+ const {clampRectToWorkArea,pickRoamDelayMs}=require('../src/domain/host-visibility.cjs');
+ const hostBounds={x:0,y:0,width:1920,height:1088};
+ const workArea={x:0,y:0,width:1920,height:1040};
+ assert.deepEqual(clampRectToWorkArea(hostBounds,workArea),workArea);
+ const p=hostPlacement({kind:'host',bounds:hostBounds},220,0,0,'right',workArea);
+ assert.ok(p);
+ assert.ok(p.bounds.y+p.bounds.height<=workArea.y+workArea.height,'cat bottom must never extend below taskbar workArea');
+ assert.equal(pickRoamDelayMs(5,10,()=>0),300000);
+ assert.equal(pickRoamDelayMs(5,10,()=>0.5),450000);
+ assert.equal(pickRoamDelayMs(5,10,()=>1),600000);
+});

@@ -784,9 +784,24 @@ if (!app.requestSingleInstanceLock()) {
             checked: Boolean(catSnap?.settings?.clickThrough),
             click: () => { catService.apply({ clickThrough: !catSnap?.settings?.clickThrough }); },
           },
-          { label: '停靠左下角', click: () => catService.dock('left') },
-          { label: '停靠右下角', click: () => catService.dock('right') },
-          { label: '重置位置', click: () => catService.reset() },
+          {
+            label: '📌 永久停靠左下角',
+            type: 'checkbox',
+            checked: catSnap?.settings?.dockLock === 'left',
+            click: () => { catService.dock('left'); rebuildTrayMenu(); },
+          },
+          {
+            label: '📌 永久停靠右下角',
+            type: 'checkbox',
+            checked: catSnap?.settings?.dockLock === 'right',
+            click: () => { catService.dock('right'); rebuildTrayMenu(); },
+          },
+          {
+            label: '🔓 取消停靠（5~10 分钟自由移动）',
+            enabled: Boolean(catSnap?.settings?.dockLock),
+            click: () => { catService.undock(); rebuildTrayMenu(); },
+          },
+          { label: '重置位置', click: () => { catService.reset(); rebuildTrayMenu(); } },
         ],
       },
       {
@@ -1310,12 +1325,14 @@ if (!app.requestSingleInstanceLock()) {
     if (!trustedHub(e)) return null;
     if (cmd === 'dock-left') catService.dock('left');
     else if (cmd === 'dock-right') catService.dock('right');
+    else if (cmd === 'undock') catService.undock();
     else if (cmd === 'reset') catService.reset();
     else if (cmd === 'preview-reaction') catService.previewReaction();
     else if (cmd === 'quota-refresh') catService.openNativeQuota();
     else if (cmd === 'refresh') catService.refresh();
     else if (cmd === 'open-context') catService.openContextPage();
     else if (cmd === 'open-status') catService.openStatusPage();
+    if (['dock-left', 'dock-right', 'undock', 'reset'].includes(cmd)) rebuildTrayMenu();
     return buildFullSnapshot();
   });
 

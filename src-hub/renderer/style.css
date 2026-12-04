@@ -207,6 +207,8 @@ textarea { resize: vertical; line-height: 1.5; }
 .btn-primary { background: var(--accent-strong); border-color: var(--accent); color: #fff; }
 .btn-primary:hover { background: #7c3aed; }
 .btn-sm { padding: 4px 9px; font-size: 11px; }
+.btn-sm[aria-pressed="true"] { background: var(--accent-strong); border-color: var(--accent); color: #fff; }
+.btn-sm:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-danger { background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
 .btn-danger:hover { background: rgba(244, 63, 94, 0.28); }
 .btn-warn { background: rgba(245, 158, 11, 0.2); border-color: rgba(251, 191, 36, 0.52); color: #fde68a; }
@@ -420,6 +422,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .mock-app[data-theme="dark"] { color: #f3ecff; }
 .mock-sidebar {
   background: var(--p-sidebar, #211e2d);
+  backdrop-filter: var(--p-sidebar-blur, none);
   border-right: 1px solid var(--p-border, rgba(185, 155, 234, 0.25));
   padding: 14px 10px;
   display: flex;
@@ -492,7 +495,7 @@ textarea { resize: vertical; line-height: 1.5; }
 }
 .mock-composer {
   background: var(--p-composer, rgba(49, 40, 66, 0.72));
-  backdrop-filter: blur(18px);
+  backdrop-filter: var(--p-composer-blur, blur(18px));
   border: 1px solid var(--p-border, rgba(185, 155, 234, 0.3));
   border-radius: 18px;
   padding: 16px 18px;
@@ -516,7 +519,7 @@ textarea { resize: vertical; line-height: 1.5; }
   padding: 14px 16px;
   border-radius: 14px;
   background: var(--p-reading, transparent);
-  backdrop-filter: blur(14px);
+  backdrop-filter: var(--p-reading-blur, none);
   border: 1px solid var(--p-border, transparent);
 }
 .mock-bubble p { margin: 6px 0 0; line-height: 1.55; }

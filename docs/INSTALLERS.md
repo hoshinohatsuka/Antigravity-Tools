@@ -1,6 +1,6 @@
 # Windows 一体化安装包说明 (`Antigravity-Tools-Setup-<version>-x64.exe`)
 
-v0.4.x 起，套件由过去的双独立安装包升级为**单文件一体化 Windows x64 安装包**（当前版本：`Antigravity-Tools-Setup-0.5.5-x64.exe`），共享同一份 Electron 运行时与 `AntigravityTools.exe` 11 舱室主控中心，同时覆盖「织梦皮肤 + BetterGravity 增强页 + 设置页全量四语翻译 + 输入框谷歌流光光晕 + 次元实验室沙盘 + 星语猫娘 + 哈基米桌宠 + 可选 `/hachimi` Antigravity 插件」。安装器、启动设置与宿主连接助手源码位于 `tools/installer/`，使用 Windows 自带 .NET Framework C# 编译器构建。
+v0.4.x 起，套件由过去的双独立安装包升级为**单文件一体化 Windows x64 安装包**（当前版本：`Antigravity-Tools-Setup-0.5.6-x64.exe`），共享同一份 Electron 运行时与 `AntigravityTools.exe` 11 舱室主控中心，同时覆盖「织梦皮肤 + BetterGravity 增强页 + 设置页全量四语翻译 + 输入框谷歌流光光晕 + 次元实验室沙盘 + 星语猫娘 + 哈基米桌宠 + 可选 `/hachimi` Antigravity 插件」。安装器、启动设置与宿主连接助手源码位于 `tools/installer/`，使用 Windows 自带 .NET Framework C# 编译器构建。
 
 ## 构建与校验
 

@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.5.6 · 全设置页与注释深度汉化、壁纸工作区全透/0%无模糊、星语猫娘永久停靠与防任务栏遮挡、CDP 安全追加覆盖 / 2026-12-04
+
+- **全面设置页与说明注释翻译（保留专有名词）**：修正 `"Background"` 误译（改译 `"背景"`），补全通用、应用、外观、快捷键、配额（`Orchestrator`、`Five Hour Limit Remaining`、`Claude and GPT models`、动态刷新时长、多句提示）与内置浏览器等全部设置页面与辅助说明注释的四语翻译，同时保留 `Antigravity`、`Google Sans`、`Turbo`、`Gemini`、`Claude`、`GPT`、`Google AI Ultra` 等专有名词不翻译。
+- **工作区壁纸全透 & 尊重 `0%` 不透明度零模糊**：启用壁纸后主题色仅作用于左侧边栏与顶部栏，项目工作区画布保持完全透明、不再受裸 `form` 与背景层糊住；仅用户输入框与 AI 回复卡片应用磨砂玻璃，并将拾色器不透明度下限降至 `0%`（选择 `0%` 时完全透明且 `backdrop-filter: none` 绝不模糊壁纸）。
+- **修复「追加到末尾」与「覆盖原内容」失效**：为 `theme.cjs` 与 `HostController.insertPromptToHost` 增加精确选区、合成粘贴事件与 CDP `Input.dispatchKeyEvent` + `Input.insertText` 升级链路及写入后回读校验，确保向 Antigravity 富文本输入框追加/覆盖指令真实落框。
+- **星语猫娘桌宠防遮挡任务栏、永久停靠锁定与 5~10 分钟移动**：新增 `clampRectToWorkArea()` 严格裁切至 Windows `workArea` 上方；新增左/右下角永久停靠锁定（`dockLock`）与「取消停靠」按钮及托盘控制，锁定时稳固静止绝不乱跑，解锁后按 5~10 分钟随机间隔轻度移动。
+
 ## 0.5.5 · Settings 设置页全量翻译、BetterGravity 独立菜单、星尘扭蛋修复、RTS 防覆盖保护与输入框谷歌流光 / 2026-12-04
 
 - **Setting 设置界面全面翻译**：补全 `Notifications`、`Models & Usage`、动态订阅方案（`Your plan: Google AI Ultra` 等）、`Enable AI credit overages` 长说明、`Orchestrator Settings` 多句文案与 `<select>/<option>` 选项的四语实时翻译，句长放宽至 520 字符并支持关闭即还原。

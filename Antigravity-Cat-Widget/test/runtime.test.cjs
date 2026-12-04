@@ -119,7 +119,7 @@ test("suite package versions stay synchronized, installers avoid hardcoded old D
  const hachimiSrcPkg=require("../../Antigravity-Hachimi-Pet/src-app/package.json");
  const hachimiPluginPkg=require("../../Antigravity-Hachimi-Pet/plugin/plugin.json");
  const hachimiAppPkg=require("../../Antigravity-Hachimi-Pet/plugin/app/package.json");
- assert.equal(rootPkg.version,"0.5.5");
+ assert.equal(rootPkg.version,"0.5.6");
  assert.equal(widgetPkg.version,rootPkg.version);
  assert.equal(skinPkg.version,rootPkg.version);
  assert.equal(hachimiSrcPkg.version,rootPkg.version);
@@ -134,7 +134,7 @@ test("suite package versions stay synchronized, installers avoid hardcoded old D
  const startupCs=fs.readFileSync(path.resolve(__dirname,"../../tools/installer/StartupSettings.cs"),"utf8");
  assert.ok(setupCs.includes("StartupSettings.AppVersion"));
  assert.ok(!setupCs.includes('"DisplayVersion","0.2.13"'));
- assert.ok(startupCs.includes('"0.5.5"'));
+ assert.ok(startupCs.includes('"0.5.6"'));
 });
 
 test("strict local date validation rejects nonexistent calendar dates without rolling over",()=>{
@@ -197,4 +197,23 @@ test("multi-day usage ledger aggregates ranges with _byDate index, propagates nu
  const fixedSnap=ledger.getSnapshot(7,"");
  assert.equal(fixedSnap.multiDayPartial,false);
  assert.equal(fixedSnap.multiDayTokens.total,105);
+});
+
+test("dockLock permanent corner settings and 5-10 min roam interval persist and sanitize safely",()=>{
+ const file=path.join(tmp(),"settings-dock.json");
+ const s=new SettingsManager(file);
+ assert.equal(s.get("dockLock"),"");
+ assert.equal(s.get("roamMinMinutes"),5);
+ assert.equal(s.get("roamMaxMinutes"),10);
+ s.update({dockLock:"right",roamMinMinutes:6,roamMaxMinutes:12});
+ const reloaded=new SettingsManager(file);
+ assert.equal(reloaded.get("dockLock"),"right");
+ assert.equal(reloaded.get("roamMinMinutes"),6);
+ assert.equal(reloaded.get("roamMaxMinutes"),12);
+ s.update({dockLock:"top",roamMinMinutes:0,roamMaxMinutes:1});
+ assert.equal(s.get("dockLock"),"");
+ assert.equal(s.get("roamMinMinutes"),1);
+ assert.equal(s.get("roamMaxMinutes"),1);
+ s.update({dockLock:"left"});
+ assert.equal(new SettingsManager(file).get("dockLock"),"left");
 });
