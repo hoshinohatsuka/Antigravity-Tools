@@ -8,14 +8,13 @@
 const { BrowserWindow, screen, ipcMain, dialog } = require("electron");
 const path = require("node:path");
 const { scanWorkspaceGraph } = require("../../shared/repo-graph-scanner.cjs");
-const { RTS_MISSIONS, buildRtsTacticalPrompt } = require("./rts-missions.cjs");
 
 function createPixelRtsService(options = {}) {
   let enabled = Boolean(options.enabled);
   let expanded = Boolean(options.expanded);
   let workspaceDir = options.workspaceDir || path.resolve(__dirname, "../..");
   const onStateChange = typeof options.onStateChange === "function" ? options.onStateChange : () => {};
-  const onDispatchPrompt = typeof options.onDispatchPrompt === "function" ? options.onDispatchPrompt : async () => ({ ok: false });
+  const onOpenHubDispatch = typeof options.onOpenHubDispatch === "function" ? options.onOpenHubDispatch : () => {};
   const onRequestClose = typeof options.onRequestClose === "function" ? options.onRequestClose : () => {};
 
   let win = null;
@@ -37,7 +36,6 @@ function createPixelRtsService(options = {}) {
       enabled,
       expanded,
       workspaceDir,
-      missions: RTS_MISSIONS,
       graph: cachedGraph,
     };
   }
@@ -90,16 +88,10 @@ function createPixelRtsService(options = {}) {
       }
       return getSnapshot();
     });
-    ipcMain.handle("rts:dispatch-mission", async (e, payload = {}) => {
-      if (!trustedSender(e)) return null;
-      const built = buildRtsTacticalPrompt({
-        districtId: payload.districtId,
-        missionId: payload.missionId,
-        squad: payload.squad,
-      });
-      if (!built.ok) return { ok: false, error: built.error };
-      const res = await onDispatchPrompt(built.prompt, built);
-      return { ok: true, built, delivery: res };
+    ipcMain.handle("rts:open-hub-dispatch", (e, districtId) => {
+      if (!trustedSender(e)) return false;
+      onOpenHubDispatch(String(districtId || ""));
+      return true;
     });
     ipcMain.handle("rts:close", (e) => {
       if (!trustedSender(e)) return false;
@@ -194,6 +186,11 @@ function createPixelRtsService(options = {}) {
     setEnabled,
     setExpanded,
     setWorkspace,
+    rescan: () => {
+      const g = refreshGraph();
+      pushState();
+      return g;
+    },
     isEnabled: () => enabled,
     isExpanded: () => expanded,
     getWindow: () => win,

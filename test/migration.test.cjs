@@ -90,8 +90,8 @@ test('buildIcons produces a valid 7-frame Windows ICO and crisp PNGs from the br
   assert.deepEqual(ico.subarray(firstOffset, firstOffset + 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 });
 
-test('sanitizeHubConfig accepts all 10 tabs including enhance & labs, and ensureToolsDataDir prepares themes, prompts & labs paths', () => {
-  for (const tab of ['wallpaper', 'colors', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']) {
+test('sanitizeHubConfig accepts all 11 tabs including bettergravity, enhance & labs, and ensureToolsDataDir prepares themes, prompts & labs paths', () => {
+  for (const tab of ['wallpaper', 'colors', 'bettergravity', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']) {
     assert.equal(sanitizeHubConfig({ activeTab: tab }).activeTab, tab);
   }
   assert.equal(sanitizeHubConfig({ activeTab: 'nonexistent-tab' }).activeTab, 'wallpaper');

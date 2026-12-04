@@ -53,29 +53,70 @@ class HostController {
     } catch {}
   }
 
-  async insertPromptToHost(text) {
+  async inspectHostComposer() {
+    if (!this.client || this.client.closed) {
+      return { ok: false, found: false, hasContent: false, text: "", length: 0, preview: "", reason: "disconnected" };
+    }
+    try {
+      const expr = `(()=>{
+        if(window.__agyDreamSkinV2?.inspectComposer)return window.__agyDreamSkinV2.inspectComposer();
+        const box=document.querySelector('[data-testid="agent-input-box"]')||document.querySelector('.surface-composer');
+        const pool=box?[box,...box.querySelectorAll('[contenteditable="true"],textarea,input')]:[...document.querySelectorAll('[contenteditable="true"],textarea')];
+        let el=null;
+        for(const cand of pool){
+          if(!cand||cand.closest?.('[data-agy-tools-ui],#agy-dream-wallpaper-v2'))continue;
+          const tag=cand.tagName||'';
+          if(cand.getAttribute?.('contenteditable')==='true'||cand.isContentEditable||tag==='TEXTAREA'||tag==='INPUT'){el=cand;break;}
+        }
+        if(!el)return{ok:false,found:false,hasContent:false,text:"",length:0,preview:"",reason:"composer-not-found"};
+        const isEd=el.getAttribute?.('contenteditable')==='true'||el.isContentEditable;
+        let text="";
+        if(!isEd){text=String(el.value||"").replace(/[\\u200B-\\u200D\\uFEFF]/g,"").trim();}
+        else{text=String(el.textContent||"").replace(/[\\u200B-\\u200D\\uFEFF]/g,"").trim();}
+        return{ok:true,found:true,hasContent:text.length>0,text,length:text.length,preview:text.slice(0,140),tag:el.tagName||"DIV"};
+      })()`;
+      const res = await this.client.evaluate(expr);
+      return res || { ok: false, found: false, hasContent: false, text: "", length: 0, preview: "", reason: "eval-empty" };
+    } catch (err) {
+      return { ok: false, found: false, hasContent: false, text: "", length: 0, preview: "", reason: err?.message || "eval-failed" };
+    }
+  }
+
+  async insertPromptToHost(text, options = {}) {
     if (!this.client || this.client.closed || typeof text !== "string" || !text.trim()) {
       return { ok: false, reason: "disconnected" };
     }
+    const mode = ["fill", "append", "replace"].includes(options?.mode) ? options.mode : "fill";
+    const onlyIfEmpty = Boolean(options?.onlyIfEmpty);
     try {
-      const expr = `(function(txt){
-        if(window.__agyDreamSkinV2?.insertPrompt)return window.__agyDreamSkinV2.insertPrompt(txt);
+      const expr = `(function(txt,opts){
+        if(window.__agyDreamSkinV2?.insertPrompt)return window.__agyDreamSkinV2.insertPrompt(txt,opts);
         const box=document.querySelector('[data-testid="agent-input-box"]')||document.querySelector('.surface-composer');
         const el=box&&(box.querySelector('[contenteditable="true"],textarea,input')||((box.getAttribute?.("contenteditable")==="true"||box.tagName==="TEXTAREA")?box:null));
         if(!el)return{ok:false,reason:"composer-not-found"};
+        const isEd=el.getAttribute?.("contenteditable")==="true"||el.isContentEditable;
+        const curRaw=isEd?String(el.textContent||""):String(el.value||"");
+        const curTrim=curRaw.replace(/[\\u200B-\\u200D\\uFEFF]/g,"").trim();
+        if(opts.onlyIfEmpty&&curTrim.length>0){
+          return{ok:false,conflict:true,existingPreview:curTrim.slice(0,140),existingLength:curTrim.length};
+        }
         try{el.focus?.();}catch{}
-        if(el.getAttribute?.("contenteditable")==="true"||el.isContentEditable){
-          let ok=false;try{if(typeof document.execCommand==="function")ok=document.execCommand("insertText",false,txt);}catch{}
-          if(!ok)el.textContent=el.textContent?(el.textContent+"\\n"+txt):txt;
+        if(isEd){
+          if(opts.mode==="replace"){el.textContent=txt;}
+          else{
+            const payload=(opts.mode==="append"&&curTrim)?("\\n\\n"+txt):txt;
+            let ok=false;try{if(typeof document.execCommand==="function")ok=document.execCommand("insertText",false,payload);}catch{}
+            if(!ok)el.textContent=curTrim?(curRaw+"\\n\\n"+txt):txt;
+          }
         }else{
-          const cur=String(el.value||"");
-          const nv=cur?(cur+"\\n"+txt):txt;
-          const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")?.set;
+          const nv=(opts.mode==="replace"||!curTrim)?txt:(curRaw+"\\n\\n"+txt);
+          const proto=el.tagName==="INPUT"?typeof HTMLInputElement!=="undefined"&&HTMLInputElement.prototype:typeof HTMLTextAreaElement!=="undefined"&&HTMLTextAreaElement.prototype;
+          const setter=proto&&Object.getOwnPropertyDescriptor(proto,"value")?.set;
           if(setter)setter.call(el,nv);else el.value=nv;
         }
         try{el.dispatchEvent(new Event("input",{bubbles:true}));}catch{}
-        return{ok:true,method:"direct"};
-      })(${JSON.stringify(text)})`;
+        return{ok:true,method:"direct",mode:opts.mode};
+      })(${JSON.stringify(text)},${JSON.stringify({ mode, onlyIfEmpty })})`;
       return await this.client.evaluate(expr);
     } catch (err) {
       return { ok: false, reason: err?.message || "eval-failed" };
@@ -238,7 +279,8 @@ class HostController {
         settings.willowSlimScrollbar ||
         settings.timelineRailEnabled ||
         settings.composerQuickBtnEnabled ||
-        settings.shaderEnabled
+        settings.shaderEnabled ||
+        settings.composerGlowEnabled
       );
       if (!hostModActive) {
         if (current.themed && current.owner === this.owner) {

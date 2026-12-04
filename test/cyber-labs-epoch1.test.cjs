@@ -17,9 +17,15 @@ test("CyberLabsSettings defaults all experimental universes to off and enforces 
     assert.equal(initial.petParkourEnabled, false);
     assert.equal(initial.codeGalaxyEnabled, false);
     assert.equal(initial.codeGalaxyConfirmed, false);
-    assert.equal(initial.tacticalDeckEnabled, false);
-    assert.equal(initial.openRgbEnabled, false);
-    assert.equal(initial.openRgbPort, 6742);
+    assert.equal(initial.composerGlowEnabled, false);
+    assert.equal(initial.composerGlowStyle, "google");
+    assert.equal(initial.composerGlowIntensity, 70);
+
+    // Glow intensity clamps cleanly between 20 and 100 and style validates
+    const updatedGlow = mgr.update({ composerGlowEnabled: true, composerGlowStyle: "gemini", composerGlowIntensity: 150 });
+    assert.equal(updatedGlow.composerGlowEnabled, true);
+    assert.equal(updatedGlow.composerGlowStyle, "gemini");
+    assert.equal(updatedGlow.composerGlowIntensity, 100);
 
     // Universe 6 cannot turn on without explicit user confirmation of compute/Token notice
     const blocked = mgr.setCodeGalaxy(true, { confirmed: false });

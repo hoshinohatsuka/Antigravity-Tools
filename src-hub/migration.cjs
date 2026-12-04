@@ -12,7 +12,7 @@ const DEFAULT_HUB_CONFIG = {
 };
 
 function sanitizeHubConfig(input = {}) {
-  const tabs = new Set(['wallpaper', 'colors', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']);
+  const tabs = new Set(['wallpaper', 'colors', 'bettergravity', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']);
   return {
     skinEnabled: bool(input.skinEnabled, DEFAULT_HUB_CONFIG.skinEnabled),
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),

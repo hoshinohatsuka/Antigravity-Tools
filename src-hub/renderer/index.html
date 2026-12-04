@@ -30,6 +30,7 @@
       <div class="nav-list" role="tablist">
         <button class="nav-btn" data-tab="wallpaper" role="tab" aria-selected="true">🖼 壁纸与视频</button>
         <button class="nav-btn" data-tab="colors" role="tab">🎨 UI 配色与主题</button>
+        <button class="nav-btn" data-tab="bettergravity" role="tab">✨ BetterGravity 增强</button>
         <button class="nav-btn" data-tab="greetings" role="tab">💬 欢迎语定制</button>
         <button class="nav-btn" data-tab="fonts" role="tab">🔤 全局字体</button>
         <button class="nav-btn" data-tab="translation" role="tab">🌐 全局翻译</button>
@@ -47,7 +48,7 @@
       </div>
 
       <div class="rail-footer">
-        <span id="version-badge">v0.5.0</span>
+        <span id="version-badge">v0.5.5</span>
         <span id="saved-toast" role="status"></span>
       </div>
     </nav>
@@ -175,13 +176,30 @@
         </div>
 
         <div class="card">
+          <h2>✨ BetterGravity 便携 .css 主题与 Willow 精修已整合至独立菜单</h2>
+          <p class="hint">包含离线便携 <code>.css</code> / 文件夹热重载主题引擎（内置 Catppuccin Turbo / Midnight）、Willow 宽屏阅读精修、工作台导轨开关与 Agent 思考计时器，点击下方即可直达。</p>
+          <div class="row" style="margin-top:8px">
+            <button id="colors-jump-bg" type="button" class="btn-primary">打开 ✨ BetterGravity 增强面板</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2.5: BetterGravity 生态增强中心 -->
+      <div class="tab-panel" data-panel="bettergravity" hidden>
+        <div class="card">
+          <h2>✨ BetterGravity 生态增强中心</h2>
+          <p class="hint">源自 BetterGravity / Willow 设计规范 · 纯运行时无侵入 · 零修改 app.asar · 严格离线拦截外链。</p>
+          <div id="bg-summary-badges" class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"></div>
+        </div>
+
+        <div class="card">
           <h2>便携 .css / 文件夹主题引擎（热重载）</h2>
-          <p class="hint">源自 BetterGravity 生态规范：内置 Catppuccin Turbo 与 Midnight，支持拖入 .css 或导入含 @import 与本地字体/图片资源的主题文件夹，修改磁盘文件自动实时热重载（严格离线，拦截远程外链）。</p>
+          <p class="hint">内置 Catppuccin Turbo 与 Midnight，支持拖入 .css 或导入含 @import 与本地字体/图片资源的主题文件夹，修改磁盘文件自动实时热重载（严格离线，拦截远程外链）。</p>
           <div class="drop-zone" id="css-drop-zone">将本地 <code>.css</code> 主题文件拖放到这里导入，或使用下方按钮选择</div>
           <div class="row" style="margin-top:8px">
-            <button id="pick-css-file" class="btn-primary">导入 .css 主题</button>
-            <button id="pick-css-folder" class="btn">导入主题文件夹</button>
-            <button id="open-themes-dir" class="btn">打开主题目录</button>
+            <button id="pick-css-file" type="button" class="btn-primary">导入 .css 主题</button>
+            <button id="pick-css-folder" type="button" class="btn">导入主题文件夹</button>
+            <button id="open-themes-dir" type="button" class="btn">打开主题目录</button>
           </div>
           <div id="css-theme-list" class="media-list" style="max-height:210px;margin-top:10px" role="list"></div>
         </div>
@@ -192,6 +210,28 @@
           <label class="slider-row"><span>阅读区最大宽度 <output id="willow-maxwidth-out">920px</output></span><input id="willow-maxwidth-px" type="range" min="640" max="1800" step="20" value="920"></label>
           <label class="toggle compact"><span>窗口顶部极细主题流光线</span><input type="checkbox" id="willow-topline"></label>
           <label class="toggle compact"><span>细腻窄滚动条与选中高亮跟随</span><input type="checkbox" id="willow-scrollbar"></label>
+        </div>
+
+        <div class="card">
+          <h2>工作台导轨与提示词快捷入口</h2>
+          <p class="hint">与「⚡ 会话增强」页实时双向同步，且快捷键弹窗已完整适配浅色 / 深色宿主主题。</p>
+          <label class="toggle compact"><span>长对话右侧时间线导轨（悬停预览并一键跳转）</span><input type="checkbox" id="bg-timeline-enabled"></label>
+          <label class="toggle compact"><span>输入框旁快捷浮层图标 (✦)</span><input type="checkbox" id="bg-composer-btn"></label>
+          <div class="row" style="margin-top:8px">
+            <button id="bg-jump-enhance" type="button" class="btn">管理提示词卡片与对话导出</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Agent 思考计时器与本地活动监控</h2>
+          <p class="hint">纯本机 Transcript 监听：自动累计 AI 推理耗时与完成步数，绝不向任何云端上传数据。</p>
+          <div class="activity-row" style="margin-top:6px">
+            <strong id="bg-activity-phase">💤 等待宿主会话</strong>
+            <span id="bg-activity-detail" class="hint" style="margin:0">今日思考 0秒 · 完成 0 步</span>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="bg-open-cat-status" type="button" class="btn">打开实时统计浮窗</button>
+          </div>
         </div>
       </div>
 
@@ -354,11 +394,19 @@
             <span id="rpg-pity">保底进度：距必出 SR/SSR 还有 10 抽</span>
           </div>
           <div class="row" style="margin-top:8px">
-            <button id="rpg-roll-btn" class="btn-primary gacha-btn">🎰 消耗 100✦ 祈愿扭蛋</button>
+            <button id="rpg-roll-btn" type="button" class="btn-primary gacha-btn">🎰 消耗 100✦ 祈愿扭蛋</button>
           </div>
           <div id="rpg-pull-banner" class="gacha-banner" hidden role="status"></div>
           <div id="rpg-equipped-bar" class="equipped-bar" style="margin-top:10px"></div>
-          <div id="rpg-catalog-grid" class="rpg-grid" style="margin-top:10px" role="list"></div>
+          <div class="rpg-filter-row" style="margin-top:10px">
+            <button type="button" id="rpg-filter-priority" class="btn-sm" aria-pressed="true">全部图鉴（已解锁优先）</button>
+            <button type="button" id="rpg-filter-unlocked" class="btn-sm" aria-pressed="false">仅看已解锁</button>
+          </div>
+          <div id="rpg-catalog-grid" class="rpg-grid" style="margin-top:8px" role="list"></div>
+          <div class="rpg-history-wrap">
+            <small class="hint" style="margin:8px 0 4px;display:block">📜 最近星尘流水记录（自动追踪思考 / 高缓存省流 / /compact / 连击 / 合体）：</small>
+            <div id="rpg-history-list" class="rpg-history"></div>
+          </div>
         </div>
 
         <div class="card">
@@ -380,36 +428,43 @@
         <div class="card">
           <h2>🪐 次元跃迁矩阵总控（默认关闭 · 按需确认开启）</h2>
           <p class="hint">已严格禁用宇宙二（防抢背景视频音轨）与宇宙四（防冲突原生功能）；以下跨次元沙盘均独立受控：</p>
-          <label class="toggle compact"><span>🪐 宇宙一：双形态赛博像素事务所 / RTS 安全空投 <small class="badge vid">第二纪元 · 已实装</small></span><input type="checkbox" id="labs-pixel-rts"></label>
+          <label class="toggle compact"><span>🪐 宇宙一：双形态赛博像素事务所 / RTS 安全沙盘 <small class="badge vid">第二纪元 · 已实装</small></span><input type="checkbox" id="labs-pixel-rts"></label>
           <div class="row" style="margin:2px 0 6px">
             <button id="labs-rts-expand-toggle" type="button" class="btn-sm">🗺️ 切换像素城：微缩条 / 全景大地图</button>
           </div>
-          <label class="toggle compact"><span>🌌 宇宙六：独立悬浮窗 0-Token 3D 代码星系 + 15s 生长大片 <small class="badge gif">第二纪元 · 需二次确认</small></span><input type="checkbox" id="labs-code-galaxy"></label>
+          <div class="rts-dispatch-box" id="rts-hub-card">
+            <div class="row-between">
+              <strong style="font-size:12px">🛡️ 主控台安全重构指令派发 · <span id="rts-hub-ws-name">加载中…</span></strong>
+              <div class="row-inline">
+                <button id="rts-hub-pick-ws" type="button" class="btn-sm">切换目录</button>
+                <button id="rts-hub-rescan" type="button" class="btn-sm">重扫</button>
+              </div>
+            </div>
+            <p class="hint" style="margin:4px 0 6px">安全保护：触摸/点击悬浮像素建筑仅查看防区信息，绝不擅自改写输入框；统一在此主控台确认填入，若项目窗口已有输入会自动弹窗询问。</p>
+            <div class="row" style="gap:6px">
+              <select id="rts-hub-district" aria-label="目标防区目录"></select>
+              <select id="rts-hub-mission" aria-label="战术重构指令"></select>
+            </div>
+            <pre id="rts-hub-preview" class="rts-preview"></pre>
+            <div class="row" style="margin-top:6px">
+              <button id="rts-hub-fill-btn" type="button" class="btn-primary">🚀 检测输入框并安全填入重构指令</button>
+            </div>
+          </div>
+          <label class="toggle compact" style="margin-top:8px"><span>🌌 宇宙六：独立悬浮窗 0-Token 3D 代码星系 + 15s 生长大片 <small class="badge gif">第二纪元 · 需二次确认</small></span><input type="checkbox" id="labs-code-galaxy"></label>
           <label class="toggle compact"><span>🐾 宇宙五：双桌宠跨窗跑酷让路 (90px) + 24条静默漫画气泡 <small class="badge vid">第三纪元 · 已实装</small></span><input type="checkbox" id="labs-pet-parkour"></label>
           <div class="row" style="margin:2px 0 6px">
             <button id="labs-stunt-ball" type="button" class="btn-sm btn-primary">🧶 立即双宠互抛代码球</button>
             <button id="labs-stunt-bubble" type="button" class="btn-sm">🐾 试弹静默俏皮气泡（零发声）</button>
           </div>
-          <label class="toggle compact"><span>📱 宇宙八：局域网动态令牌手机扫码星舰战术副屏 <small class="badge vid">第三纪元 · 已实装</small></span><input type="checkbox" id="labs-tactical-deck"></label>
-          <div id="deck-qr-box" class="deck-qr-box" hidden>
-            <div class="deck-qr-svg" id="deck-qr-svg"></div>
-            <div class="deck-qr-meta">
-              <strong>📱 手机/平板局域网扫码即用（零装 App）</strong>
-              <code id="deck-url-text" class="deck-url">http://127.0.0.1</code>
-              <div class="row-inline" style="margin-top:6px">
-                <button id="deck-copy-url" type="button" class="btn-sm">📋 复制副屏链接</button>
-                <button id="deck-rotate-btn" type="button" class="btn-sm">🔄 重置令牌踢出设备</button>
-              </div>
+          <div class="composer-glow-box">
+            <label class="toggle compact"><span>🌈 项目输入框四周谷歌彩色流光光晕 <small class="badge vid">深浅双模自适应</small></span><input type="checkbox" id="labs-composer-glow"></label>
+            <p class="hint" style="margin:2px 0 6px">在 Antigravity 项目窗口提示词输入框四周散发类似 Google / Gemini 的细腻四色流光光晕（不遮挡打字与按键，后台休眠零开销）。</p>
+            <div class="segmented" style="margin-bottom:6px">
+              <button type="button" data-glow-style="google" aria-pressed="true">Google 四色</button>
+              <button type="button" data-glow-style="gemini" aria-pressed="false">Gemini 星紫青</button>
+              <button type="button" data-glow-style="prism" aria-pressed="false">全息棱镜</button>
             </div>
-          </div>
-          <label class="toggle compact"><span>⌨️ 宇宙八：OpenRGB 实体机械键盘神光同步 <small class="badge vid">第三纪元 · 已实装</small></span><input type="checkbox" id="labs-openrgb"></label>
-          <div class="row-between" style="margin-top:4px">
-            <small class="hint" id="openrgb-status-note" style="margin:0">OpenRGB 默认端口 6742 · 未运行时自动使用下方虚拟灯带</small>
-            <label class="inline-num" style="font-size:11px">端口<input id="labs-openrgb-port" type="number" min="1024" max="65535" value="6742" style="width:68px"></label>
-          </div>
-          <div class="virtual-rgb-wrap" style="margin-top:8px">
-            <small class="hint" style="margin:0 0 4px;display:block">实时神光状态灯带预览（随 Agent 思考/空闲/告警同步流淌）：</small>
-            <div class="virtual-rgb-strip" id="virtual-rgb-strip" data-phase="idle"></div>
+            <label class="slider-row"><span>流光光晕强度 <output id="labs-composer-glow-out">70%</output></span><input id="labs-composer-glow-intensity" type="range" min="20" max="100" step="5" value="70"></label>
           </div>
         </div>
       </div>
@@ -622,6 +677,20 @@ export function greet(user: string) {
       <div class="row" style="margin-top:14px;justify-content:flex-end">
         <button type="button" id="galaxy-confirm-cancel" class="btn">暂不开启</button>
         <button type="button" id="galaxy-confirm-yes" class="btn-primary">确认已知晓并开启</button>
+      </div>
+    </div>
+  </div>
+  <!-- Composer Input Conflict Guard Modal -->
+  <div class="modal-backdrop" id="composer-conflict-modal" hidden role="dialog" aria-modal="true" aria-labelledby="conflict-title">
+    <div class="modal-card">
+      <h3 id="conflict-title">⚠ 检测到项目窗口输入框内已有内容</h3>
+      <p class="hint" style="font-size:12px;line-height:1.55;margin-bottom:6px">为防止误覆盖您正在编写的提示词，已暂停自动填入。项目输入框当前已有内容预览：</p>
+      <pre id="conflict-existing-preview" class="conflict-preview-box"></pre>
+      <div class="row" style="margin-top:12px;justify-content:flex-end;flex-wrap:wrap;gap:6px">
+        <button type="button" id="conflict-cancel" class="btn">取消</button>
+        <button type="button" id="conflict-copy" class="btn">📋 仅复制到剪贴板</button>
+        <button type="button" id="conflict-append" class="btn-primary">➕ 追加到末尾</button>
+        <button type="button" id="conflict-replace" class="btn-warn">🔁 覆盖原内容</button>
       </div>
     </div>
   </div>

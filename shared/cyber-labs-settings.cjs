@@ -27,15 +27,16 @@ const DEFAULT_CYBER_LABS_SETTINGS = {
   codeGalaxyEnabled: false,
   codeGalaxyConfirmed: false,
 
-  // Universe 8: LAN Tactical Deck & OpenRGB Keyboard Sync (Epoch 3)
-  tacticalDeckEnabled: false,
-  openRgbEnabled: false,
-  openRgbPort: 6742,
+  // Host Composer Ambient Rainbow Glow (Google / Gemini / Prism)
+  composerGlowEnabled: false,
+  composerGlowStyle: "google",
+  composerGlowIntensity: 70,
 };
 
 function sanitizeCyberLabsSettings(input = {}) {
   const src = input && typeof input === "object" ? input : {};
   const confirmed = bool(src.codeGalaxyConfirmed, false);
+  const validGlowStyles = ["google", "gemini", "prism"];
   return {
     shaderEnabled: bool(src.shaderEnabled, DEFAULT_CYBER_LABS_SETTINGS.shaderEnabled),
     shaderComboParticles: bool(src.shaderComboParticles, DEFAULT_CYBER_LABS_SETTINGS.shaderComboParticles),
@@ -51,9 +52,9 @@ function sanitizeCyberLabsSettings(input = {}) {
     codeGalaxyConfirmed: confirmed,
     codeGalaxyEnabled: confirmed ? bool(src.codeGalaxyEnabled, false) : false,
 
-    tacticalDeckEnabled: bool(src.tacticalDeckEnabled, DEFAULT_CYBER_LABS_SETTINGS.tacticalDeckEnabled),
-    openRgbEnabled: bool(src.openRgbEnabled, DEFAULT_CYBER_LABS_SETTINGS.openRgbEnabled),
-    openRgbPort: Math.round(finite(src.openRgbPort, DEFAULT_CYBER_LABS_SETTINGS.openRgbPort, 1024, 65535)),
+    composerGlowEnabled: bool(src.composerGlowEnabled, DEFAULT_CYBER_LABS_SETTINGS.composerGlowEnabled),
+    composerGlowStyle: validGlowStyles.includes(src.composerGlowStyle) ? src.composerGlowStyle : DEFAULT_CYBER_LABS_SETTINGS.composerGlowStyle,
+    composerGlowIntensity: Math.round(finite(src.composerGlowIntensity, DEFAULT_CYBER_LABS_SETTINGS.composerGlowIntensity, 20, 100)),
   };
 }
 

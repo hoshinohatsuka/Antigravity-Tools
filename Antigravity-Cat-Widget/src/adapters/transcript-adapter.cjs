@@ -1,6 +1,13 @@
 const fs=require("node:fs"),fsp=fs.promises,path=require("node:path"),os=require("node:os"),{EventEmitter}=require("node:events");
 class TranscriptAdapter extends EventEmitter{
- constructor(options={}){super();this.appDataDir=options.appDataDir||path.join(os.homedir(),".gemini/antigravity");this.filePath=options.filePath||null;this.cursors=new Map();this.timer=null;this.pollMs=options.pollMs||2000;this._scanning=false;}
+ constructor(options={}){super();this.appDataDir=options.appDataDir||path.join(os.homedir(),".gemini/antigravity");this.filePath=options.filePath||null;this.cursors=new Map();this.timer=null;this.pollMs=options.pollMs||2000;this._scanning=false;this._lastStatusSig="";}
+ _emitStatus(online,readable,newest){
+  const lastUpdated=newest?new Date(newest).toISOString():null;
+  const sig=`${Boolean(online)}|${readable}|${lastUpdated||""}`;
+  if(sig===this._lastStatusSig)return;
+  this._lastStatusSig=sig;
+  this.emit("status",{online:Boolean(online),source:"本机 Antigravity 日志",coverage:"最近 64 份会话 · 模型步骤",files:readable,lastUpdated});
+ }
  files(){if(this.filePath)return fs.existsSync(this.filePath)?[this.filePath]:[];const brain=path.join(this.appDataDir,"brain");let files=[];try{for(const d of fs.readdirSync(brain,{withFileTypes:true})){if(!d.isDirectory())continue;const p=path.join(brain,d.name,".system_generated/logs/transcript_full.jsonl");try{files.push({p,mtime:fs.statSync(p).mtimeMs});}catch{}}}catch{}return files.sort((a,b)=>b.mtime-a.mtime).slice(0,64).map(f=>f.p);}
  async filesAsync(){if(this.filePath){try{await fsp.access(this.filePath);return [this.filePath];}catch{return [];}}const brain=path.join(this.appDataDir,"brain");let files=[];try{const entries=await fsp.readdir(brain,{withFileTypes:true});for(const d of entries){if(!d.isDirectory())continue;const p=path.join(brain,d.name,".system_generated/logs/transcript_full.jsonl");try{const st=await fsp.stat(p);files.push({p,mtime:st.mtimeMs});}catch{}}}catch{}return files.sort((a,b)=>b.mtime-a.mtime).slice(0,64).map(f=>f.p);}
  resolveTranscriptPath(){return this.files()[0]||null;}
@@ -27,7 +34,7 @@ class TranscriptAdapter extends EventEmitter{
    }}finally{fs.closeSync(fd);}
    this.cursors.set(file,c);readable++;newest=Math.max(newest,stat.mtimeMs);
   }catch{}
-  this.emit("status",{online:readable>0,source:"本机 Antigravity 日志",coverage:"最近 64 份会话 · 模型步骤",files:readable,lastUpdated:newest?new Date(newest).toISOString():null});
+  this._emitStatus(readable>0,readable,newest);
  }
  async scanAsync(){
   if(this._scanning)return;
@@ -44,7 +51,7 @@ class TranscriptAdapter extends EventEmitter{
     }}finally{await handle.close();}
     this.cursors.set(file,c);readable++;newest=Math.max(newest,stat.mtimeMs);
    }catch{}
-   this.emit("status",{online:readable>0,source:"本机 Antigravity 日志",coverage:"最近 64 份会话 · 模型步骤",files:readable,lastUpdated:newest?new Date(newest).toISOString():null});
+   this._emitStatus(readable>0,readable,newest);
   }finally{this._scanning=false;}
  }
  start(){if(this.timer)return;this.scanAsync().catch(()=>{});this.timer=setInterval(()=>{this.scanAsync().catch(()=>{});},this.pollMs);}

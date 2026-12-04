@@ -13,6 +13,52 @@
   let activeTab = 'wallpaper';
   let editingPromptId = null;
   let fusionSelectedIds = [];
+  let lastPresetsSig = '';
+  let lastFontsSig = '';
+  let lastWallpapersSig = '';
+  let lastCssThemesSig = '';
+  let lastPromptsSig = '';
+  let lastRpgSig = '';
+  let lastRtsSig = '';
+  let lastSelectedRtsDistrict = '';
+  let rpgFilterMode = 'all';
+  let rollingGacha = false;
+
+  function openComposerConflictModal({ prompt, title, existingPreview, existingLength, onAppend, onReplace }) {
+    const modal = $('composer-conflict-modal');
+    if (!modal) return;
+    if ($('conflict-title')) {
+      $('conflict-title').textContent = `⚠ 检测到输入框内已有内容（${existingLength || (existingPreview || '').length} 字）· ${title || '提示词填入确认'}`;
+    }
+    if ($('conflict-existing-preview')) {
+      $('conflict-existing-preview').textContent = existingPreview || '（输入框非空）';
+    }
+    const cancelBtn = $('conflict-cancel');
+    const copyBtn = $('conflict-copy');
+    const appendBtn = $('conflict-append');
+    const replaceBtn = $('conflict-replace');
+    if (cancelBtn) cancelBtn.onclick = () => { modal.hidden = true; };
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        modal.hidden = true;
+        await api.copyText(prompt);
+        toast('已将指令复制到剪贴板，未改动原输入框');
+      };
+    }
+    if (appendBtn) {
+      appendBtn.onclick = async () => {
+        modal.hidden = true;
+        if (typeof onAppend === 'function') await onAppend();
+      };
+    }
+    if (replaceBtn) {
+      replaceBtn.onclick = async () => {
+        modal.hidden = true;
+        if (typeof onReplace === 'function') await onReplace();
+      };
+    }
+    modal.hidden = false;
+  }
 
   function formatDurationShort(ms) {
     const sec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
@@ -83,6 +129,9 @@
   function renderPresets(skin) {
     const grid = $('preset-grid');
     if (!grid || !skin.presets) return;
+    const sig = JSON.stringify({ active: skin.settings.uiPreset, keys: Object.keys(skin.presets) });
+    if (sig === lastPresetsSig) return;
+    lastPresetsSig = sig;
     grid.innerHTML = '';
     for (const [id, preset] of Object.entries(skin.presets)) {
       const btn = document.createElement('button');
@@ -138,8 +187,11 @@
   function renderFontGrid(skin) {
     const grid = $('font-grid');
     if (!grid || !skin.fontPresets) return;
-    grid.innerHTML = '';
     const activeId = skin.settings.fontPreset || 'lxgw-neoxihei';
+    const sig = JSON.stringify({ activeId, ids: skin.fontPresets.map((p) => p.id) });
+    if (sig === lastFontsSig) return;
+    lastFontsSig = sig;
+    grid.innerHTML = '';
     for (const preset of skin.fontPresets) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -173,8 +225,11 @@
   function renderWallpaperList(skin) {
     const list = $('wallpaper-list');
     if (!list) return;
-    list.innerHTML = '';
     const activeId = skin.activeResolvedId || skin.settings.activeWallpaper || 'builtin';
+    const sig = JSON.stringify({ activeId, items: (skin.wallpapers || []).map((w) => [w.id, w.exists, w.mediaType, w.label]) });
+    if (sig === lastWallpapersSig) return;
+    lastWallpapersSig = sig;
+    list.innerHTML = '';
     for (const item of skin.wallpapers || []) {
       const row = document.createElement('div');
       row.className = 'media-item' + (item.id === activeId ? ' active' : '');
@@ -215,9 +270,12 @@
   function renderCssThemes(skin) {
     const list = $('css-theme-list');
     if (!list) return;
-    list.innerHTML = '';
     const activeSet = new Set(skin.settings.activeCssThemes || []);
     const items = Array.isArray(skin.cssThemes) ? skin.cssThemes : [];
+    const sig = JSON.stringify({ active: [...activeSet], items: items.map((t) => [t.id, t.valid, t.name, t.version, t.error]) });
+    if (sig === lastCssThemesSig) return;
+    lastCssThemesSig = sig;
+    list.innerHTML = '';
     if (!items.length) {
       const empty = document.createElement('p');
       empty.className = 'hint';
@@ -322,6 +380,7 @@
       rm.setAttribute('aria-label', '移除合体卡');
       rm.onclick = () => {
         fusionSelectedIds = fusionSelectedIds.filter((x) => x !== id);
+        lastPromptsSig = '';
         if (state) renderPromptCards(state.prompts, state.rpg?.equippedDetails?.foil?.foilStyle);
       };
       chip.append(txt, rm);
@@ -332,8 +391,11 @@
   function renderPromptCards(cards, defaultEquippedFoil = null) {
     const list = $('prompt-card-list');
     if (!list) return;
-    list.innerHTML = '';
     const items = Array.isArray(cards) ? cards : [];
+    const sig = JSON.stringify({ items, fusionSelectedIds, defaultEquippedFoil });
+    if (sig === lastPromptsSig) return;
+    lastPromptsSig = sig;
+    list.innerHTML = '';
     renderFusionAltar(items);
     if (!items.length) {
       const empty = document.createElement('p');
@@ -392,10 +454,29 @@
       insertBtn.className = 'btn-sm btn-primary';
       insertBtn.textContent = '填入 Antigravity';
       insertBtn.onclick = async () => {
-        const res = await api.insertPromptCard(card.content);
+        const res = await api.insertPromptCard(card.content, 'check');
+        if (res?.conflict) {
+          openComposerConflictModal({
+            prompt: card.content,
+            title: card.title,
+            existingPreview: res.existingPreview,
+            existingLength: res.existingLength,
+            onAppend: async () => {
+              const r2 = await api.insertPromptCard(card.content, 'append');
+              toast(r2?.method === 'host' ? '已追加到 Antigravity 输入框末尾' : '已复制到剪贴板');
+            },
+            onReplace: async () => {
+              const r2 = await api.insertPromptCard(card.content, 'replace');
+              toast(r2?.method === 'host' ? '已替换 Antigravity 输入框内容' : '已复制到剪贴板');
+            },
+          });
+          return;
+        }
         if (res?.method === 'host') toast('已直接填入 Antigravity 输入框');
-        else if (res?.method === 'clipboard') toast('宿主未打开，已复制提示词到剪贴板');
-        else toast(res?.error || '填入失败');
+        else if (res?.disconnected) {
+          await api.copyText(card.content);
+          toast('宿主未连接，已复制提示词到剪贴板');
+        } else toast(res?.error || '填入失败');
       };
 
       const fuseToggleBtn = document.createElement('button');
@@ -413,6 +494,7 @@
           }
           fusionSelectedIds.push(card.id);
         }
+        lastPromptsSig = '';
         if (state) renderPromptCards(state.prompts, state.rpg?.equippedDetails?.foil?.foilStyle);
       };
 
@@ -421,13 +503,8 @@
       copyBtn.className = 'btn-sm';
       copyBtn.textContent = '复制';
       copyBtn.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(card.content);
-          toast('已复制到剪贴板');
-        } catch {
-          const res = await api.insertPromptCard(card.content);
-          toast(res?.ok ? '已处理' : '复制失败');
-        }
+        const ok = await api.copyText(card.content);
+        toast(ok ? '已复制到剪贴板' : '复制失败');
       };
 
       const editBtn = document.createElement('button');
@@ -465,90 +542,252 @@
     }
   }
 
+  function updateRtsPreview(missions) {
+    const distSel = $('rts-hub-district');
+    const missSel = $('rts-hub-mission');
+    const pre = $('rts-hub-preview');
+    if (!distSel || !missSel || !pre) return;
+    const dist = distSel.value === '(root)' ? './ (项目根目录)' : (distSel.value || './ (项目根目录)');
+    const list = Array.isArray(missions) ? missions : (state?.rts?.missions || []);
+    const mission = list.find((m) => m.id === missSel.value) || list[0];
+    pre.textContent = mission ? mission.template.replace(/\{district\}/g, dist) : '';
+  }
+
+  function renderRtsHub(data) {
+    const rts = data.rts || {};
+    if ($('rts-hub-ws-name')) {
+      $('rts-hub-ws-name').textContent = rts.workspaceName || '当前工作区';
+    }
+    const districts = Array.isArray(rts.districts) && rts.districts.length
+      ? rts.districts
+      : [{ id: '(root)', label: './ (项目根目录)', fileCount: 0, hotScore: 0 }];
+    const missions = Array.isArray(rts.missions) ? rts.missions : [];
+    const rtsSig = JSON.stringify({
+      workspaceDir: rts.workspaceDir,
+      selectedDistrict: rts.selectedDistrict || '',
+      districts: districts.map((d) => [d.id, d.label, d.fileCount, d.hotScore]),
+      missions: missions.map((m) => m.id),
+    });
+    if (rtsSig !== lastRtsSig) {
+      lastRtsSig = rtsSig;
+      const distSel = $('rts-hub-district');
+      const missSel = $('rts-hub-mission');
+      if (distSel) {
+        const prevDist = distSel.value;
+        distSel.innerHTML = '';
+        for (const d of districts) {
+          const opt = document.createElement('option');
+          opt.value = d.id;
+          opt.textContent = `${d.label} (${d.fileCount || 0} 文件 · 热度 ${d.hotScore || 0})`;
+          distSel.append(opt);
+        }
+        const incoming = rts.selectedDistrict && rts.selectedDistrict !== lastSelectedRtsDistrict && districts.some((d) => d.id === rts.selectedDistrict)
+          ? rts.selectedDistrict
+          : '';
+        if (incoming) {
+          distSel.value = incoming;
+        } else if (prevDist && districts.some((d) => d.id === prevDist)) {
+          distSel.value = prevDist;
+        } else if (rts.selectedDistrict && districts.some((d) => d.id === rts.selectedDistrict)) {
+          distSel.value = rts.selectedDistrict;
+        } else if (districts[0]) {
+          distSel.value = districts[0].id;
+        }
+        lastSelectedRtsDistrict = rts.selectedDistrict || '';
+      }
+      if (missSel) {
+        const prevMiss = missSel.value;
+        missSel.innerHTML = '';
+        for (const m of missions) {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = `${m.icon} ${m.label}`;
+          missSel.append(opt);
+        }
+        if (prevMiss && missions.some((m) => m.id === prevMiss)) {
+          missSel.value = prevMiss;
+        } else if (missions[0]) {
+          missSel.value = missions[0].id;
+        }
+      }
+      updateRtsPreview(missions);
+    }
+  }
+
   function renderCyberLabs(data) {
     const labs = data.labs || {};
-    const rpg = data.rpg || { balance: 0, unlockedCount: 0, totalPoolCount: 24, pityRemaining: 10, equippedDetails: {}, catalog: [] };
+    const rpg = data.rpg || { balance: 0, unlockedCount: 0, totalPoolCount: 24, pityRemaining: 10, equipped: {}, equippedDetails: {}, catalog: [], recentHistory: [] };
 
     if ($('rpg-balance')) $('rpg-balance').textContent = `${rpg.balance} ✦`;
     if ($('rpg-unlocked')) $('rpg-unlocked').textContent = `图鉴收集：${rpg.unlockedCount} / ${rpg.totalPoolCount}`;
     if ($('rpg-pity')) $('rpg-pity').textContent = `保底进度：距必出 SR/SSR 还有 ${rpg.pityRemaining} 抽`;
     if ($('rpg-roll-btn')) {
-      $('rpg-roll-btn').disabled = rpg.balance < (rpg.gachaCost || 100);
-      $('rpg-roll-btn').textContent = rpg.balance >= (rpg.gachaCost || 100)
-        ? `🎰 消耗 ${rpg.gachaCost || 100}✦ 祈愿扭蛋（剩余 ${rpg.balance}✦）`
-        : `✦ 星尘不足（当前 ${rpg.balance}✦ / 需 ${rpg.gachaCost || 100}✦）`;
+      $('rpg-roll-btn').disabled = rollingGacha || rpg.balance < (rpg.gachaCost || 100);
+      $('rpg-roll-btn').textContent = rollingGacha
+        ? '🎰 祈愿召唤中…'
+        : rpg.balance >= (rpg.gachaCost || 100)
+          ? `🎰 消耗 ${rpg.gachaCost || 100}✦ 祈愿扭蛋（剩余 ${rpg.balance}✦）`
+          : `✦ 星尘不足（当前 ${rpg.balance}✦ / 需 ${rpg.gachaCost || 100}✦）`;
     }
 
-    const eqBar = $('rpg-equipped-bar');
-    if (eqBar) {
-      eqBar.innerHTML = '';
-      const slotDefs = [
-        ['aura', '👑 桌宠悬浮光环'],
-        ['furniture', '🪴 桌边微缩家具'],
-        ['foil', '🌈 全局闪膜加成'],
-        ['badge', '🏆 陪伴荣誉称号'],
-      ];
-      for (const [slot, label] of slotDefs) {
-        const item = rpg.equippedDetails?.[slot];
-        const cell = document.createElement('div');
-        cell.className = 'equip-slot';
-        const txt = document.createElement('span');
-        txt.textContent = item ? `${item.glyph} ${item.name}` : `${label}：未穿戴`;
-        cell.append(txt);
-        if (item) {
-          const unBtn = document.createElement('button');
-          unBtn.type = 'button';
-          unBtn.className = 'btn-sm';
-          unBtn.textContent = '卸下';
-          unBtn.onclick = async () => {
-            const res = await api.equipRpgItem(slot, null);
+    const rpgSig = JSON.stringify({
+      filter: rpgFilterMode,
+      unlockedIds: rpg.unlockedIds || [],
+      equipped: rpg.equipped || {},
+      history: rpg.recentHistory || [],
+    });
+
+    if (rpgSig !== lastRpgSig) {
+      lastRpgSig = rpgSig;
+      const eqBar = $('rpg-equipped-bar');
+      if (eqBar) {
+        eqBar.innerHTML = '';
+        const slotDefs = [
+          ['aura', '👑 桌宠悬浮光环'],
+          ['furniture', '🪴 桌边微缩家具'],
+          ['foil', '🌈 全局闪膜加成'],
+          ['badge', '🏆 陪伴荣誉称号'],
+        ];
+        const catalogList = Array.isArray(rpg.catalog) ? rpg.catalog : [];
+        for (const [slot, label] of slotDefs) {
+          const item = rpg.equippedDetails?.[slot];
+          const unlockedForSlot = catalogList.filter((x) => x.slot === slot && x.unlocked);
+          const cell = document.createElement('div');
+          cell.className = 'equip-slot';
+
+          const top = document.createElement('div');
+          top.className = 'equip-slot-label';
+          const lblSpan = document.createElement('span');
+          lblSpan.textContent = label;
+          const badgeSpan = document.createElement('span');
+          badgeSpan.textContent = item ? `${item.glyph} ${item.rarity}` : `已解锁 ${unlockedForSlot.length}`;
+          top.append(lblSpan, badgeSpan);
+
+          const sel = document.createElement('select');
+          sel.className = 'equip-select';
+          sel.dataset.slot = slot;
+          sel.setAttribute('aria-label', label);
+          const noneOpt = document.createElement('option');
+          noneOpt.value = '';
+          noneOpt.textContent = unlockedForSlot.length ? '— 未穿戴（选择立即穿戴）—' : '— 暂未解锁（抽卡解锁）—';
+          sel.append(noneOpt);
+          for (const optItem of unlockedForSlot) {
+            const opt = document.createElement('option');
+            opt.value = optItem.id;
+            opt.textContent = `${optItem.glyph} [${optItem.rarity}] ${optItem.name}`;
+            sel.append(opt);
+          }
+          sel.value = rpg.equipped?.[slot] || '';
+          sel.onchange = async () => {
+            const nextId = sel.value || null;
+            const res = await api.equipRpgItem(slot, nextId);
+            if (res?.equipResult && !res.equipResult.ok) {
+              toast(res.equipResult.error || '穿戴失败');
+              return;
+            }
+            lastRpgSig = '';
             applyState(res);
-            toast('已卸下：' + item.name);
+            const picked = unlockedForSlot.find((x) => x.id === nextId);
+            toast(picked ? `已穿戴：${picked.glyph} ${picked.name}` : `已卸下 ${label}`);
           };
-          cell.append(unBtn);
+          cell.append(top, sel);
+          eqBar.append(cell);
         }
-        eqBar.append(cell);
       }
-    }
 
-    const grid = $('rpg-catalog-grid');
-    if (grid) {
-      grid.innerHTML = '';
-      for (const item of rpg.catalog || []) {
-        const card = document.createElement('div');
-        card.className = 'rpg-item' + (item.unlocked ? '' : ' locked') + (item.equipped ? ' equipped' : '');
-        card.dataset.rarity = item.rarity;
-        card.dataset.itemId = item.id;
-        card.setAttribute('role', 'listitem');
+      const grid = $('rpg-catalog-grid');
+      if (grid) {
+        const prevScroll = grid.scrollTop;
+        grid.innerHTML = '';
+        const indexed = (rpg.catalog || []).map((item, idx) => ({ item, idx }));
+        indexed.sort((a, b) => {
+          const score = (x) => (x.equipped ? 0 : x.unlocked ? 1 : 2);
+          const diff = score(a.item) - score(b.item);
+          return diff !== 0 ? diff : a.idx - b.idx;
+        });
+        const displayed = rpgFilterMode === 'unlocked'
+          ? indexed.filter((x) => x.item.unlocked)
+          : indexed;
 
-        const head = document.createElement('div');
-        head.className = 'rpg-item-head';
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = `${item.glyph} ${item.unlocked ? item.name : '？？？未解锁'}`;
-        const rar = document.createElement('span');
-        rar.className = 'badge' + (item.rarity === 'SSR' ? ' gif' : item.rarity === 'SR' ? ' vid' : '');
-        rar.textContent = item.rarity;
-        head.append(nameSpan, rar);
+        if (!displayed.length) {
+          const empty = document.createElement('p');
+          empty.className = 'hint';
+          empty.style.gridColumn = '1 / -1';
+          empty.textContent = '尚未解锁任何藏品，点击上方「祈愿扭蛋」开启第一次抽取✦';
+          grid.append(empty);
+        } else {
+          for (const { item } of displayed) {
+            const card = document.createElement('div');
+            card.className = 'rpg-item' + (item.unlocked ? '' : ' locked') + (item.equipped ? ' equipped' : '');
+            card.dataset.rarity = item.rarity;
+            card.dataset.itemId = item.id;
+            card.setAttribute('role', 'listitem');
 
-        const desc = document.createElement('small');
-        desc.style.color = 'var(--muted)';
-        desc.textContent = item.unlocked ? item.desc : '通过星尘扭蛋机祈愿解锁';
-        card.append(head, desc);
+            const head = document.createElement('div');
+            head.className = 'rpg-item-head';
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = `${item.glyph} ${item.unlocked ? item.name : '？？？未解锁'}`;
+            const rar = document.createElement('span');
+            rar.className = 'badge' + (item.rarity === 'SSR' ? ' gif' : item.rarity === 'SR' ? ' vid' : '');
+            rar.textContent = item.rarity;
+            head.append(nameSpan, rar);
 
-        if (item.unlocked) {
-          const actBtn = document.createElement('button');
-          actBtn.type = 'button';
-          actBtn.className = 'btn-sm' + (item.equipped ? '' : ' btn-primary');
-          actBtn.textContent = item.equipped ? '✓ 已装备（点击卸下）' : '穿戴装备';
-          actBtn.onclick = async () => {
-            const nextId = item.equipped ? null : item.id;
-            const res = await api.equipRpgItem(item.slot, nextId);
-            applyState(res);
-            toast(nextId ? `已装备：${item.name}` : `已卸下：${item.name}`);
-          };
-          card.append(actBtn);
+            const desc = document.createElement('small');
+            desc.style.color = 'var(--muted)';
+            desc.textContent = item.unlocked ? item.desc : '通过星尘扭蛋机祈愿解锁';
+            card.append(head, desc);
+
+            if (item.unlocked) {
+              const actBtn = document.createElement('button');
+              actBtn.type = 'button';
+              actBtn.className = 'btn-sm' + (item.equipped ? '' : ' btn-primary');
+              actBtn.textContent = item.equipped ? '✓ 已穿戴（点击卸下）' : '✨ 立即穿戴';
+              actBtn.onclick = async () => {
+                const nextId = item.equipped ? null : item.id;
+                const res = await api.equipRpgItem(item.slot, nextId);
+                if (res?.equipResult && !res.equipResult.ok) {
+                  toast(res.equipResult.error || '操作失败');
+                  return;
+                }
+                lastRpgSig = '';
+                applyState(res);
+                toast(nextId ? `已穿戴：${item.glyph} ${item.name}` : `已卸下：${item.name}`);
+              };
+              card.append(actBtn);
+            }
+            grid.append(card);
+          }
         }
-        grid.append(card);
+        grid.scrollTop = prevScroll;
+      }
+
+      const histEl = $('rpg-history-list');
+      if (histEl) {
+        histEl.innerHTML = '';
+        const history = Array.isArray(rpg.recentHistory) ? rpg.recentHistory.slice(0, 12) : [];
+        if (!history.length) {
+          const empty = document.createElement('span');
+          empty.className = 'hint';
+          empty.textContent = '暂无星尘流水记录（完成对话推理步骤、高缓存省流或合体会自动掉落）';
+          histEl.append(empty);
+        } else {
+          for (const entry of history) {
+            const row = document.createElement('div');
+            row.className = 'rpg-history-row';
+            const left = document.createElement('span');
+            const dt = entry.ts ? new Date(entry.ts) : null;
+            const hhmm = dt && !Number.isNaN(dt.getTime())
+              ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
+              : '--:--';
+            left.textContent = `[${hhmm}] ${entry.reason || '星尘变动'}`;
+            const right = document.createElement('span');
+            const delta = Number(entry.delta || 0);
+            right.className = 'rpg-history-delta ' + (delta >= 0 ? 'pos' : 'neg');
+            right.textContent = `${delta >= 0 ? '+' : ''}${delta}✦`;
+            row.append(left, right);
+            histEl.append(row);
+          }
+        }
       }
     }
 
@@ -561,36 +800,21 @@
     if ($('labs-pixel-rts')) $('labs-pixel-rts').checked = Boolean(labs.pixelRtsEnabled);
     if ($('labs-pet-parkour')) $('labs-pet-parkour').checked = Boolean(labs.petParkourEnabled);
     if ($('labs-code-galaxy')) $('labs-code-galaxy').checked = Boolean(labs.codeGalaxyEnabled);
-    if ($('labs-tactical-deck')) $('labs-tactical-deck').checked = Boolean(labs.tacticalDeckEnabled);
-    if ($('labs-openrgb')) $('labs-openrgb').checked = Boolean(labs.openRgbEnabled);
-    if ($('labs-openrgb-port') && document.activeElement !== $('labs-openrgb-port')) {
-      $('labs-openrgb-port').value = labs.openRgbPort || 6742;
+
+    if ($('labs-composer-glow')) $('labs-composer-glow').checked = Boolean(labs.composerGlowEnabled);
+    const glowStyle = labs.composerGlowStyle || 'google';
+    document.querySelectorAll('[data-glow-style]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.glowStyle === glowStyle));
+    });
+    const glowPct = Number(labs.composerGlowIntensity ?? 70);
+    if ($('labs-composer-glow-intensity') && document.activeElement !== $('labs-composer-glow-intensity')) {
+      $('labs-composer-glow-intensity').value = glowPct;
+    }
+    if ($('labs-composer-glow-out')) {
+      $('labs-composer-glow-out').textContent = `${glowPct}%`;
     }
 
-    const deckBox = $('deck-qr-box');
-    if (deckBox) {
-      const deckOn = Boolean(data.deck?.enabled && data.deck?.qrSvg);
-      deckBox.hidden = !deckOn;
-      if (deckOn) {
-        $('deck-qr-svg').innerHTML = data.deck.qrSvg;
-        $('deck-url-text').textContent = data.deck.url;
-        $('deck-url-text').title = data.deck.url;
-      }
-    }
-
-    const rgbNote = $('openrgb-status-note');
-    if (rgbNote && data.openRgb) {
-      rgbNote.textContent = data.openRgb.enabled
-        ? (data.openRgb.connected
-            ? `✅ 已连接 OpenRGB (${data.openRgb.controllerCount} 台设备 · ${data.openRgb.modeLabel})`
-            : `🌙 未检测到 OpenRGB SDK (${data.openRgb.port}) · 已降级使用下方虚拟神光灯带`)
-        : '开启后自动直连本机 OpenRGB (127.0.0.1:6742) 驱动实体键盘灯光';
-    }
-
-    const rgbStrip = $('virtual-rgb-strip');
-    if (rgbStrip) {
-      rgbStrip.dataset.phase = data.cat?.agentActivity?.phase || 'idle';
-    }
+    renderRtsHub(data);
   }
 
   function renderPreview(data) {
@@ -696,6 +920,12 @@
 
     mockApp.classList.toggle('willow-topline', Boolean(s.willowTopAccentLine));
     mockApp.classList.toggle('cyber-vignette', Boolean(data.labs?.shaderEnabled && data.labs?.shaderEdgeVignette !== false));
+    const mockComposer = $('mock-composer');
+    if (mockComposer) {
+      mockComposer.classList.toggle('glow-on', Boolean(data.labs?.composerGlowEnabled));
+      mockComposer.dataset.glowStyle = data.labs?.composerGlowStyle || 'google';
+      mockComposer.style.setProperty('--mock-glow-intensity', String((Number(data.labs?.composerGlowIntensity ?? 70)) / 100));
+    }
     const chatEl = $('mock-chat');
     if (chatEl) {
       chatEl.style.maxWidth = s.willowMaxWidthEnabled ? `${Math.round((s.willowMaxWidthPx || 920) * 0.56)}px` : '';
@@ -714,7 +944,7 @@
     const s = data.skin.settings;
     const st = data.skin.status || {};
 
-    $('version-badge').textContent = 'v' + (data.version || '0.5.0');
+    $('version-badge').textContent = 'v' + (data.version || '0.5.5');
     ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
     $('host-title').textContent = st.connected ? (st.applied ? '已接入 Antigravity' : '宿主已连接') : '未检测到宿主';
@@ -773,6 +1003,27 @@
     $('willow-maxwidth-out').textContent = (s.willowMaxWidthPx ?? 920) + 'px';
     $('willow-topline').checked = Boolean(s.willowTopAccentLine);
     $('willow-scrollbar').checked = Boolean(s.willowSlimScrollbar);
+
+    // Tab 2.5: BetterGravity synced summary & toggles
+    if ($('bg-timeline-enabled')) $('bg-timeline-enabled').checked = Boolean(s.timelineRailEnabled);
+    if ($('bg-composer-btn')) $('bg-composer-btn').checked = Boolean(s.composerQuickBtnEnabled);
+    const bgBadges = $('bg-summary-badges');
+    if (bgBadges) {
+      const cssCount = (s.activeCssThemes || []).length;
+      const willowActive = Boolean(s.willowMaxWidthEnabled || s.willowTopAccentLine || s.willowSlimScrollbar);
+      bgBadges.innerHTML = '';
+      const specs = [
+        [`🎨 .css 主题已启用 ${cssCount} 个`, cssCount > 0 ? 'vid' : ''],
+        [`📐 Willow 精修：${willowActive ? '已开启' : '未开启'}`, willowActive ? 'vid' : ''],
+        [`⚡ 导轨/浮窗：${s.timelineRailEnabled || s.composerQuickBtnEnabled ? '运行中' : '未开启'}`, (s.timelineRailEnabled || s.composerQuickBtnEnabled) ? 'gif' : ''],
+      ];
+      for (const [label, cls] of specs) {
+        const sp = document.createElement('span');
+        sp.className = 'badge' + (cls ? ' ' + cls : '');
+        sp.textContent = label;
+        bgBadges.append(sp);
+      }
+    }
 
     // Tab 6: Enhance & Prompts + Tab 7: Cyber Labs
     $('enhance-timeline-enabled').checked = Boolean(s.timelineRailEnabled);
@@ -867,10 +1118,14 @@
       $('cat-vol-out').textContent = Math.round((cs.volume ?? 0.35) * 100) + '%';
     }
     const act = data.cat?.agentActivity;
-    if (act && $('cat-activity-phase')) {
+    if (act) {
       const labels = { thinking: '⚡ Agent 正在思考中', idle: '💤 Agent 空闲待命', error: '⚠ 执行出现异常', offline: '🔌 等待宿主会话' };
-      $('cat-activity-phase').textContent = `${labels[act.phase] || labels.offline} (${formatDurationShort(act.phaseElapsedMs)})`;
-      $('cat-activity-detail').textContent = `今日思考陪伴 ${formatDurationShort(act.todayThinkingMs)} · 完成 ${act.todayCompletedTurns || 0} 步`;
+      const phaseTxt = `${labels[act.phase] || labels.offline} (${formatDurationShort(act.phaseElapsedMs)})`;
+      const detailTxt = `今日思考陪伴 ${formatDurationShort(act.todayThinkingMs)} · 完成 ${act.todayCompletedTurns || 0} 步`;
+      if ($('cat-activity-phase')) $('cat-activity-phase').textContent = phaseTxt;
+      if ($('cat-activity-detail')) $('cat-activity-detail').textContent = detailTxt;
+      if ($('bg-activity-phase')) $('bg-activity-phase').textContent = phaseTxt;
+      if ($('bg-activity-detail')) $('bg-activity-detail').textContent = detailTxt;
     }
 
     // Tab 5: Hachimi
@@ -1103,6 +1358,34 @@
   $('willow-topline').onchange = async (e) => applyState(await api.saveSkin({ willowTopAccentLine: e.target.checked }));
   $('willow-scrollbar').onchange = async (e) => applyState(await api.saveSkin({ willowSlimScrollbar: e.target.checked }));
 
+  if ($('colors-jump-bg')) {
+    $('colors-jump-bg').onclick = () => {
+      setTab('bettergravity');
+      api.setTab('bettergravity');
+    };
+  }
+  if ($('bg-timeline-enabled')) {
+    $('bg-timeline-enabled').onchange = async (e) => {
+      applyState(await api.saveSkin({ timelineRailEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启右侧时间线导轨' : '已关闭右侧时间线导轨');
+    };
+  }
+  if ($('bg-composer-btn')) {
+    $('bg-composer-btn').onchange = async (e) => {
+      applyState(await api.saveSkin({ composerQuickBtnEnabled: e.target.checked }));
+      toast(e.target.checked ? '已在输入框旁挂载快捷助手按钮' : '已隐藏输入框快捷按钮');
+    };
+  }
+  if ($('bg-jump-enhance')) {
+    $('bg-jump-enhance').onclick = () => {
+      setTab('enhance');
+      api.setTab('enhance');
+    };
+  }
+  if ($('bg-open-cat-status')) {
+    $('bg-open-cat-status').onclick = () => api.catCommand('open-status');
+  }
+
   // Tab 6: Enhance & Prompts
   $('enhance-timeline-enabled').onchange = async (e) => {
     applyState(await api.saveSkin({ timelineRailEnabled: e.target.checked }));
@@ -1152,11 +1435,35 @@
         toast('请先选择 2~3 张卡片加入合体槽');
         return;
       }
-      const res = await api.fusePromptCards(fusionSelectedIds, true);
+      const res = await api.fusePromptCards(fusionSelectedIds, true, 'check');
+      if (res?.conflict && res?.insertRes) {
+        openComposerConflictModal({
+          prompt: res.fused.fusedPrompt,
+          title: res.fused.comboRank,
+          existingPreview: res.insertRes.existingPreview,
+          existingLength: res.insertRes.existingLength,
+          onAppend: async () => {
+            const r2 = await api.fusePromptCards(fusionSelectedIds, true, 'append');
+            if (r2?.state) applyState(r2.state);
+            toast(r2?.ok ? `✦ ${r2.fused.comboRank} 合体成功（+15✦）· 已追加至输入框` : (r2?.error || '法术合体失败'));
+          },
+          onReplace: async () => {
+            const r2 = await api.fusePromptCards(fusionSelectedIds, true, 'replace');
+            if (r2?.state) applyState(r2.state);
+            toast(r2?.ok ? `✦ ${r2.fused.comboRank} 合体成功（+15✦）· 已替换输入框` : (r2?.error || '法术合体失败'));
+          },
+        });
+        return;
+      }
       if (res?.ok) {
         if (res.state) applyState(res.state);
-        const via = res.insertRes?.method === 'host' ? '已注入 Antigravity 输入框' : '已复制超必杀指令到剪贴板';
-        toast(`✦ ${res.fused.comboRank} 合体成功（+15✦）· ${via}`);
+        if (res.insertRes?.disconnected && res.fused?.fusedPrompt) {
+          await api.copyText(res.fused.fusedPrompt);
+          toast(`✦ ${res.fused.comboRank} 合体成功（+15✦）· 宿主未打开，已自动复制指令`);
+        } else {
+          const via = res.insertRes?.method === 'host' ? '已注入 Antigravity 输入框' : '已复制超必杀指令到剪贴板';
+          toast(`✦ ${res.fused.comboRank} 合体成功（+15✦）· ${via}`);
+        }
       } else {
         toast(res?.error || '法术合体失败');
       }
@@ -1165,6 +1472,7 @@
   if ($('fuse-clear-btn')) {
     $('fuse-clear-btn').onclick = () => {
       fusionSelectedIds = [];
+      lastPromptsSig = '';
       if (state) renderPromptCards(state.prompts, state.rpg?.equippedDetails?.foil?.foilStyle);
     };
   }
@@ -1172,20 +1480,71 @@
   // Tab 7: Cyber Labs & Gacha RPG bindings
   if ($('rpg-roll-btn')) {
     $('rpg-roll-btn').onclick = async () => {
-      const res = await api.rollGacha();
-      if (!res) return;
-      applyState(res);
-      const gr = res.gachaResult;
-      const banner = $('rpg-pull-banner');
-      if (gr?.ok && banner) {
-        banner.hidden = false;
-        banner.textContent = gr.isDuplicate
-          ? `✨ 抽中 [${gr.item.rarity}] ${gr.item.glyph} ${gr.item.name}（已拥有，自动结晶返还 +${gr.refunded}✦！）`
-          : `🎉 恭喜出货！解锁 [${gr.item.rarity}] ${gr.item.glyph} ${gr.item.name} —— ${gr.item.desc}`;
-        toast(`🎰 出货：[${gr.item.rarity}] ${gr.item.name}`);
-      } else if (gr?.error) {
-        toast(gr.error);
+      if (rollingGacha) return;
+      rollingGacha = true;
+      if ($('rpg-roll-btn')) {
+        $('rpg-roll-btn').disabled = true;
+        $('rpg-roll-btn').textContent = '🎰 祈愿召唤中…';
       }
+      try {
+        const res = await api.rollGacha();
+        if (!res) return;
+        lastRpgSig = '';
+        applyState(res);
+        const gr = res.gachaResult;
+        const banner = $('rpg-pull-banner');
+        if (gr?.ok && banner) {
+          banner.hidden = false;
+          banner.innerHTML = '';
+          const msg = document.createElement('span');
+          const equippedNow = res.rpg?.equipped?.[gr.item.slot] === gr.item.id;
+          if (gr.isDuplicate) {
+            msg.textContent = `✨ 抽中 [${gr.item.rarity}] ${gr.item.glyph} ${gr.item.name}（已拥有，自动结晶返还 +${gr.refunded}✦！）`;
+          } else {
+            msg.textContent = `🎉 恭喜出货！解锁 [${gr.item.rarity}] ${gr.item.glyph} ${gr.item.name}${equippedNow ? '（已自动穿戴！）' : ''}`;
+          }
+          banner.append(msg);
+          if (!equippedNow) {
+            const qBtn = document.createElement('button');
+            qBtn.type = 'button';
+            qBtn.className = 'btn-sm btn-primary';
+            qBtn.textContent = '✨ 立即穿戴';
+            qBtn.onclick = async () => {
+              const r2 = await api.equipRpgItem(gr.item.slot, gr.item.id);
+              lastRpgSig = '';
+              applyState(r2);
+              qBtn.textContent = '✓ 已穿戴';
+              qBtn.disabled = true;
+              toast(`已穿戴：${gr.item.glyph} ${gr.item.name}`);
+            };
+            banner.append(qBtn);
+          }
+          toast(`🎰 出货：[${gr.item.rarity}] ${gr.item.name}`);
+        } else if (gr?.error) {
+          toast(gr.error);
+        }
+      } finally {
+        rollingGacha = false;
+        if (state) renderCyberLabs(state);
+      }
+    };
+  }
+  if ($('rpg-filter-priority')) {
+    $('rpg-filter-priority').onclick = () => {
+      rpgFilterMode = 'all';
+      $('rpg-filter-priority').setAttribute('aria-pressed', 'true');
+      $('rpg-filter-unlocked')?.setAttribute('aria-pressed', 'false');
+      lastRpgSig = '';
+      if (state) renderCyberLabs(state);
+    };
+  }
+  if ($('rpg-filter-unlocked')) {
+    $('rpg-filter-unlocked').onclick = () => {
+      rpgFilterMode = 'unlocked';
+      $('rpg-filter-priority')?.setAttribute('aria-pressed', 'false');
+      $('rpg-filter-unlocked').setAttribute('aria-pressed', 'true');
+      lastRpgSig = '';
+      if (state) renderCyberLabs(state);
     };
   }
   const bindLabsToggle = (id, key, onMsg, offMsg) => {
@@ -1211,9 +1570,83 @@
       toast(nextExp ? '🗺️ 已展开全景等距像素事务所大地图' : '▬ 已收起为透明微缩星舰甲板条');
     };
   }
+  if ($('rts-hub-pick-ws')) {
+    $('rts-hub-pick-ws').onclick = async () => {
+      const next = await api.pickRtsWorkspace();
+      if (next) applyState(next);
+    };
+  }
+  if ($('rts-hub-rescan')) {
+    $('rts-hub-rescan').onclick = async () => {
+      const next = await api.rescanRts();
+      if (next) {
+        lastRtsSig = '';
+        applyState(next);
+        toast('已重新扫描工作区模块');
+      }
+    };
+  }
+  if ($('rts-hub-district')) {
+    $('rts-hub-district').onchange = () => updateRtsPreview();
+  }
+  if ($('rts-hub-mission')) {
+    $('rts-hub-mission').onchange = () => updateRtsPreview();
+  }
+  if ($('rts-hub-fill-btn')) {
+    $('rts-hub-fill-btn').onclick = async () => {
+      const districtId = $('rts-hub-district')?.value || '(root)';
+      const missionId = $('rts-hub-mission')?.value || 'refactor';
+      const res = await api.dispatchRtsMission({ districtId, missionId, mode: 'check' });
+      if (res?.state) applyState(res.state);
+      if (res?.conflict && res?.built?.prompt) {
+        openComposerConflictModal({
+          prompt: res.built.prompt,
+          title: `🪐 ${res.built.districtId} · ${res.built.missionLabel}`,
+          existingPreview: res.existingPreview,
+          existingLength: res.existingLength,
+          onAppend: async () => {
+            const r2 = await api.dispatchRtsMission({ districtId, missionId, mode: 'append' });
+            if (r2?.state) applyState(r2.state);
+            toast(r2?.delivery?.method === 'host' ? '已安全追加重构指令到输入框末尾' : '已复制到剪贴板');
+          },
+          onReplace: async () => {
+            const r2 = await api.dispatchRtsMission({ districtId, missionId, mode: 'replace' });
+            if (r2?.state) applyState(r2.state);
+            toast(r2?.delivery?.method === 'host' ? '已替换 Antigravity 输入框内容（请按 Enter 发送）' : '已复制到剪贴板');
+          },
+        });
+        return;
+      }
+      if (res?.ok && res?.delivery?.method === 'host') {
+        toast(`🚀 已安全填入 [${res.built.districtId}] ${res.built.missionLabel}（等待 Enter 确认）`);
+      } else if (res?.disconnected && res?.built?.prompt) {
+        await api.copyText(res.built.prompt);
+        toast('未检测到 Antigravity 输入框，已将重构指令复制到剪贴板');
+      } else {
+        toast(res?.error || '派发指令失败');
+      }
+    };
+  }
+
   bindLabsToggle('labs-pet-parkour', 'petParkourEnabled', '🐾 已开启双宠跨窗跑酷与 90px 智能让路（零语音纯气泡）', '已关闭双宠跨窗跑酷');
-  bindLabsToggle('labs-tactical-deck', 'tacticalDeckEnabled', '📱 手机星舰战术副屏已就绪，请扫码配对！', '已关闭手机战术副屏并断开连接');
-  bindLabsToggle('labs-openrgb', 'openRgbEnabled', '⌨️ 已启用 OpenRGB 键盘神光同步', '已关闭 OpenRGB 同步');
+  bindLabsToggle('labs-composer-glow', 'composerGlowEnabled', '🌈 已开启项目输入框谷歌彩色流光光晕！', '已关闭项目输入框彩色流光光晕');
+  document.querySelectorAll('[data-glow-style]').forEach((b) => {
+    b.onclick = async () => {
+      const next = await api.saveLabs({ composerGlowEnabled: true, composerGlowStyle: b.dataset.glowStyle });
+      applyState(next);
+      toast('已切换输入框流光风格');
+    };
+  });
+  if ($('labs-composer-glow-intensity')) {
+    $('labs-composer-glow-intensity').oninput = (e) => {
+      if ($('labs-composer-glow-out')) $('labs-composer-glow-out').textContent = e.target.value + '%';
+      clearTimeout(saveDebounce);
+      const val = Number(e.target.value);
+      saveDebounce = setTimeout(async () => {
+        applyState(await api.saveLabs({ composerGlowEnabled: true, composerGlowIntensity: val }));
+      }, 90);
+    };
+  }
 
   if ($('labs-stunt-ball')) {
     $('labs-stunt-ball').onclick = async () => {
@@ -1227,32 +1660,6 @@
       const res = await api.triggerPetStunt('test_pass');
       if (res) applyState(res);
       toast('🐾 已在星语猫娘弹出纯文字漫画气泡（零发声）');
-    };
-  }
-  if ($('deck-copy-url')) {
-    $('deck-copy-url').onclick = async () => {
-      const url = state?.deck?.url || '';
-      if (!url) return;
-      try {
-        await navigator.clipboard.writeText(url);
-        toast('已复制星舰副屏局域网配对链接');
-      } catch {
-        toast('复制失败');
-      }
-    };
-  }
-  if ($('deck-rotate-btn')) {
-    $('deck-rotate-btn').onclick = async () => {
-      const res = await api.rotateDeckToken();
-      if (res) applyState(res);
-      toast('🔄 已生成全新 256-bit 配对令牌，旧扫码设备已全部踢出');
-    };
-  }
-  if ($('labs-openrgb-port')) {
-    $('labs-openrgb-port').onchange = async (e) => {
-      const next = await api.saveLabs({ openRgbPort: Number(e.target.value) });
-      applyState(next);
-      toast('已更新 OpenRGB 端口');
     };
   }
 
@@ -1483,8 +1890,7 @@
       pixelRtsEnabled: false,
       petParkourEnabled: false,
       codeGalaxyEnabled: false,
-      tacticalDeckEnabled: false,
-      openRgbEnabled: false,
+      composerGlowEnabled: false,
     });
     applyState(await api.saveSkin({
       enabled: false,

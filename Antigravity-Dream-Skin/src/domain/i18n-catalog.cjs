@@ -897,6 +897,106 @@ const PATTERN_SPECS = [
     },
   },
   {
+    source: "^Your plan:\\s*(.+)$",
+    flags: "i",
+    repl: {
+      "zh-CN": "当前方案：$1",
+      "zh-TW": "目前方案：$1",
+      ja: "現在のプラン：$1",
+      ko: "현재 요금제: $1",
+    },
+  },
+  {
+    source: "^You are subscribed to\\s+(.+?)\\.?$",
+    flags: "i",
+    repl: {
+      "zh-CN": "您已订阅 $1。",
+      "zh-TW": "您已訂閱 $1。",
+      ja: "$1 を購読中です。",
+      ko: "$1을(를) 구독 중입니다.",
+    },
+  },
+  {
+    source: "^Signed in as\\s+(.+)$",
+    flags: "i",
+    repl: {
+      "zh-CN": "当前登录账号：$1",
+      "zh-TW": "目前登入帳號：$1",
+      ja: "ログイン中：$1",
+      ko: "로그인된 계정: $1",
+    },
+  },
+  {
+    source: "^Current version:?\\s*(.+)$",
+    flags: "i",
+    repl: {
+      "zh-CN": "当前版本：$1",
+      "zh-TW": "目前版本：$1",
+      ja: "現在のバージョン：$1",
+      ko: "현재 버전: $1",
+    },
+  },
+  {
+    source: "^Resets in\\s+(.+)$",
+    flags: "i",
+    repl: {
+      "zh-CN": "将于 $1 后重置",
+      "zh-TW": "將於 $1 後重設",
+      ja: "$1 後にリセット",
+      ko: "$1 후 재설정",
+    },
+  },
+  {
+    source: "^Resets at\\s+(.+)$",
+    flags: "i",
+    repl: {
+      "zh-CN": "将于 $1 重置",
+      "zh-TW": "將於 $1 重設",
+      ja: "$1 にリセット",
+      ko: "$1에 재설정",
+    },
+  },
+  {
+    source: "^(\\d+(?:\\.\\d+)?)%\\s+remaining$",
+    flags: "i",
+    repl: {
+      "zh-CN": "剩余 $1%",
+      "zh-TW": "剩餘 $1%",
+      ja: "残り $1%",
+      ko: "$1% 남음",
+    },
+  },
+  {
+    source: "^(\\d+(?:\\.\\d+)?)%\\s+used$",
+    flags: "i",
+    repl: {
+      "zh-CN": "已使用 $1%",
+      "zh-TW": "已使用 $1%",
+      ja: "$1% 使用済み",
+      ko: "$1% 사용됨",
+    },
+  },
+  {
+    source: "^([\\d,]+)\\s+credits?\\s+remaining$",
+    flags: "i",
+    repl: {
+      "zh-CN": "剩余 $1 积分",
+      "zh-TW": "剩餘 $1 點數",
+      ja: "残り $1 クレジット",
+      ko: "남은 크레딧 $1",
+    },
+  },
+  {
+    source: "^Last updated\\s+(.+)$",
+    flags: "i",
+    repl: {
+      "zh-CN": "最近更新：$1",
+      "zh-TW": "最近更新：$1",
+      ja: "最終更新：$1",
+      ko: "최근 업데이트: $1",
+    },
+  },
+  {
     source: "^Version\\s+([\\w.-]+)$",
     flags: "i",
     repl: {
@@ -1244,7 +1344,358 @@ const EXTRA_ENTRIES = {
   "Zoom": ["缩放", "縮放", "ズーム", "확대/축소"],
 };
 
-const ALL_ENTRIES = { ...BASE_ENTRIES, ...EXTRA_ENTRIES };
+// Comprehensive Antigravity Settings pages & subpanel labels/descriptions
+const SETTINGS_ENTRIES = {
+  // ===== Notifications Page =====
+  "Manage your notification preferences.": [
+    "管理你的通知偏好设置。",
+    "管理你的通知偏好設定。",
+    "通知の設定を管理します。",
+    "알림 기본 설정을 관리합니다.",
+  ],
+  "Enable notifications for agent": [
+    "启用智能体通知",
+    "啟用智慧體通知",
+    "エージェントの通知を有効にする",
+    "에이전트 알림 활성화",
+  ],
+  "Show system notifications when your action is needed or the agent finishes.": [
+    "当需要你确认操作或智能体完成任务时显示系统通知。",
+    "當需要你確認操作或智慧體完成任務時顯示系統通知。",
+    "操作が必要な場合やエージェントが完了したときにシステム通知を表示します。",
+    "사용자 작업이 필요하거나 에이전트가 완료될 때 시스템 알림을 표시합니다.",
+  ],
+  "Sound": ["声音", "聲音", "サウンド", "소리"],
+  "Enable sounds for agent": [
+    "启用智能体提示音",
+    "啟用智慧體提示音",
+    "エージェントのサウンドを有効にする",
+    "에이전트 소리 활성화",
+  ],
+  "Play a sound when your action is needed or the agent finishes.": [
+    "当需要你确认操作或智能体完成任务时播放提示音。",
+    "當需要你確認操作或智慧體完成任務時播放提示音。",
+    "操作が必要な場合やエージェントが完了したときにサウンドを再生します。",
+    "사용자 작업이 필요하거나 에이전트가 완료될 때 소리를 재생합니다.",
+  ],
+  "Volume": ["音量", "音量", "音量", "볼륨"],
+  "Set the volume of agent sounds.": [
+    "设置智能体提示音的音量。",
+    "設定智慧體提示音的音量。",
+    "エージェントのサウンド音量を調整します。",
+    "에이전트 소리의 볼륨을 설정합니다.",
+  ],
+  "Desktop notifications": ["桌面通知", "桌面通知", "デスクトップ通知", "데스크톱 알림"],
+  "System notifications": ["系统通知", "系統通知", "システム通知", "시스템 알림"],
+  "Notify when task finishes": ["任务完成时通知", "任務完成時通知", "タスク完了時に通知", "작업 완료 시 알림"],
+  "Notify when approval is needed": ["需要确认授权时通知", "需要確認授權時通知", "承認が必要なときに通知", "승인이 필요할 때 알림"],
+  "Notify on error": ["发生错误时通知", "發生錯誤時通知", "エラー発生時に通知", "오류 발생 시 알림"],
+  "Play sound": ["播放声音", "播放聲音", "サウンドを再生", "소리 재생"],
+  "Notification sound": ["通知提示音", "通知提示音", "通知サウンド", "알림 소리"],
+  "Test sound": ["试听提示音", "試聽提示音", "サウンドをテスト", "소리 테스트"],
+  "Mute all sounds": ["全部静音", "全部靜音", "すべてのサウンドをミュート", "모든 소리 음소거"],
+  "Do not disturb": ["勿扰模式", "勿擾模式", "おやすみモード", "방해 금지 모드"],
+  "Show unread badge": ["显示未读角标", "顯示未讀角標", "未読バッジを表示", "읽지 않은 배지 표시"],
+
+  // ===== Models & Usage Page =====
+  "Models & Usage": ["模型与用量", "模型與用量", "モデルと使用状況", "모델 및 사용량"],
+  "Manage your model quota and credits.": [
+    "管理你的模型配额与积分额度。",
+    "管理你的模型配額與點數額度。",
+    "モデルのクォータとクレジットを管理します。",
+    "모델 할당량 및 크레딧을 관리합니다.",
+  ],
+  "Your plan": ["当前方案", "目前方案", "現在のプラン", "현재 요금제"],
+  "You are subscribed to the best Google AI plan.": [
+    "你已订阅最高级别的 Google AI 方案。",
+    "你已訂閱最高等級的 Google AI 方案。",
+    "最上位の Google AI プランを購読中です。",
+    "최고 등급의 Google AI 요금제를 구독 중입니다.",
+  ],
+  "Model Credits": ["模型积分", "模型點數", "モデルクレジット", "모델 크레딧"],
+  "AI Credits": ["AI 积分", "AI 點數", "AI クレジット", "AI 크레딧"],
+  "Enable AI credit overages": [
+    "启用 AI 积分超额抵扣",
+    "啟用 AI 點數超額抵扣",
+    "AI クレジットの超過利用を有効にする",
+    "AI 크레딧 초과 사용 활성화",
+  ],
+  "When toggled on, Antigravity will use your AI credits to fulfill model requests once you're out of model quota. Antigravity will always use your model quota first before using AI credits.": [
+    "开启后，当模型配额耗尽时，Antigravity 将使用你的 AI 积分继续处理模型请求。系统始终会优先消耗模型配额，再使用 AI 积分。",
+    "開啟後，當模型配額耗盡時，Antigravity 將使用你的 AI 點數繼續處理模型請求。系統始終會優先消耗模型配額，再使用 AI 點數。",
+    "オンにすると、モデルのクォータが切れた場合に AI クレジットを使用してモデルリクエストを処理します。Antigravity は常にモデルクォータを優先して消費します。",
+    "켜면 모델 할당량이 소진되었을 때 AI 크레딧을 사용하여 모델 요청을 처리합니다. Antigravity는 항상 AI 크레딧보다 모델 할당량을 먼저 사용합니다.",
+  ],
+  "When toggled on, Antigravity will use your AI credits to fulfill model requests once you're out of model quota.": [
+    "开启后，当模型配额耗尽时，Antigravity 将使用你的 AI 积分继续处理模型请求。",
+    "開啟後，當模型配額耗盡時，Antigravity 將使用你的 AI 點數繼續處理模型請求。",
+    "オンにすると、モデルのクォータが切れた場合に AI クレジットを使用してモデルリクエストを処理します。",
+    "켜면 모델 할당량이 소진되었을 때 AI 크레딧을 사용하여 모델 요청을 처리합니다.",
+  ],
+  "Antigravity will always use your model quota first before using AI credits.": [
+    "系统始终会优先消耗模型配额，再使用 AI 积分。",
+    "系統始終會優先消耗模型配額，再使用 AI 點數。",
+    "Antigravity は常にモデルクォータを優先して消費します。",
+    "Antigravity는 항상 AI 크레딧보다 모델 할당량을 먼저 사용합니다.",
+  ],
+  "Orchestrator Settings": ["编排器设置", "編排器設定", "オーケストレーター設定", "오케스트레이터 설정"],
+  "Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor model gives high quality for fewer tokens.": [
+    "选择编排器使用的模型组合。使用更强大聪明的编排模型搭配更快更省的执行模型，可以用更少 Token 获得高质量结果。",
+    "選擇編排器使用的模型組合。使用更強大聰明的編排模型搭配更快更省的執行模型，可以用更少 Token 獲得高品質結果。",
+    "オーケストレーターが使用するモデルを選択します。高性能なオーケストレーターと高速で低コストなエグゼキューターの組み合わせにより、少ないトークンで高品質な結果を得られます。",
+    "오케스트레이터가 사용할 모델을 선택하세요. 더 크고 똑똑한 오케스트레이터 모델과 빠르고 저렴한 실행자 모델을 조합하면 더 적은 토큰으로 높은 품질을 얻을 수 있습니다.",
+  ],
+  "Choose the models Orchestrator uses.": [
+    "选择编排器使用的模型组合。",
+    "選擇編排器使用的模型組合。",
+    "オーケストレーターが使用するモデルを選択します。",
+    "오케스트레이터가 사용할 모델을 선택하세요.",
+  ],
+  "A larger, smarter orchestrator model with a faster, cheaper executor model gives high quality for fewer tokens.": [
+    "使用更强大聪明的编排模型搭配更快更省的执行模型，可以用更少 Token 获得高质量结果。",
+    "使用更強大聰明的編排模型搭配更快更省的執行模型，可以用更少 Token 獲得高品質結果。",
+    "高性能なオーケストレーターと高速で低コストなエグゼキューターの組み合わせにより、少ないトークンで高品質な結果を得られます。",
+    "더 크고 똑똑한 오케스트레이터 모델과 빠르고 저렴한 실행자 모델을 조합하면 더 적은 토큰으로 높은 품질을 얻을 수 있습니다.",
+  ],
+  "Orchestrator Model": ["编排规划模型", "編排規劃模型", "オーケストレーターモデル", "오케스트레이터 모델"],
+  "Plans the work, makes design decisions, and reviews the result. Pick a top-tier model. You can also pick one per conversation from the Orchestrator row in the model menu.": [
+    "负责规划任务、制定设计决策并审查最终结果，建议选择旗舰级模型。你也可以在模型菜单的编排器行中为单个对话单独指定。",
+    "負責規劃任務、制定設計決策並審查最終結果，建議選擇旗艦級模型。你也可以在模型選單的編排器列中為單一對話單獨指定。",
+    "作業計画、設計判断、結果のレビューを担当します。最上位モデルを選択してください。モデルメニューのオーケストレーター行から会話ごとに選ぶこともできます。",
+    "작업을 계획하고 설계 결정을 내리며 결과를 검토합니다. 최상위 모델을 선택하세요. 모델 메뉴의 오케스트레이터 행에서 대화별로 선택할 수도 있습니다.",
+  ],
+  "Plans the work, makes design decisions, and reviews the result.": [
+    "负责规划任务、制定设计决策并审查最终结果。",
+    "負責規劃任務、制定設計決策並審查最終結果。",
+    "作業計画、設計判断、結果のレビューを担当します。",
+    "작업을 계획하고 설계 결정을 내리며 결과를 검토합니다.",
+  ],
+  "Pick a top-tier model.": [
+    "建议选择旗舰级模型。",
+    "建議選擇旗艦級模型。",
+    "最上位モデルを選択してください。",
+    "최상위 모델을 선택하세요.",
+  ],
+  "You can also pick one per conversation from the Orchestrator row in the model menu.": [
+    "你也可以在模型菜单的编排器行中为单个对话单独指定。",
+    "你也可以在模型選單的編排器列中為單一對話單獨指定。",
+    "モデルメニューのオーケストレーター行から会話ごとに選ぶこともできます。",
+    "모델 메뉴의 오케스트레이터 행에서 대화별로 선택할 수도 있습니다.",
+  ],
+  "Executor Model": ["执行器模型", "執行器模型", "エグゼキューターモデル", "실행자 모델"],
+  "Carries out the plan: searches, edits, builds, and tests. Pick a faster, cheaper model.": [
+    "负责落实执行计划：检索代码、编辑文件、构建并运行测试，建议选择响应更快、成本更低的模型。",
+    "負責落實執行計畫：檢索程式碼、編輯檔案、建置並執行測試，建議選擇回應更快、成本更低的模型。",
+    "検索、編集、ビルド、テストなど計画の実行を担当します。高速で低コストなモデルを選択してください。",
+    "검색, 편집, 빌드, 테스트 등 계획을 실제로 수행합니다. 더 빠르고 저렴한 모델을 선택하세요.",
+  ],
+  "Carries out the plan: searches, edits, builds, and tests.": [
+    "负责落实执行计划：检索代码、编辑文件、构建并运行测试。",
+    "負責落實執行計畫：檢索程式碼、編輯檔案、建置並執行測試。",
+    "検索、編集、ビルド、テストなど計画の実行を担当します。",
+    "검색, 편집, 빌드, 테스트 등 계획을 실제로 수행합니다.",
+  ],
+  "Pick a faster, cheaper model.": [
+    "建议选择响应更快、成本更低的模型。",
+    "建議選擇回應更快、成本更低的模型。",
+    "高速で低コストなモデルを選択してください。",
+    "더 빠르고 저렴한 모델을 선택하세요.",
+  ],
+  "Gemini Models": ["Gemini 模型额度", "Gemini 模型額度", "Gemini モデル", "Gemini 모델"],
+  "Claude Models": ["Claude 模型额度", "Claude 模型額度", "Claude モデル", "Claude 모델"],
+  "Other Models": ["其他模型", "其他模型", "その他のモデル", "기타 모델"],
+  "Weekly Limit Remaining": ["每周剩余额度", "每週剩餘額度", "週間残量", "주간 남은 한도"],
+  "Weekly limit remaining": ["每周剩余额度", "每週剩餘額度", "週間残量", "주간 남은 한도"],
+  "5-Hour Limit Remaining": ["5 小时剩余额度", "5 小時剩餘額度", "5時間枠の残量", "5시간 남은 한도"],
+  "5-hour limit remaining": ["5 小时剩余额度", "5 小時剩餘額度", "5時間枠の残量", "5시간 남은 한도"],
+  "Daily Limit Remaining": ["每日剩余额度", "每日剩餘額度", "日次残量", "일일 남은 한도"],
+  "Monthly Limit Remaining": ["每月剩余额度", "每月剩餘額度", "月次残量", "월간 남은 한도"],
+  "Session Limit Remaining": ["本轮会话剩余额度", "本輪工作階段剩餘額度", "セッション残量", "세션 남은 한도"],
+  "Limit Remaining": ["剩余额度", "剩餘額度", "残り上限", "남은 한도"],
+  "Manage plan": ["管理订阅方案", "管理訂閱方案", "プランを管理", "요금제 관리"],
+  "Upgrade plan": ["升级订阅方案", "升級訂閱方案", "プランをアップグレード", "요금제 업그레이드"],
+  "Manage subscription": ["管理订阅", "管理訂閱", "サブスクリプションを管理", "구독 관리"],
+  "Buy credits": ["购买积分", "購買點數", "クレジットを購入", "크레딧 구매"],
+  "Purchase credits": ["购买积分", "購買點數", "クレジットを購入", "크레딧 구매"],
+  "Manage credits": ["管理积分", "管理點數", "クレジットを管理", "크레딧 관리"],
+  "Refresh quota": ["刷新配额", "重新整理配額", "クォータを更新", "할당량 새로 고침"],
+  "Refresh usage": ["刷新用量", "重新整理用量", "使用状況を更新", "사용량 새로 고침"],
+  "Credits remaining": ["剩余积分", "剩餘點數", "残りクレジット", "남은 크레딧"],
+  "AI credits remaining": ["剩余 AI 积分", "剩餘 AI 點數", "残り AI クレジット", "남은 AI 크레딧"],
+  "Reset time": ["重置时间", "重設時間", "リセット時刻", "재설정 시간"],
+  "Last updated": ["最近更新", "最近更新", "最終更新", "최근 업데이트"],
+  "Model preferences": ["模型偏好", "模型偏好", "モデル設定", "모델 기본 설정"],
+  "Preferred model": ["首选模型", "首選模型", "優先モデル", "선호 모델"],
+  "Fallback model": ["备用模型", "備用模型", "フォールバックモデル", "대체 모델"],
+  "Thinking budget": ["思考预算", "思考預算", "思考予算", "사고 예산"],
+  "Extended thinking": ["深度思考模式", "深度思考模式", "拡張思考", "확장 사고"],
+  "Enable thinking": ["启用思考过程", "啟用思考過程", "思考プロセスを有効にする", "사고 활성화"],
+  "Standard mode": ["标准模式", "標準模式", "標準モード", "표준 모드"],
+  "High effort": ["高推理强度", "高推理強度", "高い推論強度", "높은 추론 노력"],
+  "Medium effort": ["中推理强度", "中推理強度", "中程度の推論強度", "보통 추론 노력"],
+  "Low effort": ["低推理强度", "低推理強度", "低い推論強度", "낮은 추론 노력"],
+  "Extra High": ["超高强度", "超高強度", "最高強度", "매우 높음"],
+  "Unlimited": ["无限制", "無限制", "無制限", "무제한"],
+  "Included": ["已包含", "已包含", "込み", "포함됨"],
+  "Used": ["已使用", "已使用", "使用済み", "사용됨"],
+  "Orchestrator": ["编排器", "編排器", "オーケストレーター", "오케스트레이터"],
+  "Planner": ["规划器", "規劃器", "プランナー", "플래너"],
+  "Executor": ["执行器", "執行器", "エグゼキューター", "실행기"],
+  "Auto-select": ["智能自动选择", "智慧自動選擇", "自動選択", "자동 선택"],
+  "Best for complex tasks": ["适合复杂任务", "適合複雜任務", "複雑なタスクに最適", "복잡한 작업에 최적"],
+  "Fastest for everyday tasks": ["适合日常高频任务（极速）", "適合日常高頻任務（極速）", "日常タスク向けに最速", "일상 작업에 가장 빠름"],
+
+  // ===== General & Startup Settings =====
+  "Manage general application settings.": ["管理应用程序通用设置。", "管理應用程式一般設定。", "アプリの一般設定を管理します。", "일반 애플리케이션 설정을 관리합니다."],
+  "Launch on startup": ["开机时自动启动", "開機時自動啟動", "起動時に自動開始", "시작 시 자동 실행"],
+  "Open Antigravity automatically when you log in.": ["登录系统时自动打开 Antigravity。", "登入系統時自動開啟 Antigravity。", "ログイン時に Antigravity を自動で開きます。", "로그인 시 Antigravity를 자동으로 엽니다."],
+  "Keep running in the background when all windows are closed.": ["关闭所有窗口后仍在后台保持运行。", "關閉所有視窗後仍在背景保持執行。", "すべてのウィンドウを閉じた後もバックグラウンドで実行を続けます。", "모든 창을 닫은 후에도 백그라운드에서 계속 실행합니다."],
+  "Prevent your computer from sleeping while the agent is working.": ["当智能体工作时防止电脑进入休眠状态。", "當智慧體工作時防止電腦進入休眠狀態。", "エージェントの作業中はコンピューターのスリープを防止します。", "에이전트가 작업하는 동안 컴퓨터가 절전 모드로 전환되지 않도록 합니다."],
+  "Automatically check for updates": ["自动检查更新", "自動檢查更新", "アップデートを自動的に確認", "자동으로 업데이트 확인"],
+  "Automatically download and install updates.": ["自动下载并安装更新。", "自動下載並安裝更新。", "アップデートを自動的にダウンロードしてインストールします。", "업데이트를 자동으로 다운로드하고 설치합니다."],
+  "Release channel": ["发布通道", "發佈通道", "リリースチャンネル", "릴리스 채널"],
+  "Stable": ["稳定版", "穩定版", "安定版", "안정 버전"],
+  "Canary": ["先行体验版", "搶先體驗版", "Canary 版", "카나리 버전"],
+  "Current version": ["当前版本", "目前版本", "現在のバージョン", "현재 버전"],
+  "Telemetry": ["遥测与诊断", "遙測與診斷", "テレメトリ", "원격 분석"],
+  "Send anonymous usage statistics and crash reports.": ["发送匿名使用统计与崩溃报告。", "傳送匿名使用統計與當機報告。", "匿名の使用統計とクラッシュレポートを送信します。", "익명 사용 통계 및 충돌 보고서를 보냅니다."],
+
+  // ===== Appearance & Display Settings =====
+  "Manage appearance and display preferences.": ["管理外观与界面显示偏好。", "管理外觀與介面顯示偏好。", "外観と表示の設定を管理します。", "모양 및 표시 기본 설정을 관리합니다."],
+  "Customize the look and feel of Antigravity.": ["自定义 Antigravity 的视觉风格。", "自訂 Antigravity 的視覺風格。", "Antigravity の外観をカスタマイズします。", "Antigravity의 디자인을 사용자 지정합니다."],
+  "Choose your preferred color scheme.": ["选择你偏好的深浅配色方案。", "選擇你偏好的深淺配色方案。", "好みのカラーテーマを選択してください。", "선호하는 색 구성표를 선택하세요."],
+  "Match system": ["跟随系统", "跟隨系統", "システムに合わせる", "시스템 설정 사용"],
+  "Follow system": ["跟随系统", "跟隨系統", "システムに合わせる", "시스템 설정 사용"],
+  "System default": ["系统默认", "系統預設", "システムのデフォルト", "시스템 기본값"],
+  "Adjust the maximum width of the conversation area.": ["调整对话阅读区的最大宽度。", "調整對話閱讀區的最大寬度。", "会話エリアの最大幅を調整します。", "대화 영역의 최대 너비를 조정합니다."],
+  "Narrow": ["窄版", "窄版", "狭い", "좁게"],
+  "Reduced motion": ["减弱动态效果", "減弱動態效果", "視覚効果を減らす", "동작 줄이기"],
+  "Reduce animations and motion effects.": ["减少界面动画与过渡特效。", "減少介面動畫與過渡特效。", "アニメーションやモーション効果を抑えます。", "애니메이션 및 모션 효과를 줄입니다."],
+  "Compact mode": ["紧凑模式", "緊湊模式", "コンパクトモード", "컴팩트 모드"],
+  "Show timestamps": ["显示时间戳", "顯示時間戳記", "タイムスタンプを表示", "타임스탬프 표시"],
+  "Show token counts": ["显示 Token 计数", "顯示 Token 計數", "トークン数を表示", "토큰 수 표시"],
+  "Show thinking process": ["显示思考过程", "顯示思考過程", "思考プロセスを表示", "사고 과정 표시"],
+  "Expand thinking by default": ["默认展开思考过程", "預設展開思考過程", "思考をデフォルトで展開", "기본적으로 사고 과정 펼치기"],
+  "Auto-scroll to bottom": ["自动滚动到底部", "自動捲動至底部", "自動で最下部にスクロール", "자동으로 맨 아래로 스크롤"],
+  "UI font size": ["界面字体大小", "介面字體大小", "UI フォントサイズ", "UI 글꼴 크기"],
+  "Code font size": ["代码字体大小", "程式碼字體大小", "コードフォントサイズ", "코드 글꼴 크기"],
+  "Show line numbers": ["显示代码行号", "顯示程式碼行號", "行番号を表示", "줄 번호 표시"],
+
+  // ===== Agent, Policies & Sandbox Settings =====
+  "Manage agent behavior and execution policies.": ["管理智能体行为与执行安全策略。", "管理智慧體行為與執行安全策略。", "エージェントの動作と実行ポリシーを管理します。", "에이전트 동작 및 실행 정책을 관리합니다."],
+  "Configure how the agent executes tools and accesses resources.": ["配置智能体如何调用工具及访问系统资源。", "設定智慧體如何呼叫工具與存取系統資源。", "エージェントがツールを実行・リソースへアクセスする方法を設定します。", "에이전트가 도구를 실행하고 리소스에 액세스하는 방식을 구성합니다."],
+  "Execution Policy": ["执行策略", "執行原則", "実行ポリシー", "실행 정책"],
+  "Command Execution Policy": ["命令执行策略", "命令執行原則", "コマンド実行ポリシー", "명령 실행 정책"],
+  "Review Policy": ["审查策略", "審查原則", "レビューポリシー", "검토 정책"],
+  "Terminal Command Auto Execution": ["终端命令自动执行", "終端機命令自動執行", "ターミナルコマンドの自動実行", "터미널 명령 자동 실행"],
+  "Automatically run commands without asking for confirmation.": ["无需确认直接自动执行命令。", "無需確認直接自動執行命令。", "確認を求めずにコマンドを自動実行します。", "확인 요청 없이 명령을 자동으로 실행합니다."],
+  "Ask for your approval before running commands.": ["运行任何命令前先征求你的同意。", "執行任何命令前先徵求你的同意。", "コマンド実行前に承認を求めます。", "명령을 실행하기 전에 승인을 요청합니다."],
+  "Automatically run commands inside the sandbox without asking.": ["在沙盒环境内免确认自动运行命令。", "在沙盒環境內免確認自動執行命令。", "サンドボックス内では確認なしでコマンドを自動実行します。", "샌드박스 내부에서는 확인 없이 명령을 자동으로 실행합니다."],
+  "Ask before running any command or modifying files.": ["在运行命令或修改文件前均询问确认。", "在執行命令或修改檔案前均詢問確認。", "コマンド実行やファイル変更の前に必ず確認します。", "명령을 실행하거나 파일을 수정하기 전에 확인합니다."],
+  "Agent Decides": ["由智能体自行判断", "由智慧體自行判斷", "エージェントが判断", "에이전트 결정"],
+  "Enable terminal sandbox": ["启用终端沙盒隔离", "啟用終端機沙盒隔離", "ターミナルサンドボックスを有効にする", "터미널 샌드박스 활성화"],
+  "Run agent terminal commands in an isolated sandbox environment for added security.": ["在隔离沙盒中运行智能体终端命令以提高安全性。", "在隔離沙盒中執行智慧體終端機命令以提高安全性。", "セキュリティ強化のため分離されたサンドボックス内でコマンドを実行します。", "보안 강화를 위해 격리된 샌드박스 환경에서 에이전트 터미널 명령을 실행합니다."],
+  "Sandbox network access": ["沙盒网络访问", "沙盒網路存取", "サンドボックスのネットワークアクセス", "샌드박스 네트워크 액세스"],
+  "Allow network access inside the sandbox.": ["允许沙盒环境内的网络访问。", "允許沙盒環境內的網路存取。", "サンドボックス内でのネットワークアクセスを許可します。", "샌드박스 내부의 네트워크 액세스를 허용합니다."],
+  "Control whether the agent can read or write files outside the current workspace.": ["控制智能体是否可以读写当前工作区之外的文件。", "控制智慧體是否可以讀寫目前工作區之外的檔案。", "現在のワークスペース外のファイルへの読み書き可否を制御します。", "에이전트가 현재 작업 영역 외부의 파일을 읽거나 쓸 수 있는지 제어합니다."],
+  "Allow access to files outside the workspace.": ["允许访问工作区外部的文件。", "允許存取工作區外部的檔案。", "ワークスペース外のファイルへのアクセスを許可します。", "작업 영역 외부의 파일에 대한 액세스를 허용합니다."],
+  "Network Access": ["网络访问", "網路存取", "ネットワークアクセス", "네트워크 액세스"],
+  "Web Access": ["网页访问", "網頁存取", "Web アクセス", "웹 액세스"],
+  "Control whether the agent can make network requests or search the web.": ["控制智能体是否可以发起网络请求或搜索网页。", "控制智慧體是否可以發起網路請求或搜尋網頁。", "ネットワークリクエストや Web 検索の可否を制御します。", "에이전트가 네트워크 요청을 하거나 웹을 검색할 수 있는지 제어합니다."],
+  "Manage granted permissions for files, commands, and URLs.": ["管理已授予的文件、命令和网址访问权限。", "管理已授予的檔案、命令與網址存取權限。", "ファイル、コマンド、URL に付与された権限を管理します。", "파일, 명령 및 URL에 부여된 권한을 관리합니다."],
+  "No permission grants yet.": ["暂无已授予的权限记录。", "暫無已授予的權限紀錄。", "付与された権限はまだありません。", "아직 부여된 권한이 없습니다."],
+  "Revoke": ["撤销权限", "撤銷權限", "取り消す", "취소"],
+  "Revoke all": ["全部撤销", "全部撤銷", "すべて取り消す", "모두 취소"],
+  "Clear all grants": ["清空全部授权", "清空全部授權", "すべての権限をクリア", "모든 권한 지우기"],
+  "Commands that are always allowed to run without asking.": ["无需询问即可始终允许运行的命令列表。", "無需詢問即可始終允許執行的命令列表。", "確認なしで常に実行が許可されるコマンドです。", "확인 없이 항상 실행이 허용되는 명령입니다."],
+  "Commands that are always blocked from running.": ["始终禁止执行的命令黑名单。", "始終禁止執行的命令黑名單。", "常に実行がブロックされるコマンドです。", "항상 실행이 차단되는 명령입니다."],
+  "Allowed domains": ["允许访问的域名", "允許存取的網域", "許可ドメイン", "허용된 도메인"],
+  "Domains the agent's browser is allowed to visit.": ["允许智能体内置浏览器访问的域名列表。", "允許智慧體內建瀏覽器存取的網域列表。", "エージェントのブラウザーでアクセスを許可するドメインです。", "에이전트 브라우저가 방문할 수 있는 도메인입니다."],
+  "Add command": ["添加命令", "新增命令", "コマンドを追加", "명령 추가"],
+  "Add pattern": ["添加匹配规则", "新增規則", "パターンを追加", "패턴 추가"],
+  "Add domain": ["添加域名", "新增網域", "ドメインを追加", "도메인 추가"],
+  "Auto-approve read-only commands": ["自动批准只读命令", "自動核准唯讀命令", "読み取り専用コマンドを自動承認", "읽기 전용 명령 자동 승인"],
+  "Auto-approve file edits": ["自动批准文件编辑", "自動核准檔案編輯", "ファイル編集を自動承認", "파일 편집 자동 승인"],
+  "Auto-approve web searches": ["自动批准网页搜索", "自動核准網頁搜尋", "Web 検索を自動承認", "웹 검색 자동 승인"],
+  "Confirm destructive actions": ["破坏性操作前弹窗确认", "破壞性操作前彈窗確認", "破壊的操作の前に確認", "위험한 작업 전 확인"],
+  "Artifact Review Policy": ["产物审查策略", "產物審查原則", "アーティファクトレビューポリシー", "아티팩트 검토 정책"],
+  "Always review plans before executing": ["执行前始终先审查计划", "執行前始終先審查計畫", "実行前に必ずプランをレビューする", "실행 전 항상 계획 검토"],
+
+  // ===== Browser Settings =====
+  "Browser Settings": ["浏览器设置", "瀏覽器設定", "ブラウザー設定", "브라우저 설정"],
+  "Manage browser automation preferences.": ["管理内置浏览器自动化偏好。", "管理內建瀏覽器自動化偏好。", "ブラウザー自動化の設定を管理します。", "브라우저 자동화 기본 설정을 관리합니다."],
+  "Enable browser tool": ["启用浏览器工具", "啟用瀏覽器工具", "ブラウザー機能を有効にする", "브라우저 도구 활성화"],
+  "Allow the agent to open and interact with web pages.": ["允许智能体打开并与网页进行交互。", "允許智慧體開啟並與網頁進行互動。", "エージェントが Web ページを開いて操作できるようにします。", "에이전트가 웹 페이지를 열고 상호 작용할 수 있도록 허용합니다."],
+  "Browser profile": ["浏览器配置档案", "瀏覽器設定檔", "ブラウザープロファイル", "브라우저 프로필"],
+  "Headless mode": ["无头后台模式", "無頭背景模式", "ヘッドレスモード", "헤드리스 모드"],
+  "Show browser window": ["显示浏览器窗口", "顯示瀏覽器視窗", "ブラウザーウィンドウを表示", "브라우저 창 표시"],
+  "Clear browser data": ["清除浏览器数据", "清除瀏覽器資料", "ブラウザーデータを消去", "브라우저 데이터 지우기"],
+  "Default search engine": ["默认搜索引擎", "預設搜尋引擎", "既定の検索エンジン", "기본 검색 엔진"],
+  "Block popups": ["拦截弹出窗口", "封鎖彈出視窗", "ポップアップをブロック", "팝업 차단"],
+  "Safe browsing": ["安全浏览保护", "安全瀏覽保護", "セーフブラウジング", "세이프 브라우징"],
+
+  // ===== Account, Privacy & Data =====
+  "Manage your account and connected services.": ["管理你的账户与已关联服务。", "管理你的帳戶與已連結服務。", "アカウントと連携サービスを管理します。", "계정 및 연결된 서비스를 관리합니다."],
+  "Signed in as": ["当前登录账号", "目前登入帳號", "ログイン中", "로그인된 계정"],
+  "Sign in with Google": ["使用 Google 账号登录", "使用 Google 帳號登入", "Google でサインイン", "Google 계정으로 로그인"],
+  "Switch account": ["切换账户", "切換帳戶", "アカウントを切り替え", "계정 전환"],
+  "Connect": ["连接", "連線", "接続", "연결"],
+  "Disconnect": ["断开连接", "中斷連線", "切断", "연결 끊기"],
+  "Authorized": ["已授权", "已授權", "認証済み", "인증됨"],
+  "Default account": ["默认账户", "預設帳戶", "デフォルトアカウント", "기본 계정"],
+  "Set as default": ["设为默认", "設為預設", "デフォルトに設定", "기본값으로 설정"],
+  "Manage in Google Account": ["前往 Google 账号管理", "前往 Google 帳號管理", "Google アカウントで管理", "Google 계정에서 관리"],
+  "Data & Privacy": ["数据与隐私", "資料與隱私權", "データとプライバシー", "데이터 및 개인정보 보호"],
+  "Manage how your data is used and stored.": ["管理你的数据存储与使用方式。", "管理你的資料儲存與使用方式。", "データの利用・保存方法を管理します。", "데이터 사용 및 저장 방식을 관리합니다."],
+  "Conversation history": ["对话历史记录", "對話歷史紀錄", "会話履歴", "대화 기록"],
+  "Save conversation history": ["保存历史对话记录", "儲存歷史對話紀錄", "会話履歴を保存する", "대화 기록 저장"],
+  "Clear all conversations": ["清空全部对话", "清空全部對話", "すべての会話を消去", "모든 대화 지우기"],
+  "Export all data": ["导出全部数据", "匯出全部資料", "すべてのデータをエクスポート", "모든 데이터 내보내기"],
+  "Delete account": ["注销删除账户", "註銷刪除帳戶", "アカウントを削除", "계정 삭제"],
+  "Training data": ["模型训练数据", "模型訓練資料", "トレーニングデータ", "학습 데이터"],
+  "Allow data to be used to improve models": ["允许使用数据帮助改进模型质量", "允許使用資料協助改進模型品質", "モデル改善へのデータ利用を許可する", "모델 개선을 위해 데이터 사용 허용"],
+
+  // ===== Customizations, Plugins, MCP & Shortcuts =====
+  "Manage skills, rules, hooks, plugins, and MCP servers.": ["管理技能、规则、钩子、插件与 MCP 服务器。", "管理技能、規則、掛鉤、外掛與 MCP 伺服器。", "スキル、ルール、フック、プラグイン、MCP サーバーを管理します。", "스킬, 규칙, 훅, 플러그인 및 MCP 서버를 관리합니다."],
+  "Installed plugins": ["已安装插件", "已安裝外掛", "インストール済みプラグイン", "설치된 플러그인"],
+  "Browse marketplace": ["浏览扩展市场", "瀏覽擴充市集", "マーケットプレイスを見る", "마켓플레이스 찾아보기"],
+  "Add MCP server": ["添加 MCP 服务器", "新增 MCP 伺服器", "MCP サーバーを追加", "MCP 서버 추가"],
+  "Configure MCP servers": ["配置 MCP 服务器", "設定 MCP 伺服器", "MCP サーバーを設定", "MCP 서버 구성"],
+  "Custom rules": ["自定义规则", "自訂規則", "カスタムルール", "사용자 지정 규칙"],
+  "Global rules": ["全局规则", "全域規則", "グローバルルール", "전역 규칙"],
+  "Workspace rules": ["工作区规则", "工作區規則", "ワークスペースルール", "작업 영역 규칙"],
+  "Add rule": ["添加规则", "新增規則", "ルールを追加", "규칙 추가"],
+  "Add skill": ["添加技能", "新增技能", "スキルを追加", "스킬 추가"],
+  "Add hook": ["添加钩子", "新增掛鉤", "フックを追加", "훅 추가"],
+  "Enable hook": ["启用钩子", "啟用掛鉤", "フックを有効化", "훅 활성화"],
+  "Reload plugins": ["重载插件", "重新載入外掛", "プラグインを再読み込み", "플러그인 다시 로드"],
+  "Refresh servers": ["刷新服务器", "重新整理伺服器", "サーバーを更新", "서버 새로 고침"],
+  "Restart server": ["重启服务器", "重新啟動伺服器", "サーバーを再起動", "서버 다시 시작"],
+  "Tools available": ["可用工具", "可用工具", "利用可能なツール", "사용 가능한 도구"],
+  "Resources available": ["可用资源", "可用資源", "利用可能なリソース", "사용 가능한 리소스"],
+  "No plugins installed": ["暂未安装任何插件", "尚未安裝任何外掛", "プラグインがインストールされていません", "설치된 플러그인이 없습니다"],
+  "No MCP servers configured": ["暂未配置 MCP 服务器", "尚未設定 MCP 伺服器", "MCP サーバーが設定されていません", "구성된 MCP 서버가 없습니다"],
+  "No rules configured": ["暂未配置规则", "尚未設定規則", "ルールが設定されていません", "구성된 규칙이 없습니다"],
+  "No skills installed": ["暂未安装技能", "尚未安裝技能", "スキルがインストールされていません", "설치된 스킬이 없습니다"],
+  "Manage keyboard shortcuts and keybindings.": ["管理快捷键与按键绑定。", "管理快速鍵與按鍵綁定。", "キーボードショートカットとキーバインドを管理します。", "키보드 단축키 및 키 바인딩을 관리합니다."],
+  "Action": ["操作命令", "操作命令", "アクション", "동작"],
+  "Reset to default": ["恢复默认", "還原預設", "デフォルトに戻す", "기본값으로 재설정"],
+  "Reset all shortcuts": ["重置全部快捷键", "重設全部快速鍵", "すべてのショートカットをリセット", "모든 단축키 재설정"],
+  "Record shortcut": ["录制快捷键", "錄製快速鍵", "ショートカットを記録", "단축키 녹화"],
+  "Press keys...": ["请按下按键组合…", "請按下按鍵組合…", "キーを押してください…", "키를 누르세요..."],
+  "Search shortcuts...": ["搜索快捷键…", "搜尋快速鍵…", "ショートカットを検索…", "단축키 검색..."],
+  "Search settings": ["搜索设置", "搜尋設定", "設定を検索", "설정 검색"],
+  "Search settings...": ["搜索设置…", "搜尋設定…", "設定を検索…", "설정 검색..."],
+  "Back to app": ["返回主界面", "返回主介面", "アプリに戻る", "앱으로 돌아가기"],
+  "Close settings": ["关闭设置", "關閉設定", "設定を閉じる", "설정 닫기"],
+  "Allow for this session": ["仅本次会话允许", "僅本次工作階段允許", "このセッションのみ許可", "이 세션에서만 허용"],
+  "View full diff": ["查看完整差异对比", "檢視完整差異比對", "完全な差分を表示", "전체 차이 보기"],
+  "Add files or images": ["添加文件或图片", "新增檔案或圖片", "ファイルまたは画像を追加", "파일 또는 이미지 추가"],
+  "Drag and drop files here": ["拖拽文件到此处上传", "拖曳檔案到此處上傳", "ここにファイルをドラッグ＆ドロップ", "여기에 파일을 끌어다 놓기"],
+  "Attach context": ["附加上下文", "附加上下文", "コンテキストを添付", "컨텍스트 첨부"],
+};
+
+const ALL_ENTRIES = { ...BASE_ENTRIES, ...EXTRA_ENTRIES, ...SETTINGS_ENTRIES };
 
 function parseCustomGlossary(rawText) {
   if (typeof rawText !== "string" || !rawText.trim()) return {};
@@ -1299,6 +1750,7 @@ function buildTranslationPayload(lang, customGlossaryRaw = "") {
 
 function normalizeSourceText(s) {
   return String(s || "")
+    .replace(/[\u00A0\s]+/g, " ")
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/\u2026/g, "...")
@@ -1306,7 +1758,7 @@ function normalizeSourceText(s) {
 }
 
 function isSkippableSource(trimmed) {
-  if (!trimmed || trimmed.length > 220) return true;
+  if (!trimmed || trimmed.length > 520) return true;
   if (!/[A-Za-z]/.test(trimmed)) return true;
   if (/[^\x00-\x7F]/.test(trimmed)) return true;
   if (/^(https?:\/\/|wss?:\/\/|file:\/\/|data:|blob:)/i.test(trimmed)) return true;
@@ -1321,9 +1773,34 @@ function localizePunctuation(punc, lang) {
   if (punc === "..." || punc === "…") return lang === "ko" ? "..." : "…";
   if (lang === "ko") return punc;
   return punc
+    .replace(".", "。")
     .replace(":", "：")
     .replace("?", "？")
     .replace("!", "！");
+}
+
+function translateSingleSegment(norm, dict, compiledPatterns, lang) {
+  const lower = norm.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(dict, lower)) {
+    return dict[lower];
+  }
+
+  const puncMatch = norm.match(/^(.+?)(\s*(?:\.{3}|\.|:|\?|!))$/);
+  if (puncMatch) {
+    const stemLower = puncMatch[1].trim().toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(dict, stemLower)) {
+      return dict[stemLower] + localizePunctuation(puncMatch[2].trim(), lang);
+    }
+  }
+
+  for (let i = 0; i < compiledPatterns.length; i++) {
+    const p = compiledPatterns[i];
+    if (p.re.test(norm)) {
+      const out = norm.replace(p.re, p.repl);
+      if (out && out !== norm) return out;
+    }
+  }
+  return null;
 }
 
 function translateText(raw, payload) {
@@ -1337,27 +1814,35 @@ function translateText(raw, payload) {
   const norm = normalizeSourceText(body);
   if (isSkippableSource(norm)) return null;
 
-  const lower = norm.toLowerCase();
-  if (Object.prototype.hasOwnProperty.call(payload.dict, lower)) {
-    return lead + payload.dict[lower] + tail;
-  }
-
-  const puncMatch = norm.match(/^(.+?)(\s*(?:\.{3}|:|\?|!))$/);
-  if (puncMatch) {
-    const stemLower = puncMatch[1].trim().toLowerCase();
-    if (Object.prototype.hasOwnProperty.call(payload.dict, stemLower)) {
-      return lead + payload.dict[stemLower] + localizePunctuation(puncMatch[2].trim(), payload.lang) + tail;
-    }
-  }
-
   const compiled = payload._compiledPatterns || (payload._compiledPatterns = (payload.patterns || []).map((p) => ({
     re: new RegExp(p.source, p.flags),
     repl: p.repl,
   })));
-  for (const p of compiled) {
-    if (p.re.test(norm)) {
-      const out = norm.replace(p.re, p.repl);
-      if (out && out !== norm) return lead + out + tail;
+
+  const direct = translateSingleSegment(norm, payload.dict, compiled, payload.lang);
+  if (direct !== null) return lead + direct + tail;
+
+  if (/[.!?]\s+/.test(norm)) {
+    const parts = norm.split(/(?<=[.!?])\s+/);
+    if (parts.length > 1 && parts.length <= 8) {
+      let translatedCount = 0;
+      const mapped = parts.map((seg) => {
+        const hit = translateSingleSegment(seg.trim(), payload.dict, compiled, payload.lang);
+        if (hit !== null) {
+          translatedCount++;
+          return hit;
+        }
+        return seg;
+      });
+      if (translatedCount > 0) {
+        let joined = mapped[0];
+        for (let i = 1; i < mapped.length; i++) {
+          const prev = joined;
+          const sep = payload.lang !== "ko" && /[。？！…：]$/.test(prev) ? "" : " ";
+          joined += sep + mapped[i];
+        }
+        return lead + joined + tail;
+      }
     }
   }
   return null;
@@ -1406,6 +1891,7 @@ module.exports = {
   TRANSLATION_LANGS,
   BASE_ENTRIES,
   EXTRA_ENTRIES,
+  SETTINGS_ENTRIES,
   ALL_ENTRIES,
   PATTERN_SPECS,
   parseCustomGlossary,

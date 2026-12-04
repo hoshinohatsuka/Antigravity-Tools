@@ -192,7 +192,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .slider-row span { display: flex; justify-content: space-between; color: #dcd0f6; }
 .divider { height: 1px; background: var(--border); margin: 10px 0; }
 
-.btn, .btn-primary, .btn-sm, .btn-danger {
+.btn, .btn-primary, .btn-sm, .btn-danger, .btn-warn {
   border-radius: 9px;
   border: 1px solid var(--border);
   background: #28233f;
@@ -209,6 +209,8 @@ textarea { resize: vertical; line-height: 1.5; }
 .btn-sm { padding: 4px 9px; font-size: 11px; }
 .btn-danger { background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
 .btn-danger:hover { background: rgba(244, 63, 94, 0.28); }
+.btn-warn { background: rgba(245, 158, 11, 0.2); border-color: rgba(251, 191, 36, 0.52); color: #fde68a; }
+.btn-warn:hover { background: rgba(245, 158, 11, 0.34); }
 
 .segmented {
   display: flex;
@@ -650,14 +652,6 @@ code {
 }
 .rpg-stats-row { display: flex; justify-content: space-between; font-size: 11px; color: #cfc3ee; margin-top: 6px; }
 .gacha-btn { width: 100%; font-weight: 800; letter-spacing: 0.4px; background: linear-gradient(135deg, #7c3aed, #db2777, #d97706); }
-.gacha-banner {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 11px;
-  border: 1px solid rgba(250, 204, 21, 0.6);
-  background: radial-gradient(circle at 20% 50%, rgba(250, 204, 21, 0.18), rgba(30, 20, 52, 0.95));
-  font-size: 12px;
-}
 .equipped-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .equip-slot {
   padding: 6px 8px;
@@ -666,10 +660,68 @@ code {
   border: 1px solid var(--border);
   font-size: 11px;
   display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.equip-slot-label {
+  color: #cfc3ee;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.equip-select {
+  padding: 4px 7px;
+  font-size: 11px;
+  border-radius: 7px;
+  background: #1c1730;
+}
+.rpg-filter-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.rpg-filter-row .btn-sm[aria-pressed="true"] {
+  background: var(--accent-strong);
+  border-color: var(--accent);
+  color: #fff;
+}
+.rpg-history {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.rpg-history-row {
+  display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: #131020;
+  border: 1px solid rgba(185, 155, 234, 0.16);
+  font-size: 11px;
 }
+.rpg-history-delta.pos { color: #4ade80; font-weight: 700; white-space: nowrap; }
+.rpg-history-delta.neg { color: #fbbf24; font-weight: 700; white-space: nowrap; }
+.gacha-banner {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(250, 204, 21, 0.6);
+  background: radial-gradient(circle at 20% 50%, rgba(250, 204, 21, 0.18), rgba(30, 20, 52, 0.95));
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gacha-banner[hidden] { display: none !important; }
 .rpg-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -694,45 +746,100 @@ code {
 .rpg-item.equipped { background: rgba(139, 92, 246, 0.24); box-shadow: inset 0 0 0 1px #fbbf24; }
 .rpg-item-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-weight: 700; }
 
-.virtual-rgb-strip {
-  height: 8px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #6366f1, #a855f7, #ec4899, #6366f1);
-  background-size: 200% 100%;
-  animation: rgb-flow 3.2s linear infinite;
-}
-.virtual-rgb-strip[data-phase="thinking"] { background: linear-gradient(90deg, #38bdf8, #a855f7, #f472b6, #facc15, #38bdf8); background-size: 200% 100%; animation-duration: 1.2s; }
-.virtual-rgb-strip[data-phase="error"] { background: linear-gradient(90deg, #ef4444, #fb7185, #ef4444); animation-duration: 0.6s; }
-@keyframes rgb-flow { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
-
-.deck-qr-box {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.rts-dispatch-box {
   margin: 6px 0 8px;
-  padding: 10px;
-  border-radius: 12px;
-  background: #130f22;
-  border: 1px solid rgba(56, 189, 248, 0.42);
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: #141024;
+  border: 1px solid rgba(56, 189, 248, 0.34);
 }
-.deck-qr-box[hidden] { display: none !important; }
-.deck-qr-svg {
-  width: 96px;
-  height: 96px;
-  flex: none;
+.rts-preview {
+  margin: 7px 0 0;
+  padding: 8px 10px;
   border-radius: 8px;
-  overflow: hidden;
-  background: #fff;
-  padding: 3px;
+  background: #0f0d1b;
+  border: 1px solid rgba(185, 155, 234, 0.18);
+  color: #dcd4f5;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  max-height: 110px;
+  overflow-y: auto;
 }
-.deck-qr-svg svg { width: 100%; height: 100%; display: block; }
-.deck-qr-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
-.deck-url {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 10.5px;
+.composer-glow-box {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.conflict-preview-box {
+  margin: 6px 0 0;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: #120f1e;
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  color: #f8fafc;
+  font-family: Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  max-height: 130px;
+  overflow-y: auto;
+}
+@property --mock-glow-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes mock-google-orbit {
+  to { --mock-glow-angle: 360deg; }
+}
+.mock-composer { position: relative; }
+.mock-composer.glow-on {
+  --mg1: #4285f4;
+  --mg2: #ea4335;
+  --mg3: #fbbc05;
+  --mg4: #34a853;
+}
+.mock-composer.glow-on[data-glow-style="gemini"] {
+  --mg1: #4e8ff8;
+  --mg2: #a855f7;
+  --mg3: #38bdf8;
+  --mg4: #ec4899;
+}
+.mock-composer.glow-on[data-glow-style="prism"] {
+  --mg1: #38bdf8;
+  --mg2: #34d399;
+  --mg3: #facc15;
+  --mg4: #f472b6;
+}
+.mock-composer.glow-on::before,
+.mock-composer.glow-on::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 20px;
+  background: conic-gradient(from var(--mock-glow-angle, 0deg), var(--mg1), var(--mg2), var(--mg3), var(--mg4), var(--mg1));
+  pointer-events: none;
+  animation: mock-google-orbit 5.2s linear infinite;
+}
+.mock-composer.glow-on::before {
+  padding: 2px;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: calc(0.65 + 0.3 * var(--mock-glow-intensity, 0.7));
+}
+.mock-composer.glow-on::after {
+  inset: -6px;
+  z-index: -1;
+  filter: blur(13px);
+  opacity: calc(0.26 + 0.34 * var(--mock-glow-intensity, 0.7));
+}
+.mock-app[data-theme="light"] .mock-composer.glow-on::after {
+  filter: blur(11px);
+  opacity: calc(0.18 + 0.24 * var(--mock-glow-intensity, 0.7));
 }
 
 .mock-app.willow-topline { position: relative; }

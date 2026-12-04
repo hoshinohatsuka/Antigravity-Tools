@@ -346,46 +346,32 @@
     activeMenuBuilding = building;
     const menu = $("tactical-menu");
     const list = $("tactical-list");
-    $("tactical-target").textContent = `🎯 防区：${building.label}`;
+    $("tactical-target").textContent = `🎯 防区：${building.label} (${building.fileCount} 文件)`;
     list.innerHTML = "";
-    const missions = state?.missions || [];
-    for (const m of missions) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "tactical-item";
-      btn.dataset.missionId = m.id;
-      const st = document.createElement("strong");
-      st.textContent = `${m.icon} ${m.label}`;
-      const sm = document.createElement("small");
-      sm.textContent = m.desc;
-      btn.append(st, sm);
-      btn.onclick = async () => {
-        menu.hidden = true;
-        const selectedAgents = AGENTS.filter((a) => a.selected);
-        const squad = (selectedAgents.length ? selectedAgents : [AGENTS[0], AGENTS[1]]).map((a) => a.name);
-        // March squad to target building!
-        (selectedAgents.length ? selectedAgents : [AGENTS[0], AGENTS[1]]).forEach((ag, idx) => {
-          ag.tx = building.cx + (idx - 1) * 18;
-          ag.ty = building.cy + 32;
-        });
-        spawnParticles(building.cx, building.cy - building.roofH * 0.5, "spark", 18);
-        const res = await api.dispatchMission({
-          districtId: building.id,
-          missionId: m.id,
-          squad,
-        });
-        if (res?.ok) {
-          const via = res.delivery?.method === "host" ? "已填入 Antigravity 输入框（待你回车确认）" : "已复制重构指令至剪贴板";
-          showToast(`🚀 特遣队已空投至 [${building.label}] · ${via}`);
-        } else {
-          showToast(res?.error || "指令生成失败");
-        }
-      };
-      list.append(btn);
-    }
+    const selectedAgents = AGENTS.filter((a) => a.selected);
+    (selectedAgents.length ? selectedAgents : [AGENTS[0], AGENTS[1]]).forEach((ag, idx) => {
+      ag.tx = building.cx + (idx - 1) * 18;
+      ag.ty = building.cy + 32;
+    });
+    spawnParticles(building.cx, building.cy - building.roofH * 0.5, "spark", 12);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tactical-item";
+    const st = document.createElement("strong");
+    st.textContent = "🎛️ 前往主控台安全填入重构指令";
+    const sm = document.createElement("small");
+    sm.textContent = "打开 Antigravity-tools 主控台选择任务，自动检测输入框是否已有文本防误覆";
+    btn.append(st, sm);
+    btn.onclick = async () => {
+      menu.hidden = true;
+      await api.openHubDispatch(building.id);
+      showToast(`已定位防区 [${building.label}] · 请在主控台确认并填入指令`);
+    };
+    list.append(btn);
     const wrapRect = $("canvas-wrap").getBoundingClientRect();
     menu.style.left = Math.max(10, Math.min(wrapRect.width - 260, clientX - wrapRect.left)) + "px";
-    menu.style.top = Math.max(10, Math.min(wrapRect.height - 230, clientY - wrapRect.top)) + "px";
+    menu.style.top = Math.max(10, Math.min(wrapRect.height - 180, clientY - wrapRect.top)) + "px";
     menu.hidden = false;
   }
 

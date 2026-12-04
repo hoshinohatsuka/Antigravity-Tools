@@ -69,11 +69,12 @@
  }
  function renderCosmetics(){
   const cos=snapshot?.cosmetics||{};
-  const auraEl=$("pet-aura-slot"),furnEl=$("pet-furniture-slot");
+  const auraEl=$("pet-aura-slot"),furnEl=$("pet-furniture-slot"),badgeEl=$("pet-badge-slot");
   if(auraEl){
    if(cos.aura&&cos.aura.glyph){
     auraEl.hidden=false;
     auraEl.textContent=cos.aura.glyph;
+    auraEl.title=cos.aura.name||"";
     auraEl.style.setProperty("--aura-color",cos.aura.color||"#b99bea");
    }else{
     auraEl.hidden=true;auraEl.textContent="";
@@ -83,9 +84,19 @@
    if(cos.furniture&&cos.furniture.glyph){
     furnEl.hidden=false;
     furnEl.textContent=cos.furniture.glyph;
+    furnEl.title=cos.furniture.name||"";
     furnEl.style.setProperty("--furn-color",cos.furniture.color||"#a78bfa");
    }else{
     furnEl.hidden=true;furnEl.textContent="";
+   }
+  }
+  if(badgeEl){
+   if(cos.badge&&cos.badge.name){
+    badgeEl.hidden=false;
+    badgeEl.textContent=(cos.badge.glyph||"🏆")+" "+cos.badge.name;
+    badgeEl.style.setProperty("--badge-color",cos.badge.color||"#fbbf24");
+   }else{
+    badgeEl.hidden=true;badgeEl.textContent="";
    }
   }
  }

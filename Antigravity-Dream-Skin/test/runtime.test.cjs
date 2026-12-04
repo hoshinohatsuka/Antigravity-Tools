@@ -1094,3 +1094,154 @@ test('bettergravity parity: zero :has(), 23+1 !important tokens restore, css the
  assert.equal(receivedActions[0].format,'markdown');
  await hc2.stop();
 });
+
+test("comprehensive Settings translation, light/dark composer popover adaptation, conflict guard, and Google rainbow composer glow work cleanly",async()=>{
+ const {buildTranslationPayload}=require("../src/domain/i18n-catalog.cjs");
+ const {installTheme}=require("../src/host/theme.cjs");
+ const trans=buildTranslationPayload("zh-CN");
+
+ function makeNode(nodeType,tag,text=''){
+  const attrs=new Map(),children=[],childNodes=[],cls=new Set(),styleProps={},stylePrios={},dispatched=[];
+  const n={
+   nodeType,tagName:nodeType===1?tag.toUpperCase():undefined,nodeValue:nodeType===3?text:null,
+   id:'',className:'',value:'',_dispatched:dispatched,isConnected:true,children,childNodes,parentElement:null,
+   style:{
+    setProperty(k,v,p=''){styleProps[k]=String(v);stylePrios[k]=p?String(p):'';},
+    getPropertyValue:k=>styleProps[k]||'',
+    getPropertyPriority:k=>stylePrios[k]||'',
+    removeProperty(k){delete styleProps[k];delete stylePrios[k];},
+   },
+   classList:{
+    add:c=>cls.add(c),remove:c=>cls.delete(c),contains:c=>cls.has(c),
+    toggle:(c,f)=>{const next=f===undefined?!cls.has(c):Boolean(f);if(next)cls.add(c);else cls.delete(c);return next;},
+   },
+   setAttribute(k,v){attrs.set(k,String(v));if(k==='id')this.id=String(v);if(k==='class'){this.className=String(v);cls.clear();for(const c of String(v).split(/\s+/).filter(Boolean))cls.add(c);}},
+   getAttribute:k=>attrs.get(k)??null,hasAttribute:k=>attrs.has(k),
+   removeAttribute(k){attrs.delete(k);if(k==='id')this.id='';if(k==='class'){this.className='';cls.clear();}},
+   matches(sel){
+    return String(sel).split(',').some(part=>{
+     let p=part.trim();if(!p)return false;
+     p=p.replace(/:not\([^)]+\)/g,'');
+     if(!p)return true;
+     if(p.startsWith('#'))return '#'+this.id===p;
+     if(p.startsWith('.'))return p.slice(1).split('.').filter(Boolean).every(c=>cls.has(c)||String(this.className).split(/\s+/).includes(c));
+     const eq=p.match(/^\[([^=\]]+)(?:=['"]?([^'"\]]+)['"]?)?\]$/);
+     if(eq)return eq[2]!==undefined?this.getAttribute(eq[1])===eq[2]:this.hasAttribute(eq[1]);
+     return this.tagName===p.toUpperCase();
+    });
+   },
+   closest(sel){let cur=this;while(cur){if(cur.nodeType===1&&cur.matches(sel))return cur;cur=cur.parentElement;}return null;},
+   contains:node=>node===n||childNodes.some(c=>c===node||(c.contains&&c.contains(node))),
+   querySelector(sel){return this.querySelectorAll(sel)[0]||null;},
+   querySelectorAll(sel){const out=[];const w=c=>{for(const ch of c.children){if(ch.matches(sel))out.push(ch);w(ch);}};w(n);return out;},
+   getBoundingClientRect:()=>({left:120,top:640,width:620,height:54}),
+   focus(){},scrollIntoView(){},dispatchEvent(ev){dispatched.push(ev);return true;},
+   append(...nodes){for(const ch of nodes){ch.parentElement=this;ch.isConnected=true;childNodes.push(ch);if(ch.nodeType===1)children.push(ch);}},
+   prepend(...nodes){for(let i=nodes.length-1;i>=0;i--){const ch=nodes[i];ch.parentElement=this;ch.isConnected=true;childNodes.unshift(ch);if(ch.nodeType===1)children.unshift(ch);}},
+   replaceChildren(...nodes){children.length=0;childNodes.length=0;this.append(...nodes);},
+   remove(){this.isConnected=false;if(this.parentElement){const i=this.parentElement.children.indexOf(this);if(i>=0)this.parentElement.children.splice(i,1);const j=this.parentElement.childNodes.indexOf(this);if(j>=0)this.parentElement.childNodes.splice(j,1);}},
+  };
+  Object.defineProperty(n,'textContent',{
+   get(){if(this.nodeType===3)return this.nodeValue;return this.childNodes.map(c=>c.nodeType===3?c.nodeValue:c.textContent).join('');},
+   set(v){if(this.nodeType===3){this.nodeValue=String(v);}else{const tn=makeNode(3,'',String(v));this.childNodes.length=0;this.children.length=0;this.append(tn);}}
+  });
+  if(nodeType===1&&text){n.append(makeNode(3,'',text));}
+  return n;
+ }
+
+ const docEl=makeNode(1,'html');docEl.setAttribute('data-theme','light');
+ docEl.getBoundingClientRect=()=>({left:0,top:0,width:1200,height:800});
+ const head=makeNode(1,'head'),body=makeNode(1,'body');docEl.append(head,body);
+ body.getBoundingClientRect=()=>({left:0,top:0,width:1200,height:800});
+ const root=makeNode(1,'div');root.id='root';
+ root.getBoundingClientRect=()=>({left:0,top:0,width:1200,height:800});
+ const settingsModal=makeNode(1,'div');settingsModal.setAttribute('role','dialog');
+ const sItems=[
+  ['h2','Notifications'],['p','Manage your notification preferences.'],
+  ['div','Enable notifications for agent'],
+  ['p','Show system notifications when your action is needed or the agent finishes.'],
+  ['h3','Models & Usage'],['p','Manage your model quota and credits.'],
+  ['div','Your plan: Google AI Ultra'],['p','You are subscribed to the best Google AI plan.'],
+  ['div','Enable AI credit overages'],
+  ['p','When toggled on, Antigravity will use your AI credits to fulfill model requests once you\'re out of model quota. Antigravity will always use your model quota first before using AI credits.'],
+  ['p','Carries out the plan: searches, edits, builds, and tests. Pick a faster, cheaper model.'],
+ ];
+ const refs={};
+ for(const [tag,txt] of sItems){const el=makeNode(1,tag,txt);refs[txt]=el;settingsModal.append(el);}
+ const sel=makeNode(1,'select');
+ const opt=makeNode(1,'option','Sound');sel.append(opt);settingsModal.append(sel);
+
+ const composerBox=makeNode(1,'div');composerBox.setAttribute('data-testid','agent-input-box');
+ const ta=makeNode(1,'textarea');composerBox.append(ta);
+ root.append(settingsModal,composerBox);body.append(root);
+
+ const findById=(node,id)=>{if(node.id===id)return node;for(const ch of node.children){const h=findById(ch,id);if(h)return h;}return null;};
+ const win={navigator:{userAgent:'Antigravity/2.0'}};win.window=win;
+ win.document={body,head,documentElement:docEl,hidden:false,createElement:t=>makeNode(1,t),getElementById:id=>findById(docEl,id),querySelector:s=>docEl.querySelector(s),querySelectorAll:s=>docEl.querySelectorAll(s)};
+ const sandbox={
+  window:win,navigator:win.navigator,document:win.document,innerHeight:800,innerWidth:1200,
+  Event:class Event{constructor(t,i){this.type=t;this.bubbles=Boolean(i?.bubbles);}},
+  MutationObserver:class{observe(){}disconnect(){}takeRecords(){return [];}},
+  ResizeObserver:class{observe(){}disconnect(){}},
+  getComputedStyle:()=>({backgroundColor:'rgb(250, 248, 255)',backgroundImage:'none',colorScheme:'light'}),
+  setTimeout,clearTimeout,
+ };
+ const fn=vm.runInNewContext('('+installTheme.toString()+')',sandbox);
+ await fn({
+  owner:'suite-test',skinEnabled:true,wallpaperEnabled:false,
+  translationEnabled:true,translationLang:'zh-CN',translationTranslateAttrs:true,
+  translationDict:trans.dict,translationPatterns:trans.patterns,
+  composerQuickBtnEnabled:true,composerGlowEnabled:true,composerGlowStyle:'google',composerGlowIntensity:80,
+  promptCards:[{id:'p1',title:'重构卡',category:'重构',content:'/refactor now'}],
+ });
+
+ // 1. Settings full translation (including multi-sentence & dynamic patterns & <option>)
+ assert.equal(refs['Manage your notification preferences.'].textContent,'管理你的通知偏好设置。');
+ assert.equal(refs['Show system notifications when your action is needed or the agent finishes.'].textContent,'当需要你确认操作或智能体完成任务时显示系统通知。');
+ assert.equal(refs['Models & Usage'].textContent,'模型与用量');
+ assert.equal(refs['Your plan: Google AI Ultra'].textContent,'当前方案：Google AI Ultra');
+ assert.equal(refs['You are subscribed to the best Google AI plan.'].textContent,'你已订阅最高级别的 Google AI 方案。');
+ assert.match(refs['When toggled on, Antigravity will use your AI credits to fulfill model requests once you\'re out of model quota. Antigravity will always use your model quota first before using AI credits.'].textContent,/开启后，当模型配额耗尽时/);
+ assert.match(refs['Carries out the plan: searches, edits, builds, and tests. Pick a faster, cheaper model.'].textContent,/负责落实执行计划/);
+ assert.equal(opt.textContent,'声音');
+
+ // 2. Light-mode composer button & popover theme + exclusion from host dialog rule
+ assert.equal(docEl.getAttribute('data-agy-tools-theme'),'light');
+ const cBtn=win.document.getElementById('agy-tools-composer-btn');
+ assert.equal(cBtn.getAttribute('data-agy-theme'),'light');
+ assert.equal(cBtn.hasAttribute('data-agy-tools-ui'),true);
+ cBtn.onclick();
+ const cPop=win.document.getElementById('agy-tools-composer-pop');
+ assert.equal(cPop.getAttribute('data-agy-theme'),'light');
+ const baseStyle=win.document.getElementById('agy-dream-style-v2');
+ assert.ok(baseStyle.textContent.includes('[data-agy-tools-theme="light"]'));
+ assert.ok(baseStyle.textContent.includes(':is([role=menu],[role=dialog],[role=listbox]):not([data-agy-tools-ui])'));
+ assert.equal(baseStyle.textContent.includes(':has('),false,'must still have zero :has()');
+
+ // 3. Conflict guard when composer already has draft text
+ ta.value='my unsaved prompt';
+ const insp=win.__agyDreamSkinV2.inspectComposer();
+ assert.equal(insp.hasContent,true);
+ assert.equal(insp.preview,'my unsaved prompt');
+ const blocked=win.__agyDreamSkinV2.insertPrompt('/new-cmd',{onlyIfEmpty:true});
+ assert.equal(blocked.ok,false);
+ assert.equal(blocked.conflict,true);
+ assert.equal(ta.value,'my unsaved prompt');
+ const appended=win.__agyDreamSkinV2.insertPrompt('/new-cmd',{mode:'append'});
+ assert.equal(appended.ok,true);
+ assert.equal(ta.value,'my unsaved prompt\n\n/new-cmd');
+ // Popover inline conflict warning when clicking prompt card on non-empty input
+ const popCard=cPop.querySelectorAll('.agy-pop-card')[0];
+ popCard.onclick();
+ const popAfter=win.document.getElementById('agy-tools-composer-pop');
+ assert.ok(popAfter.querySelector('.agy-pop-warn'),'popover must show inline conflict bar instead of overwriting');
+
+ // 4. Google Rainbow Composer Glow mounted + cleaned up on destroy
+ assert.equal(docEl.classList.contains('agy-composer-glow-on'),true);
+ assert.equal(composerBox.hasAttribute('data-agy-composer-glow'),true);
+ win.__agyDreamSkinV2.destroy();
+ assert.equal(docEl.classList.contains('agy-composer-glow-on'),false);
+ assert.equal(composerBox.hasAttribute('data-agy-composer-glow'),false);
+ assert.equal(refs['Manage your notification preferences.'].textContent,'Manage your notification preferences.');
+ assert.equal(opt.textContent,'Sound');
+});

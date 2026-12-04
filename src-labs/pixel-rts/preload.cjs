@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld("rtsApi", {
   setExpanded: (expanded) => ipcRenderer.invoke("rts:set-expanded", Boolean(expanded)),
   rescan: () => ipcRenderer.invoke("rts:rescan"),
   pickWorkspace: () => ipcRenderer.invoke("rts:pick-workspace"),
-  dispatchMission: (payload) => ipcRenderer.invoke("rts:dispatch-mission", payload),
+  openHubDispatch: (districtId) => ipcRenderer.invoke("rts:open-hub-dispatch", districtId),
   closeWindow: () => ipcRenderer.invoke("rts:close"),
   onState: (cb) => {
     const fn = (_e, data) => cb(data);
