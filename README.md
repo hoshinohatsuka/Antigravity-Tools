@@ -1,10 +1,41 @@
 # Antigravity-tools (v0.5.6)
 
-**改造你的 Antigravity** —— 一站式 Antigravity 零侵入工作台深度定制套件：多格式动图/视频流式壁纸（**工作区壁纸全透 + 0% 不透明度零模糊**）、15 套深浅自动跟随 UI 配色、独立 **BetterGravity 增强菜单**（便携 `.css`/文件夹热重载、Willow 宽屏精修、思考计时器）、全局美学字体、**Settings 设置页与注释全量四语实时翻译**、输入框 **Google 四色流光光晕**、小丑牌 3D 全息闪卡合体、零 Python 实时上下文监控、**双桌宠同屏中枢**（支持星语猫娘防任务栏遮挡与左下/右下永久停靠锁定）以及 **🌌 次元实验室**。
+> **让你的Antigravity炫彩起来吧！**
+
+**改造你的 Antigravity** —— 一站式 Antigravity 零侵入工作台深度定制套件：多格式动图/视频流式壁纸（**工作区壁纸全透 + 0% 不透明度零模糊**）、15 套深浅自动跟随 UI 配色、独立 **BetterGravity 增强菜单**（便携 `.css`/文件夹热重载、Willow 宽屏精修、思考计时器）、全局美学字体、**Settings 全设置页与注释四语实时翻译**、输入框 **Google 四色流光光晕**、小丑牌 3D 全息闪卡合体、零 Python 实时上下文监控、**双桌宠同屏中枢**（支持星语猫娘防任务栏遮挡、5~10 分钟轻度移动与左下/右下永久停靠锁定）以及 **🌌 次元实验室**。
 
 **单主程序（`AntigravityTools.exe`）、单系统托盘总控菜单、单文件一体化安装器（`Antigravity-Tools-Setup-0.5.6-x64.exe`），双桌宠默认一左一右同屏共存。全程零修改 `app.asar`、零破除宿主 CSP。非 Google 官方产品。**
 
 <p align="center"><img src="assets/brand/app-icon-256.png" width="128" alt="Antigravity-tools 图标"></p>
+
+## 🌈 实机效果展示（v0.5.6）
+
+<p align="center"><img src="docs/images/showcase-workspace-live.jpg" width="900" alt="Antigravity 工作区壁纸全透、Google 彩色流光输入框与双桌宠实机效果"></p>
+<p align="center"><em>Antigravity 真实工作区效果：壁纸全透清晰呈现，AI 回复卡片采用温和磨砂玻璃，底部输入框环绕 Google 四色流光光晕，星语猫娘与哈基米双宠同屏伴跑并实时显示上下文进度与生成速率</em></p>
+
+<p align="center"><img src="docs/images/showcase-hub-ui-colors.jpg" width="900" alt="Antigravity-tools 11 舱室主控台、UI 配色与实时工作台预览"></p>
+<p align="center"><em>11 舱室一体化主控中枢：15 套深浅自动跟随配色、支持低至 0% 不透明度零模糊的组件调节、顶部「RTS 甲板」微缩条以及右侧实时工作台预览</em></p>
+
+<p align="center"><img src="docs/images/showcase-settings-i18n.jpg" width="900" alt="Antigravity Settings 全设置页与说明注释四语实时汉化"></p>
+<p align="center"><em>Antigravity 原生 Settings 深度汉化：完整覆盖通用、应用程序、外观、快捷键、模型配额、浏览器与说明注释，同时严格保留 Antigravity / Turbo / 模型名等专有名词</em></p>
+
+## 🆕 v0.5.6 新功能与体验升级详解
+
+1. **🔍 Settings 全设置页与说明注释深度翻译（保留专有名词）**
+   - 除主界面导航与配额弹窗外，完整覆盖 **通用 / 应用程序 / 外观 / 快捷键列表 / 通知 / 模型配额（含 `Orchestrator`、`Five Hour Limit Remaining`、`Claude and GPT models` 与双句动态重置倒计时） / 浏览器** 等全部设置页面标题、按钮、下拉选项与辅助说明注释，并支持「简体中文 / 繁體中文 / 日语 / 韩语」实时切换。
+   - 修正 `"Background"` 在外观设置中的误译（改译 `"背景"`），并专门放开 `[role='dialog']`、`[data-testid*='settings']`、`[aria-label*='Settings']` 区域内的注释段落翻译；同时自动保留 `Antigravity`、`Google Sans`、`Turbo`、`Gemini`、`Claude`、`GPT`、`Google AI Ultra` 等专有名词不被篡改。
+2. **💎 工作区壁纸全透 & 尊重 `0%` 不透明度零模糊**
+   - 启用壁纸后，UI 主题色仅作用于左侧边栏与顶部栏；项目工作区背景、欢迎页与无用空白表单外框自动设为 **100% 全透**，仅对用户提示词输入框与 AI 回复卡片保留磨砂玻璃质感，告别壁纸被整面糊住的问题。
+   - 拾色器「侧边栏 / 对话输入框 / AI 回复卡片」不透明度下限全部下调至 **`0%`**：设为 `0%` 时彻底无底色且 `backdrop-filter: none`，完整尊重你的透视偏好，任何位置都不会被强行模糊。
+3. **🎯 CDP 级安全追加与覆盖填入（防破坏草稿）**
+   - 所有提示词卡片、炼金合体技与 RTS 重构指令在写入前均先检测 Antigravity 输入框是否已有未发送内容；若输入框非空，主控台与 `✦` 浮层（均已适配浅色/深色模式）会弹出确认窗。
+   - 当选择「➕ 追加到末尾」或「⚠ 覆盖原内容」时，`theme.cjs` 与 `HostController` 会联合执行精确选区定位、合成粘贴事件与 Chromium DevTools Protocol（`Input.dispatchKeyEvent` + `Input.insertText`）多级注入，并在写入后回读校验富文本编辑器内容，确保真实落框；异常断开时自动安全兜底复制到剪贴板。
+4. **🐾 星语猫娘防遮挡任务栏、永久停靠锁定 & 5~10 分钟轻度移动**
+   - 通过 `clampRectToWorkArea()` 在多显示器与最大化宿主窗口模式下严格裁切到 Windows 任务栏上方 `workArea`，彻底避免桌宠沉入底部任务栏下面。
+   - 主控台「🐾 双桌宠管理」、独立设置窗与系统托盘同步提供 **「📌 永久停靠左下」「📌 永久停靠右下」「🔓 取消停靠」**：开启停靠锁定后，桌宠将稳固停靠在指定角落不再乱跑、漫游或躲避；点击「取消停靠」后，则恢复每 **5~10 分钟** 随机轻度移动一次，伴随但不打扰。
+5. **🌌 BetterGravity 增强页、Google 流光输入框与次元实验室 5 大宇宙**
+   - 主控台左侧提供独立 **「✨ BetterGravity 增强」** 舱室（内置 MIT 协议 `Catppuccin Turbo` / `Midnight` 热重载 `.css` 引擎、Willow 宽屏阅读/窄滚动条精修、右侧对话时间线导轨、`✦` 快捷导出与本机思考秒表）；项目输入框四周新增 **Google 四色 / Gemini 星紫青 / 全息棱镜流光光晕**。
+   - **「🌌 次元实验室」** 包含双形态赛博像素事务所 RTS 指挥部（主控台安全派发）、GPU 护眼物理结界（星尘连击 + EVA 红线警报 + `/compact` 黑洞动画）、双宠跨屏抛球与 24 条静默漫画气泡、0-Token Three.js 3D 代码星系（支持 15 秒生长大片导出）以及星尘账本 & 24 件 10 抽保底星际扭蛋机（4 槽下拉即选即穿）。
 
 ## ✨ 核心功能概览（v0.5.6）
 
