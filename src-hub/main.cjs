@@ -18,6 +18,15 @@ const {
 const { DreamSkinSettings, DEFAULT_SETTINGS, UI_PRESETS, DEFAULT_GREETINGS } = require('../Antigravity-Dream-Skin/src/domain/settings.cjs');
 const { DreamSkinThemeLoader } = require('../Antigravity-Dream-Skin/src/domain/theme-loader.cjs');
 const { CssThemeManager } = require('../Antigravity-Dream-Skin/src/domain/css-themes.cjs');
+const {
+  WIDGET_SLOT_CATALOG,
+  ALLOWED_WIDGET_SLOTS,
+  NATIVE_WIDGET_SLOTS,
+  createWidgetPackManager,
+  encodeWidgetShareCode,
+  decodeWidgetShareCode,
+} = require('../Antigravity-Dream-Skin/src/domain/widget-store.cjs');
+const { createThemePackManager, decodeThemeShareCode } = require('../Antigravity-Dream-Skin/src/domain/css-theme-store.cjs');
 const { listFontPresets, inspectFontFile, resolveFontConfig } = require('../Antigravity-Dream-Skin/src/domain/font-catalog.cjs');
 const { TRANSLATION_LANGS, buildPreviewStrings, buildTranslationPayload } = require('../Antigravity-Dream-Skin/src/domain/i18n-catalog.cjs');
 const { LoopbackMediaServer } = require('../Antigravity-Dream-Skin/src/domain/media-server.cjs');
@@ -59,7 +68,19 @@ if (!app.requestSingleInstanceLock()) {
   if (process.argv.includes('--enable')) skinSettings.update({ enabled: true });
   if (process.argv.includes('--disable')) skinSettings.update({ enabled: false });
 
-  const mediaServer = new LoopbackMediaServer();
+  const hiveAssetsDir = path.join(ROOT, 'Antigravity-Dream-Skin', 'assets', 'gemineko-hive');
+  const mediaServer = new LoopbackMediaServer({
+    hiveAssetsDir,
+    runtimeEndpointPath: path.join(paths.runtimeDir, 'runtime-endpoint.json'),
+  });
+  const widgetPackManager = createWidgetPackManager({
+    widgetsDir: paths.installedWidgetsDir,
+    disableNetwork: true,
+  });
+  const themePackManager = createThemePackManager({
+    packsDir: paths.installedThemesDir,
+    disableNetwork: true,
+  });
   const cssThemeManager = new CssThemeManager({
     builtinDir: path.join(ROOT, 'Antigravity-Dream-Skin', 'assets', 'css-themes'),
     userDir: paths.themesDir,
@@ -72,6 +93,10 @@ if (!app.requestSingleInstanceLock()) {
     rootDir: path.join(ROOT, 'Antigravity-Dream-Skin'),
     suiteRoot: ROOT,
     themesDir: paths.themesDir,
+    installedWidgetsDir: paths.installedWidgetsDir,
+    installedThemesDir: paths.installedThemesDir,
+    widgetPackManager,
+    themePackManager,
     cssThemeManager,
   });
   const promptVault = new PromptVault(paths.promptsPath);
@@ -301,6 +326,10 @@ if (!app.requestSingleInstanceLock()) {
         ),
         cssThemes: cssThemeManager.listThemes(),
         themesDir: paths.themesDir,
+        widgetCatalog: WIDGET_SLOT_CATALOG,
+        widgetRegistry: widgetPackManager.listAllSync(),
+        themePackRegistry: themePackManager.listAllSync(),
+        hiveAssetsAvailable: fs.existsSync(path.join(hiveAssetsDir, 'sprites')),
       },
       prompts: promptVault.list(),
       labs: cyberLabs.getAll(),
@@ -1079,6 +1108,8 @@ if (!app.requestSingleInstanceLock()) {
       fontEnabled: false,
       translationEnabled: false,
       activeCssThemes: [],
+      widgetSlots: { ...NATIVE_WIDGET_SLOTS },
+      activeThemePackId: '',
       willowMaxWidthEnabled: false,
       willowTopAccentLine: false,
       willowSlimScrollbar: false,
@@ -1168,7 +1199,8 @@ if (!app.requestSingleInstanceLock()) {
       'fontEnabled', 'fontPreset', 'fontCustomFile', 'fontCustomName',
       'fontScale', 'fontApplyToCode',
       'translationEnabled', 'translationLang', 'translationTranslateAttrs', 'translationCustomGlossary',
-      'activeCssThemes', 'willowMaxWidthEnabled', 'willowMaxWidthPx', 'willowTopAccentLine',
+      'activeCssThemes', 'widgetSlots', 'activeThemePackId',
+      'willowMaxWidthEnabled', 'willowMaxWidthPx', 'willowTopAccentLine',
       'willowSlimScrollbar', 'timelineRailEnabled', 'composerQuickBtnEnabled',
     ];
     const clean = Object.fromEntries(Object.entries(partial || {}).filter(([k]) => allowedKeys.includes(k)));
@@ -1200,6 +1232,7 @@ if (!app.requestSingleInstanceLock()) {
       );
     }
     await hostController.update(next);
+    mediaServer.broadcastSse('skin-updated', { ts: Date.now() });
     rebuildTrayMenu();
     return buildFullSnapshot();
   });
@@ -1309,6 +1342,126 @@ if (!app.requestSingleInstanceLock()) {
     if (!trustedHub(e)) return false;
     shell.openPath(paths.themesDir);
     return true;
+  });
+
+  ipcMain.handle('tools:widget-set-slot', async (e, slotId, packId) => {
+    if (!trustedHub(e)) return null;
+    const slotKey = String(slotId || '').trim().toLowerCase();
+    if (!ALLOWED_WIDGET_SLOTS.has(slotKey)) return buildFullSnapshot();
+    const cur = skinSettings.getAll();
+    const nextPack = typeof packId === 'string' && packId.trim() ? packId.trim().toLowerCase() : 'native';
+    const next = skinSettings.update({
+      widgetSlots: { ...(cur.widgetSlots || NATIVE_WIDGET_SLOTS), [slotKey]: nextPack },
+    });
+    await hostController.update(next);
+    mediaServer.broadcastSse('skin-updated', { slotId: slotKey, packId: nextPack });
+    rebuildTrayMenu();
+    return buildFullSnapshot();
+  });
+
+  ipcMain.handle('tools:widget-reset-all', async (e) => {
+    if (!trustedHub(e)) return null;
+    const next = skinSettings.update({
+      widgetSlots: { ...NATIVE_WIDGET_SLOTS },
+      activeThemePackId: '',
+    });
+    await hostController.update(next);
+    mediaServer.broadcastSse('skin-updated', { resetAll: true });
+    rebuildTrayMenu();
+    return buildFullSnapshot();
+  });
+
+  ipcMain.handle('tools:widget-import-code', async (e, rawText) => {
+    if (!trustedHub(e)) return null;
+    const input = String(rawText || '').trim();
+    if (/(?:GWIDGET1|AGYW1):/.test(input)) {
+      const dec = decodeWidgetShareCode(input);
+      if (!dec.ok) {
+        return { ...buildFullSnapshot(), widgetImportResult: { ok: false, kind: 'widget', error: dec.error } };
+      }
+      const installed = widgetPackManager.installPack(dec.pack);
+      if (!installed.ok) {
+        return { ...buildFullSnapshot(), widgetImportResult: { ok: false, kind: 'widget', error: installed.error } };
+      }
+      const cur = skinSettings.getAll();
+      const next = skinSettings.update({
+        widgetSlots: { ...(cur.widgetSlots || NATIVE_WIDGET_SLOTS), [installed.pack.slot]: installed.pack.id },
+      });
+      await hostController.update(next);
+      mediaServer.broadcastSse('skin-updated', { importedWidget: installed.pack.id });
+      rebuildTrayMenu();
+      return {
+        ...buildFullSnapshot(),
+        widgetImportResult: { ok: true, kind: 'widget', pack: installed.pack, warnings: [...(dec.warnings || []), ...(installed.warnings || [])] },
+      };
+    }
+    if (/(?:AGY1|GHIVE1):/.test(input)) {
+      const dec = decodeThemeShareCode(input);
+      if (!dec.ok) {
+        return { ...buildFullSnapshot(), widgetImportResult: { ok: false, kind: 'theme', error: dec.error } };
+      }
+      const installed = themePackManager.installPack(dec.pack);
+      if (!installed.ok) {
+        return { ...buildFullSnapshot(), widgetImportResult: { ok: false, kind: 'theme', error: installed.error } };
+      }
+      const next = skinSettings.update({ activeThemePackId: installed.pack.id });
+      await hostController.update(next);
+      mediaServer.broadcastSse('skin-updated', { importedTheme: installed.pack.id });
+      rebuildTrayMenu();
+      return {
+        ...buildFullSnapshot(),
+        widgetImportResult: { ok: true, kind: 'theme', pack: installed.pack, warnings: [...(dec.warnings || []), ...(installed.warnings || [])] },
+      };
+    }
+    return {
+      ...buildFullSnapshot(),
+      widgetImportResult: { ok: false, error: '未识别到有效口令（支持 GWIDGET1: / AGYW1: 控件口令或 AGY1: / GHIVE1: 主题口令）' },
+    };
+  });
+
+  ipcMain.handle('tools:widget-export-code', async (e, slotId) => {
+    if (!trustedHub(e)) return null;
+    const slotKey = String(slotId || '').trim().toLowerCase();
+    if (!ALLOWED_WIDGET_SLOTS.has(slotKey)) {
+      return { ok: false, error: '无效槽位 ID' };
+    }
+    const cur = skinSettings.getAll();
+    const activeId = cur.widgetSlots?.[slotKey] || 'native';
+    if (!activeId || activeId === 'native') {
+      return { ok: false, error: '当前槽位为原生状态，请先选择非原生控件后再导出' };
+    }
+    const pack = widgetPackManager.getPackById(activeId);
+    if (!pack) {
+      return { ok: false, error: `找不到控件包：${activeId}` };
+    }
+    const res = encodeWidgetShareCode(pack);
+    if (res.ok && res.shareCode) {
+      try { clipboard.writeText(res.shareCode); } catch {}
+    }
+    return res;
+  });
+
+  ipcMain.handle('tools:widget-uninstall', async (e, packId) => {
+    if (!trustedHub(e)) return null;
+    const res = widgetPackManager.uninstallPack(packId);
+    if (res.ok) {
+      const cur = skinSettings.getAll();
+      const slots = { ...(cur.widgetSlots || NATIVE_WIDGET_SLOTS) };
+      let changed = false;
+      for (const [k, v] of Object.entries(slots)) {
+        if (v === res.id) {
+          slots[k] = 'native';
+          changed = true;
+        }
+      }
+      if (changed) {
+        const next = skinSettings.update({ widgetSlots: slots });
+        await hostController.update(next);
+        mediaServer.broadcastSse('skin-updated', { uninstalledWidget: res.id });
+        rebuildTrayMenu();
+      }
+    }
+    return { ...buildFullSnapshot(), widgetUninstallResult: res };
   });
 
   ipcMain.handle('tools:prompt-save', async (e, card) => {

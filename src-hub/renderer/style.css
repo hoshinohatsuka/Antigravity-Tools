@@ -1154,3 +1154,55 @@ html[data-hub-theme="light"] .stardust-pill { color: #92400e; }
 }
 .modal-card h3 { margin: 0 0 8px; font-size: 15px; }
 html[data-hub-theme="light"] #galaxy-confirm-modal .hint { color: var(--subtext) !important; }
+
+/* 17-Slot Open Widget Store */
+.widget-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.widget-slot-row {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.widget-slot-row.active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.widget-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.widget-slot-desc {
+  margin: 0;
+  font-size: 11px;
+  color: var(--subtext);
+  line-height: 1.4;
+}
+.widget-slot-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.widget-slot-controls select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+  background: var(--surface-control);
+  color: var(--text);
+  border: 1px solid var(--border);
+}

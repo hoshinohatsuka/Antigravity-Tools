@@ -131,7 +131,7 @@ async function installTheme(config){
  let image=null,videoEl=null,gifEl=null,activeBlobUrl=null,currentSource="",currentMediaKey="",imageSeq=0;
  let videoEndedSeq=0,mediaFallbackKey=null,greetingSeq=0;
  let loadedFontKey=null,cachedTransDict=null,cachedTransPatterns=[],cachedTransKey="off",isTranslating=false;
- let cachedCssThemes="",cachedCssThemesKey="none",lastRailSig="",composerPopOpen=false,docPopClickHandler=null,markedGlowEl=null;
+ let cachedCssThemes="",cachedWidgetCss="",cachedCssThemesKey="none",lastRailSig="",composerPopOpen=false,docPopClickHandler=null,markedGlowEl=null;
  let atmoCanvas=null,atmoCtx=null,atmoRafId=0,atmoMode="off",atmoLastTs=0,fortuneTimer=null;
  const atmoParticles=[];
  let shaderCanvas=null,shaderCtx=null,comboHud=null,shaderRafId=0,comboCount=0,comboDecayTimer=null,blackholeStart=0,blackholeUntil=0,shaderKeyHandler=null,shaderResizeHandler=null;
@@ -160,7 +160,10 @@ async function installTheme(config){
  const layer=document.createElement("div");layer.id="agy-dream-wallpaper-v2";layer.setAttribute("aria-hidden","true");
  Object.assign(layer.style,{position:"fixed",inset:"0",zIndex:"0",pointerEvents:"none",overflow:"hidden",backgroundRepeat:"no-repeat",backgroundPosition:"center",backgroundColor:"#f8f6ff"});
  const customThemeStyle=document.createElement("style");customThemeStyle.id="agy-custom-themes-v2";
+ const widgetPackStyle=document.createElement("style");widgetPackStyle.id="agy-widget-packs-v2";
  const style=document.createElement("style");style.id="agy-dream-style-v2";style.textContent=`
+ :root { --agy-z-drawer:2147483600;--agy-z-popover:2147483610;--agy-z-tooltip:2147483620;--agy-z-toast:2147483635;--agy-z-modal:2147483640;--agy-z-stage:2147483645;--gk-z-drawer:2147483600;--gk-z-popover:2147483610;--gk-z-tooltip:2147483620;--gk-z-toast:2147483635;--gk-z-modal:2147483640;--gk-z-stage:2147483645;--gk-dur-fast:160ms;--gk-dur-base:220ms;--gk-dur-slow:280ms; }
+ @media (prefers-reduced-motion: reduce) { :root { --gk-dur-fast:1ms;--gk-dur-base:1ms;--gk-dur-slow:1ms; } }
  #agy-dream-wallpaper-v2::before { content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:2;background:var(--agy-dream-veil,none); }
  #agy-dream-atmosphere-v2 { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3; }
  #agy-dream-wallpaper-v2::after { content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:4;background:rgba(20,15,35,var(--agy-dream-scrim,0)); }
@@ -532,6 +535,11 @@ async function installTheme(config){
   }else if(customThemeStyle.textContent!==""){
    customThemeStyle.textContent="";
   }
+  if(cachedCssThemesKey!=="none"&&cachedWidgetCss){
+   if(widgetPackStyle.textContent!==cachedWidgetCss)widgetPackStyle.textContent=cachedWidgetCss;
+  }else if(widgetPackStyle.textContent!==""){
+   widgetPackStyle.textContent="";
+  }
  }
 
  const FONT_PROPS=["--agy-global-font","--agy-code-font","--font-sans","--font-ui","--vscode-font-family"];
@@ -564,7 +572,7 @@ async function installTheme(config){
   if(!el)return true;
   const tag=el.tagName||"";
   if(/^(SCRIPT|STYLE|NOSCRIPT|SVG|PRE|CODE|KBD|SAMP|VAR|TEXTAREA|INPUT)$/.test(tag))return true;
-  if(hasClosest(el,"#agy-dream-wallpaper-v2,#agy-dream-style-v2,#agy-custom-themes-v2,#agy-tools-timeline-rail,#agy-tools-composer-btn,#agy-tools-composer-pop,[data-agy-tools-ui],script,style,noscript,svg,pre,code,kbd,samp,var,textarea,input,.monaco-editor,.cm-editor,.xterm,.integrated-terminal,[contenteditable='true'],[data-agy-welcome-node]"))return true;
+  if(hasClosest(el,"#agy-dream-wallpaper-v2,#agy-dream-style-v2,#agy-custom-themes-v2,#agy-widget-packs-v2,#agy-tools-timeline-rail,#agy-tools-composer-btn,#agy-tools-composer-pop,[data-agy-tools-ui],script,style,noscript,svg,pre,code,kbd,samp,var,textarea,input,.monaco-editor,.cm-editor,.xterm,.integrated-terminal,[contenteditable='true'],[data-agy-welcome-node]"))return true;
   if(hasClosest(el,"[role='article'],article,.prose,.markdown-body,[data-message-author-role],[data-testid*='message']")&&!hasClosest(el,"[role='dialog'],[data-testid*='settings'],[class*='settings'],[aria-label*='Settings']")){
    return !hasClosest(el,"button,[role='button'],[role='tab'],[role='menuitem'],summary,[role='toolbar'],[role='tooltip']");
   }
@@ -574,7 +582,7 @@ async function installTheme(config){
   if(!el||typeof el.getAttribute!=="function")return true;
   const tag=el.tagName||"";
   if(/^(SCRIPT|STYLE|NOSCRIPT|SVG)$/.test(tag))return true;
-  if(hasClosest(el,"#agy-dream-wallpaper-v2,#agy-dream-style-v2,#agy-custom-themes-v2,#agy-tools-timeline-rail,#agy-tools-composer-btn,#agy-tools-composer-pop,[data-agy-tools-ui],.monaco-editor,.cm-editor,.xterm,.integrated-terminal,[contenteditable='true'],[data-agy-welcome-node]"))return true;
+  if(hasClosest(el,"#agy-dream-wallpaper-v2,#agy-dream-style-v2,#agy-custom-themes-v2,#agy-widget-packs-v2,#agy-tools-timeline-rail,#agy-tools-composer-btn,#agy-tools-composer-pop,[data-agy-tools-ui],.monaco-editor,.cm-editor,.xterm,.integrated-terminal,[contenteditable='true'],[data-agy-welcome-node]"))return true;
   if(hasClosest(el,"[role='article'],article,.prose,.markdown-body,[data-message-author-role],[data-testid*='message']")&&!hasClosest(el,"[role='dialog'],[data-testid*='settings'],[class*='settings'],[aria-label*='Settings']")){
    return !hasClosest(el,"button,[role='button'],[role='tab'],[role='menuitem'],summary,[role='toolbar'],[role='tooltip'],input,textarea");
   }
@@ -1828,6 +1836,12 @@ async function installTheme(config){
    cachedCssThemes="";
    cachedCssThemesKey="none";
   }
+  if(next&&typeof next.compiledWidgetCss==="string"){
+   cachedWidgetCss=next.compiledWidgetCss;
+   if(cachedCssThemesKey==="none")cachedCssThemesKey=next.cssThemesKey||"custom";
+  }else if(next&&(next.cssThemesKey==="none"||next.compiledCssThemes!==undefined)){
+   cachedWidgetCss="";
+  }
   const merged={...config,...next};
   if(!next.image&&!next.mediaUrl&&currentSource){
    if(merged.mediaType==="video")merged.mediaUrl=currentSource;
@@ -1940,9 +1954,9 @@ async function installTheme(config){
    for(const face of loadedFonts.values()){try{document.fonts.delete(face);}catch{}}
   }
   loadedFonts.clear();fontChunkBuffers.clear();loadedFontKey=null;
-  cachedCssThemes="";cachedCssThemesKey="none";
+  cachedCssThemes="";cachedWidgetCss="";cachedCssThemesKey="none";
   clearMediaElements();chunkBuffers.clear();
-  layer.remove();style.remove();customThemeStyle.remove();
+  layer.remove();style.remove();customThemeStyle.remove();widgetPackStyle.remove();
   document.documentElement.classList.remove("agy-dream-active-v2");
   document.documentElement.classList.remove("agy-wallpaper-on");
   document.documentElement.classList.remove("agy-custom-text");
@@ -1958,7 +1972,7 @@ async function installTheme(config){
   delete window[key];return{removed:true};
  }
 
- document.head.append(style,customThemeStyle);document.body.prepend(layer);
+ document.head.append(style,customThemeStyle,widgetPackStyle);document.body.prepend(layer);
  if(wantsSkin)document.documentElement.classList.add("agy-dream-active-v2");
  await update(config);
  observer=new MutationObserver(()=>{if(!isTranslating)schedule();});observer.observe(document.body,{childList:true,subtree:true,characterData:true});

@@ -414,6 +414,10 @@ class HostController {
       );
       if (revision !== this.revision || this.stopping) return;
 
+      const hasNonNativeWidget = Boolean(
+        (settings.widgetSlots && typeof settings.widgetSlots === "object" && Object.values(settings.widgetSlots).some((v) => v && v !== "native")) ||
+        (typeof settings.activeThemePackId === "string" && settings.activeThemePackId.trim())
+      );
       const hostModActive = Boolean(
         settings.enabled ||
         settings.greetingsEnabled ||
@@ -421,6 +425,7 @@ class HostController {
         settings.fontEnabled ||
         (settings.translationEnabled && settings.translationLang && settings.translationLang !== "off") ||
         (Array.isArray(settings.activeCssThemes) && settings.activeCssThemes.length > 0) ||
+        hasNonNativeWidget ||
         settings.willowMaxWidthEnabled ||
         settings.willowTopAccentLine ||
         settings.willowSlimScrollbar ||

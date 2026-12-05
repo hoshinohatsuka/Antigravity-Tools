@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { readJson, writeJson, bool } = require('../shared/storage.cjs');
+const { NATIVE_WIDGET_SLOTS, sanitizeWidgetSlots } = require('../Antigravity-Dream-Skin/src/domain/widget-store.cjs');
 
 const DEFAULT_HUB_CONFIG = {
   skinEnabled: false,
@@ -40,7 +41,7 @@ const HOST_PROFILE_LABS_BOOL_KEYS = [
   'composerGlowEnabled',
 ];
 
-const VALID_PROFILE_LANGS = new Set(['off', 'zh-CN', 'zh-TW', 'ja', 'ko']);
+const VALID_PROFILE_LANGS = new Set(['off', 'zh-CN', 'neko-zh', 'zh-TW', 'ja', 'ko']);
 
 function sanitizeProfileCssThemes(list) {
   if (!Array.isArray(list)) return [];
@@ -70,6 +71,10 @@ function sanitizeHostProfile(input) {
   }
   skin.translationLang = VALID_PROFILE_LANGS.has(rawSkin.translationLang) ? rawSkin.translationLang : 'zh-CN';
   skin.activeCssThemes = sanitizeProfileCssThemes(rawSkin.activeCssThemes);
+  skin.widgetSlots = sanitizeWidgetSlots(rawSkin.widgetSlots);
+  skin.activeThemePackId = typeof rawSkin.activeThemePackId === 'string' && /^[a-z0-9][a-z0-9-]{1,47}$/.test(rawSkin.activeThemePackId.trim().toLowerCase())
+    ? rawSkin.activeThemePackId.trim().toLowerCase()
+    : '';
 
   const labs = {};
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
@@ -106,6 +111,10 @@ function countActiveHostFeatures(profile) {
   if (p.skin.fontEnabled) count++;
   if (p.skin.translationEnabled && p.skin.translationLang !== 'off') count++;
   if (p.skin.activeCssThemes.length > 0) count++;
+  for (const val of Object.values(p.skin.widgetSlots || {})) {
+    if (val && val !== 'native') count++;
+  }
+  if (p.skin.activeThemePackId) count++;
   if (p.skin.willowMaxWidthEnabled) count++;
   if (p.skin.willowTopAccentLine) count++;
   if (p.skin.willowSlimScrollbar) count++;
@@ -146,6 +155,17 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
   ]);
   skinPatch.activeCssThemes = mergedThemes;
 
+  const curSlots = sanitizeWidgetSlots(curSkin.widgetSlots);
+  const savedSlots = sanitizeWidgetSlots(p.skin.widgetSlots);
+  const mergedSlots = { ...NATIVE_WIDGET_SLOTS };
+  for (const slotKey of Object.keys(mergedSlots)) {
+    mergedSlots[slotKey] = curSlots[slotKey] !== 'native' ? curSlots[slotKey] : savedSlots[slotKey];
+  }
+  skinPatch.widgetSlots = mergedSlots;
+  skinPatch.activeThemePackId = (typeof curSkin.activeThemePackId === 'string' && curSkin.activeThemePackId.trim())
+    ? curSkin.activeThemePackId.trim().toLowerCase()
+    : (p.skin.activeThemePackId || '');
+
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
     labsPatch[k] = Boolean(curLabs[k] || p.labs[k]);
   }
@@ -161,7 +181,7 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
 }
 
 function sanitizeHubConfig(input = {}) {
-  const tabs = new Set(['wallpaper', 'colors', 'bettergravity', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']);
+  const tabs = new Set(['wallpaper', 'colors', 'widgets', 'bettergravity', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']);
   return {
     skinEnabled: bool(input.skinEnabled, DEFAULT_HUB_CONFIG.skinEnabled),
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),
@@ -202,6 +222,8 @@ function ensureToolsDataDir(options = {}) {
   const rootDir = path.resolve(options.targetDir || path.join(homeDir, '.antigravity-tools'));
   const skinDir = path.join(rootDir, 'skin');
   const themesDir = path.join(rootDir, 'themes');
+  const installedWidgetsDir = path.join(rootDir, 'installed-widgets');
+  const installedThemesDir = path.join(rootDir, 'installed-themes');
   const catDir = path.join(rootDir, 'cat-widget');
   const hachimiDir = path.join(rootDir, 'hachimi');
   const runtimeDir = path.join(rootDir, 'runtime');
@@ -215,7 +237,7 @@ function ensureToolsDataDir(options = {}) {
   const hubSettingsPath = path.join(rootDir, 'hub.json');
   const markerPath = path.join(rootDir, 'migrated.json');
 
-  for (const dir of [rootDir, skinDir, themesDir, catDir, hachimiDir, runtimeDir]) {
+  for (const dir of [rootDir, skinDir, themesDir, installedWidgetsDir, installedThemesDir, catDir, hachimiDir, runtimeDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -271,6 +293,8 @@ function ensureToolsDataDir(options = {}) {
     rootDir,
     skinDir,
     themesDir,
+    installedWidgetsDir,
+    installedThemesDir,
     catDir,
     hachimiDir,
     runtimeDir,

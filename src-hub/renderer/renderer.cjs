@@ -17,6 +17,7 @@
   let lastFontsSig = '';
   let lastWallpapersSig = '';
   let lastCssThemesSig = '';
+  let lastWidgetsSig = '';
   let lastPromptsSig = '';
   let lastRpgSig = '';
   let lastRtsSig = '';
@@ -540,6 +541,116 @@
         };
         row.append(del);
       }
+      list.append(row);
+    }
+  }
+
+  function renderWidgetSlots(skin) {
+    const list = $('widget-slots-list');
+    const summaryEl = $('widget-active-summary');
+    const assetsBadge = $('hive-assets-badge');
+    if (assetsBadge) {
+      const hasAssets = Boolean(skin?.hiveAssetsAvailable);
+      assetsBadge.className = 'badge ' + (hasAssets ? 'vid' : 'miss');
+      assetsBadge.textContent = hasAssets ? 'CC BY-NC-SA 4.0 · 174 文件已隔离就绪' : '未加载（优雅降级运行）';
+    }
+    if (!list) return;
+    const catalog = Array.isArray(skin?.widgetCatalog) ? skin.widgetCatalog : [];
+    const registry = Array.isArray(skin?.widgetRegistry) ? skin.widgetRegistry : [];
+    const slotsState = skin?.settings?.widgetSlots || {};
+    const activeCount = catalog.filter((c) => slotsState[c.id] && slotsState[c.id] !== 'native').length;
+    if (summaryEl) {
+      summaryEl.className = 'badge' + (activeCount > 0 ? ' vid' : '');
+      summaryEl.textContent = `已启用 ${activeCount} / ${catalog.length}`;
+    }
+    const sig = JSON.stringify({
+      slotsState,
+      catalogIds: catalog.map((c) => c.id),
+      regIds: registry.map((p) => [p.id, p.slot, p.name, Boolean(p.builtin)]),
+    });
+    if (sig === lastWidgetsSig) return;
+    lastWidgetsSig = sig;
+    list.innerHTML = '';
+
+    for (const slotMeta of catalog) {
+      const activeId = slotsState[slotMeta.id] || 'native';
+      const isCustomActive = Boolean(activeId && activeId !== 'native');
+      const slotPacks = registry.filter((p) => p.slot === slotMeta.id);
+
+      const row = document.createElement('div');
+      row.className = 'widget-slot-row' + (isCustomActive ? ' active' : '');
+      row.setAttribute('role', 'listitem');
+      row.dataset.widgetSlot = slotMeta.id;
+
+      const head = document.createElement('div');
+      head.className = 'widget-slot-head';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = `${slotMeta.icon || '🧩'} ${slotMeta.label} (${slotMeta.id})`;
+      const badge = document.createElement('span');
+      badge.className = 'badge' + (isCustomActive ? ' gif' : '');
+      badge.textContent = isCustomActive ? '已启用' : '原生';
+      head.append(titleSpan, badge);
+
+      const desc = document.createElement('p');
+      desc.className = 'widget-slot-desc';
+      desc.textContent = slotMeta.desc || '';
+
+      const controls = document.createElement('div');
+      controls.className = 'widget-slot-controls';
+
+      const sel = document.createElement('select');
+      sel.setAttribute('aria-label', slotMeta.label);
+      const nativeOpt = document.createElement('option');
+      nativeOpt.value = 'native';
+      nativeOpt.textContent = '原生外观（未启用控件）';
+      sel.append(nativeOpt);
+      for (const pack of slotPacks) {
+        const opt = document.createElement('option');
+        opt.value = pack.id;
+        opt.textContent = `${pack.name}${pack.builtin ? '' : ' [导入]'}`;
+        sel.append(opt);
+      }
+      sel.value = slotPacks.some((p) => p.id === activeId) ? activeId : 'native';
+      sel.onchange = async (ev) => {
+        const nextPack = ev.target.value;
+        const next = await api.setWidgetSlot(slotMeta.id, nextPack);
+        if (next) applyState(next);
+        toast(nextPack === 'native' ? `已将「${slotMeta.label}」退回原生` : `已为「${slotMeta.label}」切换控件`);
+      };
+      controls.append(sel);
+
+      if (isCustomActive) {
+        const exportBtn = document.createElement('button');
+        exportBtn.type = 'button';
+        exportBtn.className = 'btn-sm';
+        exportBtn.textContent = '复制口令';
+        exportBtn.onclick = async () => {
+          const res = await api.exportWidgetCode(slotMeta.id);
+          if (res?.ok && res.shareCode) {
+            if ($('widget-share-input')) $('widget-share-input').value = res.shareCode;
+            toast(`已复制「${slotMeta.label}」口令`);
+          } else {
+            toast(res?.error || '导出失败');
+          }
+        };
+        controls.append(exportBtn);
+
+        const activePackObj = slotPacks.find((p) => p.id === activeId);
+        if (activePackObj && !activePackObj.builtin) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-sm danger';
+          delBtn.textContent = '卸载';
+          delBtn.onclick = async () => {
+            const next = await api.uninstallWidgetPack(activePackObj.id);
+            if (next) applyState(next);
+            toast('已卸载自定义控件包');
+          };
+          controls.append(delBtn);
+        }
+      }
+
+      row.append(head, desc, controls);
       list.append(row);
     }
   }
@@ -1252,6 +1363,7 @@
     $('col-textColorEnabled').checked = Boolean(activePal.textColorEnabled);
     $('col-textColor').value = activePal.textColor;
     renderCssThemes(data.skin);
+    renderWidgetSlots(data.skin);
     $('willow-maxwidth-enabled').checked = Boolean(s.willowMaxWidthEnabled);
     $('willow-maxwidth-px').value = s.willowMaxWidthPx ?? 920;
     $('willow-maxwidth-out').textContent = (s.willowMaxWidthPx ?? 920) + 'px';
@@ -2300,6 +2412,31 @@
     };
   }
   $('sys-quit').onclick = () => api.systemAction('quit');
+
+  if ($('widget-import-code-btn')) {
+    $('widget-import-code-btn').onclick = async () => {
+      const raw = $('widget-share-input')?.value || '';
+      const res = await api.importWidgetCode(raw);
+      if (res) applyState(res);
+      const ir = res?.widgetImportResult;
+      if (ir?.ok) {
+        if ($('widget-share-note')) {
+          $('widget-share-note').textContent = `已导入「${ir.pack?.name || ''}」并启用` + (ir.warnings?.length ? `（安全提示：${ir.warnings[0]}）` : '');
+        }
+        toast(`已导入并启用：${ir.pack?.name || '控件/主题包'}`);
+      } else {
+        if ($('widget-share-note')) $('widget-share-note').textContent = ir?.error || '口令导入失败';
+        toast(ir?.error || '口令导入失败');
+      }
+    };
+  }
+  if ($('widget-reset-all-btn')) {
+    $('widget-reset-all-btn').onclick = async () => {
+      const next = await api.resetAllWidgets();
+      if (next) applyState(next);
+      toast('已将全部 17 个控件槽位退回原生');
+    };
+  }
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopPreviewAtmo();

@@ -36,3 +36,13 @@
 ## 内置 3D 星系渲染库（MIT License）
 
 - `assets/vendor/three.min.js`：Three.js r161（`Copyright 2010-2023 Three.js Authors`，SPDX: `MIT`，来自 https://github.com/mrdoob/three.js），仅用于「次元实验室 · 3D 代码星系引力沙盘」纯本地离线渲染。
+
+## Gemineko Hive 5 角色立绘、动图与语音素材（`CC BY-NC-SA 4.0` 物理隔离目录）
+
+- **隔离目录路径**：`Antigravity-Dream-Skin/assets/gemineko-hive/`（共 174 个媒体文件，来源：`https://github.com/AEmbers/gemineko-hive`，commit `119ed751`），许可原文保留在 `Antigravity-Dream-Skin/assets/gemineko-hive/LICENSE-CC-BY-NC-SA-4.0.txt`。
+- **内容清单**：
+  - `sprites/`（含 `heroic/` 全身 2.5D APNG 与 `holo/` 5 角色星轨光雕立绘）及 `triviews/` 三视图参考；
+  - `audio/`（含 `headpat/`、`startup-relay/` 与 `voices/neon/` 角色情境语音及彩蛋音效）。
+- **许可与非商用边界（非法律意见）**：该目录全部原创美术与音频素材版权归 **Copyright (c) 2026 AEmbers**，独立遵循 **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (`CC BY-NC-SA 4.0`)**，署名要求为 `Gemineko Hive · by AEmbers`（角色原设灵感致敬 `@ZipZipPipe`《大AI和小AI们》及 `lmy414/ai-chan-sheets`）。**严禁将上述素材用于商业转售、付费主题包捆绑分发或去除署名再打包**。
+- **物理隔离与优雅降级边界**：上述 `CC BY-NC-SA 4.0` 素材仅以物理隔离资源目录（Mere Aggregation）随同开源非商用社区仓库提供，**严禁以 base64/字节形式内联进任何 `.cjs` 源码文件**；若移除 `Antigravity-Dream-Skin/assets/gemineko-hive/` 目录，套件核心程序与 `npm test` 仍可正常启动并自动优雅降级。
+- **内置控件/主题 JSON 注册表（MIT License）**：`Antigravity-Dream-Skin/assets/registries/widgets.json` 与 `themes.json` 来自 `AEmbers/gemineko-hive`（`MIT License`, `Copyright (c) 2026 AEmbers`）。

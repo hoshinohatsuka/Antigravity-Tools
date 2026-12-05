@@ -1,20 +1,119 @@
+/**
+ * @file Loopback static media, isolated Gemineko assets & concurrency-capped SSE event bus.
+ * SSE eviction & runtime endpoint discovery adapted from AEmbers/gemineko-hive
+ * (commit 119ed751, src/sidecar/server.mjs:2966-2989) under the MIT License.
+ */
+
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+
+const SPRITE_MIMES = Object.freeze({
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+});
+
+const AUDIO_MIMES = Object.freeze({
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.webm': 'audio/webm',
+});
 
 function isLoopbackHost(hostHeader) {
   const h = String(hostHeader || '').trim();
   return !h || /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(h);
 }
 
+function isLoopbackOrigin(originHeader) {
+  const raw = String(originHeader || '').trim();
+  if (!raw) return false;
+  try {
+    const u = new URL(raw);
+    if (!['http:', 'https:'].includes(u.protocol)) return false;
+    return /^(127\.0\.0\.1|localhost|\[::1\]|::1)$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function safeTimingEqual(a, b) {
+  const ab = Buffer.from(String(a || ''), 'utf8');
+  const bb = Buffer.from(String(b || ''), 'utf8');
+  if (ab.length === 0 || ab.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ab, bb);
+}
+
+function isSubPath(parentReal, childReal) {
+  const rel = path.relative(parentReal, childReal);
+  return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function resolveContainedAssetPath(baseDir, rawRelPath, mimeMap) {
+  if (!baseDir) return null;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(String(rawRelPath || ''));
+  } catch {
+    return null;
+  }
+  if (!decoded || decoded.includes('\0') || decoded.includes('\\') || decoded.includes('..')) {
+    return null;
+  }
+  const cleanRel = decoded.replace(/^\/+/, '');
+  if (!cleanRel || cleanRel.split('/').some((seg) => !seg || seg === '.' || seg === '..')) {
+    return null;
+  }
+  const ext = path.extname(cleanRel).toLowerCase();
+  const mime = mimeMap[ext];
+  if (!mime) return null;
+
+  let rootReal;
+  try {
+    rootReal = fs.realpathSync(path.resolve(baseDir));
+  } catch {
+    return null;
+  }
+  const candidate = path.resolve(rootReal, cleanRel);
+  if (!isSubPath(rootReal, candidate)) {
+    return null;
+  }
+  let targetReal;
+  try {
+    targetReal = fs.realpathSync(candidate);
+  } catch {
+    return null;
+  }
+  if (!isSubPath(rootReal, targetReal)) {
+    return null;
+  }
+  return { absPath: targetReal, mime };
+}
+
 class LoopbackMediaServer {
-  constructor() {
+  constructor(options = {}) {
     this.token = crypto.randomBytes(24).toString('hex');
     this.entries = new Map();
     this.byPath = new Map();
     this.server = null;
     this.port = 0;
+
+    this.hiveAssetsDir = options.hiveAssetsDir ? path.resolve(options.hiveAssetsDir) : '';
+    this.runtimeEndpointPath = options.runtimeEndpointPath ? path.resolve(options.runtimeEndpointPath) : '';
+    this.maxHostSseClients = Math.max(1, Number(options.maxHostSseClients || 2));
+    this.maxHubSseClients = Math.max(1, Number(options.maxHubSseClients || 1));
+    this.sseHeartbeatMs = Math.max(5000, Number(options.sseHeartbeatMs || 25000));
+
+    this.hostSseClients = new Set();
+    this.hubSseClients = new Set();
+    this.sseSeq = 0;
+    this._heartbeatTimer = null;
   }
 
   register(filePath, mime) {
@@ -41,6 +140,114 @@ class LoopbackMediaServer {
     return `http://127.0.0.1:${this.port}/media/${this.token}/${id}${suffix}`;
   }
 
+  hiveSpriteUrl(relPath) {
+    if (!this.port || !this.hiveAssetsDir) return null;
+    const clean = String(relPath || '').replace(/^\/+/, '');
+    if (!clean) return null;
+    return `http://127.0.0.1:${this.port}/hive-sprites/${clean}?token=${this.token}`;
+  }
+
+  hiveAudioUrl(relPath) {
+    if (!this.port || !this.hiveAssetsDir) return null;
+    const clean = String(relPath || '').replace(/^\/+/, '');
+    if (!clean) return null;
+    return `http://127.0.0.1:${this.port}/hive-audio/${clean}?token=${this.token}`;
+  }
+
+  _verifyToken(req, url) {
+    const queryTok = url?.searchParams?.get('token') || '';
+    const headerTok = req?.headers?.['x-agy-token'] || '';
+    return safeTimingEqual(queryTok, this.token) || safeTimingEqual(headerTok, this.token);
+  }
+
+  _corsHeaders(req) {
+    const origin = req?.headers?.origin;
+    if (isLoopbackOrigin(origin)) {
+      return {
+        'Access-Control-Allow-Origin': String(origin).trim(),
+        Vary: 'Origin',
+      };
+    }
+    return {};
+  }
+
+  _evictExcessSseClients(targetSet, maxClients) {
+    while (targetSet.size >= maxClients) {
+      const oldest = targetSet.values().next().value;
+      if (!oldest) break;
+      targetSet.delete(oldest);
+      try { oldest.end(); } catch {}
+    }
+  }
+
+  broadcastSse(eventName, payload = {}, target = 'all') {
+    this.sseSeq += 1;
+    const body = payload && typeof payload === 'object' && !Array.isArray(payload)
+      ? { ...payload, seq: this.sseSeq }
+      : { value: payload, seq: this.sseSeq };
+    const frame = `event: ${String(eventName || 'update')}\ndata: ${JSON.stringify(body)}\n\n`;
+    const sets = target === 'host'
+      ? [this.hostSseClients]
+      : target === 'hub'
+        ? [this.hubSseClients]
+        : [this.hostSseClients, this.hubSseClients];
+    let delivered = 0;
+    for (const set of sets) {
+      for (const clientRes of Array.from(set)) {
+        try {
+          if (clientRes.writableEnded || clientRes.destroyed) {
+            set.delete(clientRes);
+            continue;
+          }
+          clientRes.write(frame);
+          delivered += 1;
+        } catch {
+          set.delete(clientRes);
+          try { clientRes.destroy(); } catch {}
+        }
+      }
+    }
+    return delivered;
+  }
+
+  getSseStats() {
+    return {
+      hostClients: this.hostSseClients.size,
+      hubClients: this.hubSseClients.size,
+      seq: this.sseSeq,
+    };
+  }
+
+  _writeRuntimeEndpoint() {
+    if (!this.runtimeEndpointPath || !this.port) return;
+    try {
+      fs.mkdirSync(path.dirname(this.runtimeEndpointPath), { recursive: true });
+      const data = {
+        version: '0.5.6',
+        port: this.port,
+        origin: `http://127.0.0.1:${this.port}`,
+        token: this.token,
+        pid: process.pid,
+        updatedAt: new Date().toISOString(),
+      };
+      const tmp = `${this.runtimeEndpointPath}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
+      try {
+        fs.renameSync(tmp, this.runtimeEndpointPath);
+      } catch {
+        fs.writeFileSync(this.runtimeEndpointPath, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
+        try { fs.rmSync(tmp, { force: true }); } catch {}
+      }
+    } catch {}
+  }
+
+  _removeRuntimeEndpoint() {
+    if (!this.runtimeEndpointPath) return;
+    try {
+      fs.rmSync(this.runtimeEndpointPath, { force: true });
+    } catch {}
+  }
+
   async start() {
     if (this.server) return this.port;
     this.server = http.createServer((req, res) => this._handle(req, res));
@@ -52,7 +259,125 @@ class LoopbackMediaServer {
         resolve();
       });
     });
+    this._writeRuntimeEndpoint();
+    if (!this._heartbeatTimer) {
+      this._heartbeatTimer = setInterval(() => {
+        const ping = `: ping ${Date.now()}\n\n`;
+        for (const set of [this.hostSseClients, this.hubSseClients]) {
+          for (const clientRes of Array.from(set)) {
+            try {
+              if (clientRes.writableEnded || clientRes.destroyed) {
+                set.delete(clientRes);
+                continue;
+              }
+              clientRes.write(ping);
+            } catch {
+              set.delete(clientRes);
+            }
+          }
+        }
+      }, this.sseHeartbeatMs);
+      this._heartbeatTimer.unref?.();
+    }
     return this.port;
+  }
+
+  _serveFile(req, res, filePath, mime, extraHeaders = {}) {
+    let stat;
+    try {
+      stat = fs.statSync(filePath);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not Found');
+      return;
+    }
+    if (!stat.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not Found');
+      return;
+    }
+
+    const total = stat.size;
+    const baseHeaders = {
+      'Content-Type': mime || 'application/octet-stream',
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...extraHeaders,
+    };
+
+    const rangeHeader = req.headers.range;
+    if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
+      const [, rawStart, rawEnd] = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i) || [];
+      let start = rawStart ? Number(rawStart) : 0;
+      let end = rawEnd ? Number(rawEnd) : total - 1;
+      if (!rawStart && rawEnd) {
+        const suffixLen = Number(rawEnd);
+        start = Math.max(0, total - suffixLen);
+        end = total - 1;
+      }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= total || end < start) {
+        res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+        res.end();
+        return;
+      }
+      end = Math.min(end, total - 1);
+      const chunkLen = end - start + 1;
+      res.writeHead(206, {
+        ...baseHeaders,
+        'Content-Range': `bytes ${start}-${end}/${total}`,
+        'Content-Length': chunkLen,
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      const stream = fs.createReadStream(filePath, { start, end });
+      stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
+      stream.pipe(res);
+      return;
+    }
+
+    res.writeHead(200, {
+      ...baseHeaders,
+      'Content-Length': total,
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
+    stream.pipe(res);
+  }
+
+  _handleSse(req, res, url) {
+    if (!this._verifyToken(req, url)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('Forbidden');
+      return;
+    }
+    const sseRole = String(url.searchParams.get('role') || 'host').trim().toLowerCase() === 'hub' ? 'hub' : 'host';
+    const targetSet = sseRole === 'hub' ? this.hubSseClients : this.hostSseClients;
+    const maxClients = sseRole === 'hub' ? this.maxHubSseClients : this.maxHostSseClients;
+    this._evictExcessSseClients(targetSet, maxClients);
+
+    res.writeHead(200, {
+      ...this._corsHeaders(req),
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    targetSet.add(res);
+    const origin = `http://127.0.0.1:${this.port}`;
+    res.write(`event: hello\ndata: ${JSON.stringify({ ok: true, origin, seq: this.sseSeq, role: sseRole })}\n\n`);
+
+    const cleanupClient = () => targetSet.delete(res);
+    req.on('close', cleanupClient);
+    res.on('close', cleanupClient);
+    res.on('error', cleanupClient);
   }
 
   _handle(req, res) {
@@ -69,8 +394,52 @@ class LoopbackMediaServer {
       }
 
       const url = new URL(req.url || '/', `http://127.0.0.1:${this.port || 80}`);
+
+      if (req.method === 'GET' && url.pathname === '/api/host-events') {
+        this._handleSse(req, res, url);
+        return;
+      }
+
+      if (url.pathname.startsWith('/hive-sprites/') || url.pathname.startsWith('/gemineko-sprites/')) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const rawRel = url.pathname.replace(/^\/(?:hive-sprites|gemineko-sprites)\//, '');
+        const resolved = this.hiveAssetsDir
+          ? resolveContainedAssetPath(path.join(this.hiveAssetsDir, 'sprites'), rawRel, SPRITE_MIMES)
+          : null;
+        if (!resolved) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        this._serveFile(req, res, resolved.absPath, resolved.mime, this._corsHeaders(req));
+        return;
+      }
+
+      if (url.pathname.startsWith('/hive-audio/') || url.pathname.startsWith('/gemineko-audio/')) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const rawRel = url.pathname.replace(/^\/(?:hive-audio|gemineko-audio)\//, '');
+        const resolved = this.hiveAssetsDir
+          ? resolveContainedAssetPath(path.join(this.hiveAssetsDir, 'audio'), rawRel, AUDIO_MIMES)
+          : null;
+        if (!resolved) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        this._serveFile(req, res, resolved.absPath, resolved.mime, this._corsHeaders(req));
+        return;
+      }
+
       const parts = url.pathname.split('/').filter(Boolean);
-      if (parts.length !== 3 || parts[0] !== 'media' || parts[1] !== this.token) {
+      if (parts.length !== 3 || parts[0] !== 'media' || !safeTimingEqual(parts[1], this.token)) {
         res.writeHead(403, { 'Content-Type': 'text/plain' });
         res.end('Forbidden');
         return;
@@ -82,72 +451,7 @@ class LoopbackMediaServer {
         res.end('Not Found');
         return;
       }
-
-      let stat;
-      try {
-        stat = fs.statSync(entry.filePath);
-      } catch {
-        res.writeHead(404, { 'Content-Type': 'text/plain' });
-        res.end('Not Found');
-        return;
-      }
-      if (!stat.isFile()) {
-        res.writeHead(404, { 'Content-Type': 'text/plain' });
-        res.end('Not Found');
-        return;
-      }
-
-      const total = stat.size;
-      const baseHeaders = {
-        'Content-Type': entry.mime || 'application/octet-stream',
-        'Accept-Ranges': 'bytes',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      };
-
-      const rangeHeader = req.headers.range;
-      if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
-        const [, rawStart, rawEnd] = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i) || [];
-        let start = rawStart ? Number(rawStart) : 0;
-        let end = rawEnd ? Number(rawEnd) : total - 1;
-        if (!rawStart && rawEnd) {
-          const suffixLen = Number(rawEnd);
-          start = Math.max(0, total - suffixLen);
-          end = total - 1;
-        }
-        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= total || end < start) {
-          res.writeHead(416, { 'Content-Range': `bytes */${total}` });
-          res.end();
-          return;
-        }
-        end = Math.min(end, total - 1);
-        const chunkLen = end - start + 1;
-        res.writeHead(206, {
-          ...baseHeaders,
-          'Content-Range': `bytes ${start}-${end}/${total}`,
-          'Content-Length': chunkLen,
-        });
-        if (req.method === 'HEAD') {
-          res.end();
-          return;
-        }
-        const stream = fs.createReadStream(entry.filePath, { start, end });
-        stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
-        stream.pipe(res);
-        return;
-      }
-
-      res.writeHead(200, {
-        ...baseHeaders,
-        'Content-Length': total,
-      });
-      if (req.method === 'HEAD') {
-        res.end();
-        return;
-      }
-      const stream = fs.createReadStream(entry.filePath);
-      stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
-      stream.pipe(res);
+      this._serveFile(req, res, entry.filePath, entry.mime);
     } catch {
       if (!res.headersSent) {
         res.writeHead(500, { 'Content-Type': 'text/plain' });
@@ -157,6 +461,17 @@ class LoopbackMediaServer {
   }
 
   async close() {
+    if (this._heartbeatTimer) {
+      clearInterval(this._heartbeatTimer);
+      this._heartbeatTimer = null;
+    }
+    for (const set of [this.hostSseClients, this.hubSseClients]) {
+      for (const clientRes of Array.from(set)) {
+        try { clientRes.end(); } catch {}
+      }
+      set.clear();
+    }
+    this._removeRuntimeEndpoint();
     if (!this.server) return;
     const srv = this.server;
     this.server = null;
@@ -166,4 +481,8 @@ class LoopbackMediaServer {
   }
 }
 
-module.exports = { LoopbackMediaServer };
+module.exports = {
+  LoopbackMediaServer,
+  isLoopbackHost,
+  isLoopbackOrigin,
+};

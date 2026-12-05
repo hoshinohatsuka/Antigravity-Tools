@@ -42,6 +42,7 @@
         <button class="nav-btn" data-tab="greetings" role="tab">💬 欢迎语定制</button>
         <button class="nav-btn" data-tab="fonts" data-nav-secondary="1" role="tab">🔤 全局字体</button>
         <button class="nav-btn" data-tab="bettergravity" data-nav-secondary="1" role="tab">✨ BetterGravity 增强</button>
+        <button class="nav-btn" data-tab="widgets" data-nav-secondary="1" role="tab">🧩 17 槽位控件商店</button>
         <div class="nav-group-label" data-nav-secondary="1">效率与翻译</div>
         <button class="nav-btn" data-tab="translation" data-nav-secondary="1" role="tab">🌐 全局翻译</button>
         <button class="nav-btn" data-tab="enhance" data-nav-secondary="1" role="tab">⚡ 会话增强</button>
@@ -264,6 +265,36 @@
         </div>
       </div>
 
+      <!-- TAB 2.8: 17 槽位开放控件商店 -->
+      <div class="tab-panel" data-panel="widgets" hidden>
+        <div class="card">
+          <h2>口令一键导入 / 还原（支持 GWIDGET1 / AGY1 / GHIVE1）</h2>
+          <p class="hint">将配色主题与 17 个交互控件槽位完全解耦：可跨主题混搭单控件，也支持一键复制与导入分享口令。</p>
+          <textarea id="widget-share-input" rows="3" placeholder="在此粘贴好友分享的 GWIDGET1:... 控件口令或 AGY1:/GHIVE1:... 主题口令…"></textarea>
+          <div class="row" style="margin-top:8px">
+            <button id="widget-import-code-btn" type="button" class="btn-primary">导入并立即启用</button>
+            <button id="widget-reset-all-btn" type="button" class="btn">全部退回原生</button>
+          </div>
+          <p class="hint" id="widget-share-note" style="margin-top:6px">所有外部/口令 CSS 与变量均经过白名单过滤，严格拦截 @import、javascript:、越界外链与 :has()。</p>
+        </div>
+
+        <div class="card">
+          <div class="row-between" style="margin-bottom:8px">
+            <h2 style="margin:0">17 大开放交互槽位（61 款内置包）</h2>
+            <span class="badge" id="widget-active-summary">已启用 0 / 17</span>
+          </div>
+          <div id="widget-slots-list" class="widget-slots-list" role="list"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2 style="margin:0">Gemineko Hive 5 角色资产包状态</h2>
+            <span class="badge" id="hive-assets-badge">检测中…</span>
+          </div>
+          <p class="hint" style="margin-top:6px">物理隔离存放于 <code>Antigravity-Dream-Skin/assets/gemineko-hive/</code>，独立遵循 <strong>CC BY-NC-SA 4.0 非商用协议</strong>（仅限个人与非商业开源社区使用）；移除该目录后套件仍可正常降级运行。</p>
+        </div>
+      </div>
+
       <!-- TAB 3: 欢迎语定制 -->
       <div class="tab-panel" data-panel="greetings" hidden>
         <div class="card">
@@ -344,6 +375,7 @@
           <div class="lang-grid" id="lang-grid">
             <button type="button" class="lang-btn" data-trans-lang="off"><span>关闭（英文原版）</span><small>English</small></button>
             <button type="button" class="lang-btn" data-trans-lang="zh-CN"><span>简体中文</span><small>Simplified Chinese</small></button>
+            <button type="button" class="lang-btn" data-trans-lang="neko-zh"><span>哈基米中文</span><small>猫娘梗风格</small></button>
             <button type="button" class="lang-btn" data-trans-lang="zh-TW"><span>繁體中文</span><small>Traditional Chinese</small></button>
             <button type="button" class="lang-btn" data-trans-lang="ja"><span>日文</span><small>日本語</small></button>
             <button type="button" class="lang-btn" data-trans-lang="ko"><span>韩语</span><small>한국어</small></button>

@@ -161,12 +161,13 @@ tools/                     一体化安装器构建、C# 启动器、多帧图�
    感谢 **BetterGravity** 社区在便携 `.css` 主题规范、Willow 细节精修与 `:has()` 渲染性能基准研究上的启发（内置 `Midnight` 与派生自 [Catppuccin](https://github.com/catppuccin/catppuccin) 的 `Catppuccin Turbo` 主题遵循 MIT 协议保留完整归因；会话时间线、导出与提示词工具均由本仓在不改 `app.asar` 前提下 100% 净室自研实现）。
 
 ### 其他上游项目与第三方致谢
-- 交互与创意玩法同时致敬 [codex-maid-widget](https://github.com/Feeesack/codex-maid-widget)、[DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)、[Three.js](https://github.com/mrdoob/three.js)（MIT）以及霞鹜新晰黑 / 霞鹜漫黑 / 得意黑 / JetBrains Mono 开源字体作者。
+- 交互与创意玩法同时致敬 [AEmbers/gemineko-hive](https://github.com/AEmbers/gemineko-hive)（MIT 源码归因适配；其 `assets/` 美术/语音独立隔离存放于 `Antigravity-Dream-Skin/assets/gemineko-hive/` 并严格遵循 **CC BY-NC-SA 4.0 非商用协议**）、[codex-maid-widget](https://github.com/Feeesack/codex-maid-widget)、[DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)、[Three.js](https://github.com/mrdoob/three.js)（MIT）以及霞鹜新晰黑 / 霞鹜漫黑 / 得意黑 / JetBrains Mono 开源字体作者。
 - 第三方许可与完整归属声明见 [NOTICE.md](NOTICE.md)、[ASSETS.md](ASSETS.md) 与 [Antigravity-Hachimi-Pet/plugin/THIRD_PARTY_NOTICES.md](Antigravity-Hachimi-Pet/plugin/THIRD_PARTY_NOTICES.md)。
 
 ---
 
 ## 📄 开源许可（License）
 
-因合入了以 **AGPL-3.0-or-later** 开源的 `hachimi-pet` 核心源码与资源，整个组合项目 **Antigravity-tools**（自 v0.3.0 起）依据 **[GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)](LICENSE)** 分发。  
-原 `Antigravity-Star-Suite`（v0.1.x–v0.2.x）的 MIT 版权声明及第三方组件归属完整保留于 [NOTICE.md](NOTICE.md)。**AGPL 不额外授予 Google / Gemini 商标权**，美术资产范围与使用限制详见 [ASSETS.md](ASSETS.md)。
+因合入了以 **AGPL-3.0-or-later** 开源的 `hachimi-pet` 核心源码与资源，整个组合项目 **Antigravity-tools**（自 v0.3.0 起）软件源码部分依据 **[GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)](LICENSE)** 分发；其中源自 `Antigravity-Star-Suite`（v0.1.x–v0.2.x）、`BetterGravity` 与 `AEmbers/gemineko-hive`（`src/*.mjs`）的 MIT 源码模块均在 [NOTICE.md](NOTICE.md) 完整保留原版权与许可声明。
+
+**⚠️ 非商用美术/语音资源隔离声明（非法律意见）**：物理隔离存放于 `Antigravity-Dream-Skin/assets/gemineko-hive/` 的 `Gemineko Hive` 5 角色立绘、动图与语音素材独立遵循 **CC BY-NC-SA 4.0（署名—非商业性使用—相同方式共享）**，严禁商用或去除署名分发；移除该目录后本工具核心功能仍可独立正常运行。**AGPL 与第三方许可均不授予 Google / Gemini 商标权**，完整美术资产范围与使用边界详见 [ASSETS.md](ASSETS.md)。

@@ -1,0 +1,39 @@
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0)
+Segregated Non-Commercial Media Assets Notice
+
+Unless explicitly stated otherwise, all original artwork, APNG sprites, 3D star-gem renders,
+character sheets, and synthesized character voice/SFX assets under:
+  Antigravity-Dream-Skin/assets/gemineko-hive/
+
+originate from AEmbers/gemineko-hive (commit 119ed7517f0414c2003905822c05d22b013d6d3d),
+are Copyright (c) 2026 AEmbers, and remain strictly licensed under the Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0):
+  https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Verbatim Upstream Notice (from gemineko-hive/LICENSE, lines 25-38):
+----------------------------------------------------------------------
+## Artwork & Original Assets License (CC BY-NC-SA 4.0)
+
+Unless explicitly stated otherwise, all original artwork assets under `assets/`
+(including but not limited to character sprites, 25-pose chibi animations,
+3D crystal star-gem renders, icons, and mascot designs) are Copyright (c) 2026
+AEmbers and licensed under the **Creative Commons Attribution-NonCommercial-ShareAlike
+4.0 International License (CC BY-NC-SA 4.0)**:
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+- **You are free to**: Share and adapt the artwork for non-commercial open-source
+  community themes with clear attribution (`Gemineko Hive · by AEmbers`) and
+  under the same license terms.
+- **NonCommercial**: Commercial resale, paid theme-pack bundling, or uncredited
+  repackaging without explicit written permission from AEmbers is prohibited.
+----------------------------------------------------------------------
+
+Tribute & Visual Reference Attribution:
+- Character visual inspiration, color badges, and design reference pay tribute to
+  @ZipZipPipe (Bilibili) "大AI和小AI们" project and community tri-view sheets `lmy414/ai-chan-sheets`.
+
+Mere Aggregation Boundary (Non-Legal Advice):
+- These assets are physically segregated in this directory as an optional media pack
+  and are NEVER base64-embedded into Antigravity-tools source files (.cjs).
+- Antigravity-tools source code continues to function cleanly and gracefully degrades
+  if this directory is removed or omitted.

@@ -5,6 +5,8 @@ const crypto = require("node:crypto");
 const { resolveFontConfig } = require("./font-catalog.cjs");
 const { buildTranslationPayload } = require("./i18n-catalog.cjs");
 const { CssThemeManager } = require("./css-themes.cjs");
+const { createWidgetPackManager, sanitizeWidgetSlots, compileActiveWidgetCss } = require("./widget-store.cjs");
+const { createThemePackManager } = require("./css-theme-store.cjs");
 
 const MAX_WALLPAPER_BYTES = 50 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
@@ -89,6 +91,14 @@ class DreamSkinThemeLoader {
     this.cssThemeManager = options.cssThemeManager || new CssThemeManager({
       builtinDir: path.join(this.rootDir, "assets/css-themes"),
       userDir: options.themesDir || null,
+    });
+    this.widgetPackManager = options.widgetPackManager || createWidgetPackManager({
+      widgetsDir: options.installedWidgetsDir || undefined,
+      disableNetwork: true,
+    });
+    this.themePackManager = options.themePackManager || createThemePackManager({
+      packsDir: options.installedThemesDir || undefined,
+      disableNetwork: true,
     });
     this.wallpaperPackDir = path.join(this.rootDir, "assets/wallpapers/gemini-character-sheet-v1");
     this._cache = null;
@@ -413,9 +423,15 @@ class DreamSkinThemeLoader {
 
   cssThemesKey(settings = {}) {
     const active = Array.isArray(settings.activeCssThemes) ? settings.activeCssThemes : [];
-    if (!active.length || !this.cssThemeManager) return "none";
-    const compiled = this.cssThemeManager.compileActiveThemes(active);
-    return compiled.key || "none";
+    const compiled = active.length && this.cssThemeManager
+      ? this.cssThemeManager.compileActiveThemes(active)
+      : { key: "none" };
+    const slots = sanitizeWidgetSlots(settings.widgetSlots);
+    const hasWidget = Object.values(slots).some((v) => v && v !== "native");
+    const themePackId = typeof settings.activeThemePackId === "string" ? settings.activeThemePackId.trim() : "";
+    if (!hasWidget && !themePackId && (!compiled.key || compiled.key === "none")) return "none";
+    const wKey = crypto.createHash("sha256").update(JSON.stringify({ slots, themePackId })).digest("hex").slice(0, 12);
+    return `${compiled.key || "none"}|w:${wKey}`;
   }
 
   paramsPayload(settings = {}, options = {}) {
@@ -427,6 +443,10 @@ class DreamSkinThemeLoader {
     const compiledThemes = activeCssThemes.length && this.cssThemeManager
       ? this.cssThemeManager.compileActiveThemes(activeCssThemes)
       : { key: "none", css: "" };
+    const widgetSlots = sanitizeWidgetSlots(settings.widgetSlots);
+    const hasNonNativeWidget = Object.values(widgetSlots).some((v) => v && v !== "native");
+    const activeThemePackId = typeof settings.activeThemePackId === "string" ? settings.activeThemePackId.trim().toLowerCase() : "";
+    const widgetCssKey = this.cssThemesKey(settings);
     let fallbackUser = "";
     try {
       fallbackUser = os.userInfo().username || "";
@@ -457,7 +477,9 @@ class DreamSkinThemeLoader {
       uiColorCustomEnabled: Boolean(settings.uiColorCustomEnabled),
       uiPalettes: settings.uiPalettes || null,
       activeCssThemes,
-      cssThemesKey: compiledThemes.key || "none",
+      cssThemesKey: widgetCssKey,
+      widgetSlots,
+      activeThemePackId,
       willowMaxWidthEnabled: Boolean(settings.willowMaxWidthEnabled),
       willowMaxWidthPx: Math.max(640, Math.min(1800, Math.round(Number(settings.willowMaxWidthPx || 920)))),
       willowTopAccentLine: Boolean(settings.willowTopAccentLine),
@@ -492,6 +514,21 @@ class DreamSkinThemeLoader {
     };
     if (options.includeCssThemes === true && compiledThemes.key !== "none") {
       out.compiledCssThemes = compiledThemes.css;
+    }
+    if (options.includeCssThemes === true && (hasNonNativeWidget || activeThemePackId)) {
+      const cssParts = [];
+      if (activeThemePackId && this.themePackManager) {
+        const packCss = this.themePackManager.compileThemePackCss(activeThemePackId);
+        if (packCss) cssParts.push(packCss);
+      }
+      if (hasNonNativeWidget && this.widgetPackManager) {
+        const activePacks = this.widgetPackManager.resolveActiveWidgetPacks(widgetSlots);
+        const wDark = compileActiveWidgetCss(activePacks, "dark");
+        if (wDark) cssParts.push(wDark);
+      }
+      if (cssParts.length > 0) {
+        out.compiledWidgetCss = cssParts.join("\n");
+      }
     }
     if (Array.isArray(options.promptCards)) {
       out.promptCards = options.promptCards.slice(0, 40).map((c) => ({

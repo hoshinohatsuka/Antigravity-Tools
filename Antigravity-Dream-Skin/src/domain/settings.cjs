@@ -2,8 +2,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { readJson, writeJson, finite, bool } = require("../../../shared/storage.cjs");
 const { FONT_PRESET_IDS, sanitizeFontName } = require("./font-catalog.cjs");
+const { NATIVE_WIDGET_SLOTS, sanitizeWidgetSlots } = require("./widget-store.cjs");
 
-const TRANSLATION_LANG_IDS = ["off", "zh-CN", "zh-TW", "ja", "ko"];
+const TRANSLATION_LANG_IDS = ["off", "zh-CN", "neko-zh", "zh-TW", "ja", "ko"];
 const WALLPAPER_ATMOSPHERE_IDS = ["off", "starlight", "sakura", "snow", "mint"];
 
 const UI_PRESETS = {
@@ -682,6 +683,8 @@ const DEFAULT_SETTINGS = {
   translationTranslateAttrs: true,
   translationCustomGlossary: "",
   activeCssThemes: [],
+  widgetSlots: { ...NATIVE_WIDGET_SLOTS },
+  activeThemePackId: "",
   willowMaxWidthEnabled: false,
   willowMaxWidthPx: 920,
   willowTopAccentLine: false,
@@ -840,6 +843,10 @@ class DreamSkinSettings {
         ? v.translationCustomGlossary.slice(0, 20000)
         : "",
       activeCssThemes: sanitizeCssThemeIds(v.activeCssThemes),
+      widgetSlots: sanitizeWidgetSlots(v.widgetSlots),
+      activeThemePackId: typeof v.activeThemePackId === "string" && /^[a-z0-9][a-z0-9-]{1,47}$/.test(v.activeThemePackId.trim().toLowerCase())
+        ? v.activeThemePackId.trim().toLowerCase()
+        : "",
       willowMaxWidthEnabled: bool(v.willowMaxWidthEnabled, false),
       willowMaxWidthPx: Math.round(finite(v.willowMaxWidthPx, 920, 640, 1800)),
       willowTopAccentLine: bool(v.willowTopAccentLine, false),
@@ -867,6 +874,7 @@ class DreamSkinSettings {
       customWallpapers: [...this.data.customWallpapers],
       greetingsList: [...this.data.greetingsList],
       activeCssThemes: [...this.data.activeCssThemes],
+      widgetSlots: { ...(this.data.widgetSlots || NATIVE_WIDGET_SLOTS) },
       uiPalettes: {
         dark: { ...this.data.uiPalettes.dark },
         light: { ...this.data.uiPalettes.light },
