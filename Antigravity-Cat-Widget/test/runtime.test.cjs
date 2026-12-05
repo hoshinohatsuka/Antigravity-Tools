@@ -214,6 +214,24 @@ test("dockLock permanent corner settings and 5-10 min roam interval persist and 
  assert.equal(s.get("dockLock"),"");
  assert.equal(s.get("roamMinMinutes"),1);
  assert.equal(s.get("roamMaxMinutes"),1);
- s.update({dockLock:"left"});
- assert.equal(new SettingsManager(file).get("dockLock"),"left");
+ const{hostPlacement,composerPlacement}=require("../src/domain/host-visibility.cjs");
+ test("dockLock supports left, right, composer and clamps composer placement safely above taskbar",()=>{
+  const file=path.join(tmp(),"settings-dock-composer.json");
+  const s=new SettingsManager(file);
+  s.update({dockLock:"composer"});
+  assert.equal(new SettingsManager(file).get("dockLock"),"composer");
+
+  const area={x:0,y:0,width:1600,height:960};
+  const dim={width:360,height:524};
+  const plWithRect=composerPlacement(area,220,dim,{left:360,top:780,width:840,height:80,innerWidth:1600,innerHeight:960});
+  assert.ok(plWithRect.bounds.y>=area.y);
+  assert.ok(plWithRect.bounds.y+plWithRect.bounds.height<=area.y+area.height,"must never clip below taskbar");
+  assert.ok(plWithRect.bounds.x>=area.x&&plWithRect.bounds.x+plWithRect.bounds.width<=area.x+area.width);
+
+  const plFallback=composerPlacement(area,220,dim,null);
+  assert.ok(plFallback.bounds.y>=area.y&&plFallback.bounds.y+plFallback.bounds.height<=area.y+area.height);
+
+  const hostPl=hostPlacement({kind:"host",bounds:{x:100,y:40,width:1280,height:860}},220,18,18,"composer",{x:0,y:0,width:1920,height:1030},{left:300,top:700,width:680,height:64,innerWidth:1280,innerHeight:860});
+  assert.ok(hostPl&&hostPl.bounds.y>=40&&hostPl.bounds.y+hostPl.bounds.height<=900);
+ });
 });

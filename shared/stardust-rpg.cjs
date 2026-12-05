@@ -11,6 +11,54 @@ const { readJson, writeJson } = require("./storage.cjs");
 const GACHA_COST = 100;
 const DUPLICATE_REFUND = 40;
 const WELCOME_STARDUST = 200;
+const DAILY_FORTUNE_REWARD = 20;
+
+const FORTUNE_POOL = [
+  { id: "fortune-ssr-green", rank: "大吉 ✦", headline: "一次全绿，零警告通关", advice: "今天适合一鼓作气攻克核心重构，星语会在输入框上沿替你盯着边界条件。", luckyTag: "一次性全绿" },
+  { id: "fortune-ssr-cache", rank: "大吉 ✦", headline: "灵感如泉涌，缓存全命中", advice: "先列清 3 个关键约束再让 AI 出手，事半功倍，省 Token 又稳妥。", luckyTag: "高缓存流" },
+  { id: "fortune-sr-calm", rank: "上吉 🌸", headline: "风和日丽，优雅解耦", advice: "给大文件做个轻量化拆分，顺便让双宠陪你喝口温水休息五分钟。", luckyTag: "清晰架构" },
+  { id: "fortune-sr-bugfree", rank: "上吉 🌸", headline: "Bug 绕道走，单测笑哈哈", advice: "写完实现先补两条回归断言，未来三个月的自己都会感谢今天的谨慎。", luckyTag: "稳如磐石" },
+  { id: "fortune-sr-spark", rank: "上吉 ✨", headline: "灵光乍现，审美满分", advice: "今天适合微调界面交互和微动效，哪怕 4px 的圆角优化也很治愈。", luckyTag: "美学加成" },
+  { id: "fortune-sr-flow", rank: "上吉 🌙", headline: "沉浸心流，效率翻倍", advice: "打开「伴随模式」让双宠静静伴飞，关掉多余通知，一口气完成当前里程碑。", luckyTag: "心流时刻" },
+  { id: "fortune-r-steady", rank: "中吉 🍀", headline: "稳步推进，积少成多", advice: "别急着一次性吞下整个史诗需求，拆成三个清晰小步骤更安全。", luckyTag: "三步拆解" },
+  { id: "fortune-r-review", rank: "中吉 🐾", headline: "细心体检，防患未然", advice: "用「星光代码体检」扫一遍刚才的改动，往往能顺手抓到一个空指针隐患。", luckyTag: "代码体检" },
+  { id: "fortune-r-clean", rank: "中吉 🍃", headline: "神清气爽，删繁就简", advice: "删掉十行冗余代码的快乐，有时候比新增一百行代码更舒畅喵~", luckyTag: "减法美学" },
+  { id: "fortune-r-naming", rank: "中吉 💡", headline: "命名传神，一望而知", advice: "若觉得某个函数名字很难起，多半说明它承担了两件事，拆开就好了。", luckyTag: "精准命名" },
+  { id: "fortune-r-git", rank: "小吉 📦", headline: "勤快提交，心里不慌", advice: "每个小功能跑通测试后就本地 commit 一次，安全感拉满！", luckyTag: "小步快跑" },
+  { id: "fortune-r-compact", rank: "小吉 ⚗️", headline: "适时压缩，轻装上阵", advice: "上下文快超过 70% 时记得点复制 /compact 指令，保持模型头脑清醒。", luckyTag: "轻盈上下文" },
+  { id: "fortune-r-tea", rank: "小吉 ☕", headline: "摸鱼有理，灵感回血", advice: "如果卡在某个诡异报错超过十分钟，起来伸个懒腰再回来，答案就在眼前。", luckyTag: "换个角度" },
+  { id: "fortune-r-type", rank: "小吉 🛡️", headline: "类型对齐，天下太平", advice: "多看一眼前后端或 IPC 契约字段名，90% 的联调问题都能在起手式消灭。", luckyTag: "契约一致" },
+  { id: "fortune-r-darklight", rank: "小吉 🌤️", headline: "深浅兼顾，昼夜皆美", advice: "试着切换一下主控台的「晨光晴空 / 星月夜语」双模皮肤，换个心情写代码。", luckyTag: "双模切换" },
+  { id: "fortune-r-neko", rank: "小吉 🐱", headline: "猫娘护航，元气满满", advice: "今天摸一摸星语的耳朵会有彩蛋哦，双子星随时陪你一起创造美好作品！", luckyTag: "星语祝福" },
+];
+
+function localDateStr(ts) {
+  const d = new Date(Number(ts) || Date.now());
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function sanitizeFortune(input) {
+  if (!input || typeof input !== "object") return null;
+  const id = typeof input.id === "string" ? input.id.slice(0, 60) : "";
+  const matched = FORTUNE_POOL.find((f) => f.id === id);
+  if (matched) {
+    return { ...matched, date: typeof input.date === "string" ? input.date : "" };
+  }
+  if (typeof input.headline === "string" && input.headline.trim()) {
+    return {
+      id: id || "fortune-custom",
+      rank: typeof input.rank === "string" ? input.rank.slice(0, 20) : "吉 ✦",
+      headline: input.headline.slice(0, 80),
+      advice: typeof input.advice === "string" ? input.advice.slice(0, 200) : "",
+      luckyTag: typeof input.luckyTag === "string" ? input.luckyTag.slice(0, 30) : "好运常伴",
+      date: typeof input.date === "string" ? input.date : "",
+    };
+  }
+  return null;
+}
 
 const GACHA_POOL = [
   // 1. Floating Pet Auras / Headwear / Companions (8 items, slot: 'aura')
@@ -72,6 +120,8 @@ class StardustRpgManager {
         pityCount: 0,
         unlockedIds: [],
         equipped: { aura: null, furniture: null, foil: null, badge: null },
+        lastFortuneDate: "",
+        lastFortune: null,
         recentHistory: [{ ts: this.now(), delta: WELCOME_STARDUST, reason: "初次开启次元实验室见面礼" }],
       };
       writeJson(this.filePath, fresh);
@@ -91,6 +141,9 @@ class StardustRpgManager {
         equipped[slot] = id;
       }
     }
+    const lastFortuneDate = typeof raw.lastFortuneDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastFortuneDate)
+      ? raw.lastFortuneDate
+      : "";
     return {
       schemaVersion: 1,
       balance: Math.max(0, Math.min(999999, Math.floor(Number(raw.balance ?? WELCOME_STARDUST)) || 0)),
@@ -99,6 +152,8 @@ class StardustRpgManager {
       pityCount: Math.max(0, Math.min(9, Math.floor(Number(raw.pityCount || 0)) || 0)),
       unlockedIds,
       equipped,
+      lastFortuneDate,
+      lastFortune: sanitizeFortune(raw.lastFortune),
       recentHistory: Array.isArray(raw.recentHistory) ? raw.recentHistory.slice(0, 20) : [],
     };
   }
@@ -227,7 +282,40 @@ class StardustRpgManager {
     return { ok: true, snapshot: this.getSnapshot() };
   }
 
+  drawDailyFortune(options = {}) {
+    const today = localDateStr(this.now());
+    if (this.state.lastFortuneDate === today && this.state.lastFortune) {
+      return {
+        ok: true,
+        alreadyClaimed: true,
+        gained: 0,
+        fortune: { ...this.state.lastFortune },
+        balance: this.state.balance,
+        snapshot: this.getSnapshot(),
+      };
+    }
+    const rng = typeof options.rng === "function" ? options.rng : Math.random;
+    const u = Math.max(0, Math.min(0.999999, Number(rng())));
+    const picked = FORTUNE_POOL[Math.floor(u * FORTUNE_POOL.length)] || FORTUNE_POOL[0];
+    const fortune = { ...picked, date: today };
+    this.state.lastFortuneDate = today;
+    this.state.lastFortune = fortune;
+    this.state.balance = Math.min(999999, this.state.balance + DAILY_FORTUNE_REWARD);
+    this.state.totalEarned = Math.min(9999999, this.state.totalEarned + DAILY_FORTUNE_REWARD);
+    this._recordHistory(DAILY_FORTUNE_REWARD, `每日星语签文 [${picked.rank}] ${picked.headline}`);
+    this._save();
+    return {
+      ok: true,
+      alreadyClaimed: false,
+      gained: DAILY_FORTUNE_REWARD,
+      fortune: { ...fortune },
+      balance: this.state.balance,
+      snapshot: this.getSnapshot(),
+    };
+  }
+
   getSnapshot() {
+    const today = localDateStr(this.now());
     const unlockedSet = new Set(this.state.unlockedIds);
     const equippedDetails = {};
     for (const slot of VALID_SLOTS) {
@@ -241,6 +329,10 @@ class StardustRpgManager {
       pityCount: this.state.pityCount,
       pityRemaining: Math.max(1, 10 - this.state.pityCount),
       gachaCost: GACHA_COST,
+      dailyFortuneReward: DAILY_FORTUNE_REWARD,
+      lastFortuneDate: this.state.lastFortuneDate || "",
+      lastFortune: this.state.lastFortune ? { ...this.state.lastFortune } : null,
+      todayFortuneClaimed: Boolean(this.state.lastFortuneDate === today && this.state.lastFortune),
       unlockedCount: this.state.unlockedIds.length,
       totalPoolCount: GACHA_POOL.length,
       unlockedIds: [...this.state.unlockedIds],
@@ -260,6 +352,8 @@ module.exports = {
   GACHA_COST,
   DUPLICATE_REFUND,
   WELCOME_STARDUST,
+  DAILY_FORTUNE_REWARD,
   GACHA_POOL,
+  FORTUNE_POOL,
   StardustRpgManager,
 };

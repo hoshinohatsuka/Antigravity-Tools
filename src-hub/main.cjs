@@ -344,6 +344,7 @@ if (!app.requestSingleInstanceLock()) {
     const snap = buildFullSnapshot();
     const sigObj = {
       ...snap,
+      skin: snap.skin ? { ...snap.skin, status: snap.skin.status ? { ...snap.skin.status, composerRect: undefined } : snap.skin.status } : snap.skin,
       context: snap.context ? { ...snap.context, updatedAt: undefined } : null,
       cat: snap.cat && snap.cat.agentActivity
         ? { ...snap.cat, agentActivity: { ...snap.cat.agentActivity, phaseElapsedMs: undefined, todayThinkingMs: undefined } }
@@ -392,7 +393,7 @@ if (!app.requestSingleInstanceLock()) {
       autoHideMenuBar: true,
       title: 'Antigravity-tools · 改造你的 Antigravity',
       icon: fs.existsSync(BRAND_ICO) ? BRAND_ICO : undefined,
-      backgroundColor: '#12101c',
+      backgroundColor: hubCfg.hubTheme === 'light' ? '#eef2fb' : '#12101c',
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'),
         contextIsolation: true,
@@ -490,6 +491,16 @@ if (!app.requestSingleInstanceLock()) {
             checked: Boolean(s.greetingsEnabled),
             click: async () => {
               const next = skinSettings.update({ greetingsEnabled: !s.greetingsEnabled });
+              await hostController.update(next);
+              pushHubState();
+            },
+          },
+          {
+            label: '显示新会话欢迎页 3 张快捷卡',
+            type: 'checkbox',
+            checked: Boolean(s.welcomeCardsEnabled),
+            click: async () => {
+              const next = skinSettings.update({ welcomeCardsEnabled: !s.welcomeCardsEnabled });
               await hostController.update(next);
               pushHubState();
             },
@@ -816,6 +827,12 @@ if (!app.requestSingleInstanceLock()) {
             click: () => { catService.dock('right'); rebuildTrayMenu(); },
           },
           {
+            label: '📌 趴在输入框上沿',
+            type: 'checkbox',
+            checked: catSnap?.settings?.dockLock === 'composer',
+            click: () => { catService.dock('composer'); rebuildTrayMenu(); },
+          },
+          {
             label: '🔓 取消停靠（5~10 分钟自由移动）',
             enabled: Boolean(catSnap?.settings?.dockLock),
             click: () => { catService.undock(); rebuildTrayMenu(); },
@@ -1058,6 +1075,7 @@ if (!app.requestSingleInstanceLock()) {
     const nextSkin = skinSettings.update({
       enabled: false,
       greetingsEnabled: false,
+      welcomeCardsEnabled: false,
       fontEnabled: false,
       translationEnabled: false,
       activeCssThemes: [],
@@ -1123,6 +1141,20 @@ if (!app.requestSingleInstanceLock()) {
     hubCfg = updateHubConfig({ activeTab: tab }, paths.hubSettingsPath);
     return buildFullSnapshot();
   });
+  ipcMain.handle('tools:hub-prefs', (e, partial = {}) => {
+    if (!trustedHub(e)) return null;
+    const clean = {};
+    if (partial && 'hubTheme' in partial) clean.hubTheme = partial.hubTheme === 'light' ? 'light' : 'dark';
+    if (partial && 'navCompact' in partial) clean.navCompact = Boolean(partial.navCompact);
+    if (Object.keys(clean).length) {
+      hubCfg = updateHubConfig(clean, paths.hubSettingsPath);
+      if ('hubTheme' in clean && hubWin && !hubWin.isDestroyed() && typeof hubWin.setBackgroundColor === 'function') {
+        try { hubWin.setBackgroundColor(hubCfg.hubTheme === 'light' ? '#eef2fb' : '#12101c'); } catch {}
+      }
+      pushHubState(true);
+    }
+    return buildFullSnapshot();
+  });
 
   ipcMain.handle('tools:skin-save', async (e, partial) => {
     if (!trustedHub(e)) return null;
@@ -1131,8 +1163,8 @@ if (!app.requestSingleInstanceLock()) {
       'positionX', 'positionY', 'zoom', 'customWallpapers', 'activeWallpaper',
       'includeBuiltinInRotation', 'rotationEnabled', 'rotationIntervalMinutes',
       'rotationOrder', 'carouselVideoAdvance', 'videoMuted', 'videoVolume',
-      'videoPauseWhenHidden', 'uiColorCustomEnabled', 'uiPreset', 'uiPalettes',
-      'greetingsEnabled', 'greetingsOrder', 'greetingsList',
+      'videoPauseWhenHidden', 'wallpaperAtmosphere', 'uiColorCustomEnabled', 'uiPreset', 'uiPalettes',
+      'greetingsEnabled', 'greetingsOrder', 'greetingsList', 'welcomeCardsEnabled',
       'fontEnabled', 'fontPreset', 'fontCustomFile', 'fontCustomName',
       'fontScale', 'fontApplyToCode',
       'translationEnabled', 'translationLang', 'translationTranslateAttrs', 'translationCustomGlossary',
@@ -1426,6 +1458,23 @@ if (!app.requestSingleInstanceLock()) {
     }
     return { ...buildFullSnapshot(), gachaResult: res };
   });
+  ipcMain.handle('tools:rpg-daily-fortune', (e) => {
+    if (!trustedHub(e)) return null;
+    const res = stardustRpg.drawDailyFortune();
+    if (res?.ok && res.fortune) {
+      catService?.showComicBubble?.({
+        title: res.alreadyClaimed ? `🌸 今日星语 · ${res.fortune.rank}` : `🌸 星语签到 +${res.gained}✦ · ${res.fortune.rank}`,
+        line: `${res.fortune.headline}：${res.fortune.advice}`,
+        expression: 'proud',
+      });
+      if (!res.alreadyClaimed) {
+        notifyHachimiBubble(`星语签文：${res.fortune.headline} (+${res.gained}✦) ✨`, 'happy', 'hop');
+      }
+      hostController?.showHostFortune?.(res).catch(() => {});
+      pushHubState(true);
+    }
+    return { ...buildFullSnapshot(), fortuneResult: res };
+  });
   ipcMain.handle('tools:rpg-equip', (e, slot, itemId) => {
     if (!trustedHub(e)) return null;
     const res = stardustRpg.equipItem(slot, itemId || null);
@@ -1453,6 +1502,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!trustedHub(e)) return null;
     if (cmd === 'dock-left') catService.dock('left');
     else if (cmd === 'dock-right') catService.dock('right');
+    else if (cmd === 'dock-composer') catService.dock('composer');
     else if (cmd === 'undock') catService.undock();
     else if (cmd === 'reset') catService.reset();
     else if (cmd === 'preview-reaction') catService.previewReaction();
@@ -1460,7 +1510,7 @@ if (!app.requestSingleInstanceLock()) {
     else if (cmd === 'refresh') catService.refresh();
     else if (cmd === 'open-context') catService.openContextPage();
     else if (cmd === 'open-status') catService.openStatusPage();
-    if (['dock-left', 'dock-right', 'undock', 'reset'].includes(cmd)) rebuildTrayMenu();
+    if (['dock-left', 'dock-right', 'dock-composer', 'undock', 'reset'].includes(cmd)) rebuildTrayMenu();
     return buildFullSnapshot();
   });
 
@@ -1563,7 +1613,12 @@ if (!app.requestSingleInstanceLock()) {
 
     hostController = new HostController(
       loader,
-      () => pushHubState(),
+      (status) => {
+        if (status && 'composerRect' in status) {
+          catService?.setHostComposerRect?.(status.composerRect || null);
+        }
+        pushHubState();
+      },
       {
         mediaServer,
         hint: () => hostGuard.hint,
@@ -1577,6 +1632,34 @@ if (!app.requestSingleInstanceLock()) {
             exportConversationWithDialog({ format: action.format, domTurns: action.turns }).catch(() => {});
           } else if (action?.type === 'open-hub') {
             openHub(action.tab || 'enhance');
+          } else if (action?.type === 'daily-fortune') {
+            const res = stardustRpg.drawDailyFortune();
+            if (res?.ok && res.fortune) {
+              catService?.showComicBubble?.({
+                title: res.alreadyClaimed ? `🌸 今日星语 · ${res.fortune.rank}` : `🌸 星语签到 +${res.gained}✦ · ${res.fortune.rank}`,
+                line: `${res.fortune.headline}：${res.fortune.advice}`,
+                expression: 'proud',
+              });
+              if (!res.alreadyClaimed) {
+                notifyHachimiBubble(`星语签文：${res.fortune.headline} (+${res.gained}✦) ✨`, 'happy', 'hop');
+              }
+              hostController?.showHostFortune?.(res).catch(() => {});
+              pushHubState(true);
+            }
+          } else if (action?.type === 'welcome-card-prompt') {
+            safeInsertPromptToHost(action.prompt, {
+              mode: 'check',
+              fallbackToClipboard: false,
+              title: action.title || '欢迎页快捷卡',
+            }).then((delivery) => {
+              if (delivery?.conflict) {
+                catService?.showComicBubble?.({
+                  title: '⚠️ 输入框内已有草稿',
+                  line: '为保护正在输入的内容，请先清理或使用输入框旁 ✦ 菜单选择追加/替换。',
+                  expression: 'proud',
+                });
+              }
+            }).catch(() => {});
           } else if (action?.type === 'cyber-combo') {
             cyberBus.emitHostSignal({ kind: 'combo', count: action.count, source: action.source });
             const drop = stardustRpg.award('combo-50');

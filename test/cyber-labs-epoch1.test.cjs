@@ -106,6 +106,32 @@ test("StardustRpgManager awards stardust, enforces 10-pull SR/SSR pity, refunds 
 
     const reloaded = new StardustRpgManager(file);
     assert.equal(reloaded.getSnapshot().equipped[itemMeta.slot], firstUnlocked);
+
+    // Daily Starlight Fortune grants +20 stardust once per local day and prevents same-day farming
+    let fakeNow = new Date("2026-12-05T10:00:00+08:00").getTime();
+    const fFile = path.join(tmpDir, "fortune-rpg.json");
+    const frpg = new StardustRpgManager(fFile, { now: () => fakeNow });
+    const f1 = frpg.drawDailyFortune({ rng: () => 0.1 });
+    assert.equal(f1.ok, true);
+    assert.equal(f1.alreadyClaimed, false);
+    assert.equal(f1.gained, 20);
+    assert.equal(f1.balance, 220);
+    assert.ok(f1.fortune && f1.fortune.headline);
+    const f2 = frpg.drawDailyFortune({ rng: () => 0.8 });
+    assert.equal(f2.ok, true);
+    assert.equal(f2.alreadyClaimed, true);
+    assert.equal(f2.gained, 0);
+    assert.equal(f2.balance, 220);
+    assert.equal(f2.fortune.id, f1.fortune.id, "same-day repeat draw must return today's claimed fortune");
+
+    // Next local day allows another +20 draw
+    fakeNow = new Date("2026-12-06T09:00:00+08:00").getTime();
+    const reloadedF = new StardustRpgManager(fFile, { now: () => fakeNow });
+    assert.equal(reloadedF.getSnapshot().todayFortuneClaimed, false);
+    const f3 = reloadedF.drawDailyFortune({ rng: () => 0.5 });
+    assert.equal(f3.alreadyClaimed, false);
+    assert.equal(f3.gained, 20);
+    assert.equal(f3.balance, 240);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

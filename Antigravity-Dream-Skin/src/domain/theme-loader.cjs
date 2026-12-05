@@ -447,6 +447,7 @@ class DreamSkinThemeLoader {
       videoMuted: settings.videoMuted !== false,
       videoVolume: Math.max(0, Math.min(100, settings.videoVolume ?? 40)) / 100,
       videoPauseWhenHidden: settings.videoPauseWhenHidden !== false,
+      wallpaperAtmosphere: ["off", "starlight", "sakura", "snow", "mint"].includes(settings.wallpaperAtmosphere) ? settings.wallpaperAtmosphere : "off",
       videoLoop: !(
         Boolean(settings.rotationEnabled) &&
         settings.carouselVideoAdvance !== "timer" &&
@@ -463,6 +464,7 @@ class DreamSkinThemeLoader {
       willowSlimScrollbar: Boolean(settings.willowSlimScrollbar),
       timelineRailEnabled: Boolean(settings.timelineRailEnabled),
       composerQuickBtnEnabled: Boolean(settings.composerQuickBtnEnabled),
+      welcomeCardsEnabled: Boolean(settings.welcomeCardsEnabled),
       shaderEnabled: Boolean(settings.shaderEnabled),
       shaderComboParticles: settings.shaderComboParticles !== false,
       shaderAtFieldAlert: settings.shaderAtFieldAlert !== false,

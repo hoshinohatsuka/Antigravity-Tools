@@ -9,7 +9,7 @@ const { WidgetStateMachine } = require("../domain/state-machine.cjs");
 const { TranscriptAdapter } = require("../adapters/transcript-adapter.cjs");
 const { AudioManager } = require("../domain/audio-manager.cjs");
 const { HostQuotaAdapter } = require("../adapters/host-quota.cjs");
-const { ForegroundMonitor, hostPlacement, characterPlacement, snapToEdges, clampRectToWorkArea, pickRoamDelayMs } = require("../domain/host-visibility.cjs");
+const { ForegroundMonitor, hostPlacement, composerPlacement, characterPlacement, snapToEdges, clampRectToWorkArea, pickRoamDelayMs } = require("../domain/host-visibility.cjs");
 const { computeShyDodgePosition } = require("../../../shared/pet-choreographer.cjs");
 const { ContextMonitor, buildHighFidelityCompactPrompt } = require("../../../shared/context-monitor.cjs");
 
@@ -45,6 +45,7 @@ function createCatWidgetService(options = {}) {
   let displayScale = null;
   let hostArea = null;
   let hostLayout = null;
+  let hostComposerRect = null;
   let facing = "left";
   let dockSide = "";
   let artShift = 0;
@@ -122,7 +123,7 @@ function createCatWidgetService(options = {}) {
     return { width: Math.max(360, size + 80), height: Math.round((size * 1146) / 1372 + 340) };
   }
 
-  const isDockLocked = () => ["left", "right"].includes(settings.get("dockLock"));
+  const isDockLocked = () => ["left", "right", "composer"].includes(settings.get("dockLock"));
 
   function getClampedArea(refBounds = null) {
     const fallback = (win && !win.isDestroyed()) ? win.getBounds() : screen.getPrimaryDisplay().workArea;
@@ -136,12 +137,14 @@ function createCatWidgetService(options = {}) {
       y: Number.isFinite(y) ? y : 0,
     }).workArea;
     const lock = settings.get("dockLock");
-    if (lock === "left" || lock === "right") {
+    if (lock === "left" || lock === "right" || lock === "composer") {
       const size = displayScale || settings.get("scale");
-      const pl = characterPlacement(area, size, { width: w, height: h }, lock === "left" ? area.x : area.x + area.width - size, area.y + area.height - h);
+      const pl = lock === "composer"
+        ? composerPlacement(area, size, { width: w, height: h }, hostComposerRect)
+        : characterPlacement(area, size, { width: w, height: h }, lock === "left" ? area.x : area.x + area.width - size, area.y + area.height - h);
       artShift = pl.artShift;
       dockSide = lock;
-      facing = lock;
+      facing = lock === "composer" ? "right" : lock;
       return { x: pl.bounds.x, y: pl.bounds.y };
     }
     // Default fresh position: bottom-left corner when dock is left so dual pets stay neatly staggered
@@ -163,14 +166,16 @@ function createCatWidgetService(options = {}) {
         const dim = bounds(displayScale);
         const dispWork = screen.getDisplayMatching(cur).workArea;
         const lock = settings.get("dockLock");
-        if (lock === "left" || lock === "right") {
-          const pl = characterPlacement(dispWork, displayScale, dim, lock === "left" ? dispWork.x : dispWork.x + dispWork.width - displayScale, dispWork.y + dispWork.height - dim.height);
+        if (lock === "left" || lock === "right" || lock === "composer") {
+          const pl = lock === "composer"
+            ? composerPlacement(dispWork, displayScale, dim, hostComposerRect)
+            : characterPlacement(dispWork, displayScale, dim, lock === "left" ? dispWork.x : dispWork.x + dispWork.width - displayScale, dispWork.y + dispWork.height - dim.height);
           if (Math.abs(cur.x - pl.bounds.x) > 2 || Math.abs(cur.y - pl.bounds.y) > 2 || cur.width !== pl.bounds.width || cur.height !== pl.bounds.height) {
             win.setBounds(pl.bounds);
           }
           artShift = pl.artShift;
           dockSide = lock;
-          facing = lock;
+          facing = lock === "composer" ? "right" : lock;
         } else {
           const clampedX = Math.max(dispWork.x, Math.min(dispWork.x + dispWork.width - dim.width, cur.x));
           const clampedY = Math.max(dispWork.y, Math.min(dispWork.y + dispWork.height - dim.height, cur.y));
@@ -195,7 +200,8 @@ function createCatWidgetService(options = {}) {
       settings.get("hostOffsetX"),
       settings.get("hostOffsetY"),
       effectiveDock,
-      dispWork
+      dispWork,
+      effectiveDock === "composer" ? hostComposerRect : null
     );
     if (!placement) {
       hostArea = null;
@@ -207,12 +213,16 @@ function createCatWidgetService(options = {}) {
     displayScale = placement.scale;
     artShift = placement.artShift;
     dockSide =
-      Math.abs(placement.visualX - hostArea.x) < 2
-        ? "left"
-        : Math.abs(placement.visualX + displayScale - hostArea.x - hostArea.width) < 2
-          ? "right"
-          : "";
-    facing = placement.visualX + displayScale / 2 < hostArea.x + hostArea.width / 2 ? "left" : "right";
+      effectiveDock === "composer"
+        ? "composer"
+        : Math.abs(placement.visualX - hostArea.x) < 2
+          ? "left"
+          : Math.abs(placement.visualX + displayScale - hostArea.x - hostArea.width) < 2
+            ? "right"
+            : "";
+    facing = effectiveDock === "composer"
+      ? "right"
+      : (placement.visualX + displayScale / 2 < hostArea.x + hostArea.width / 2 ? "left" : "right");
     const nextLayout = JSON.stringify([
       state.hostId,
       state.restoreGeneration,
@@ -222,6 +232,7 @@ function createCatWidgetService(options = {}) {
       settings.get("hostOffsetX"),
       settings.get("hostOffsetY"),
       effectiveDock,
+      effectiveDock === "composer" ? hostComposerRect : null,
       dispWork ? dispWork.height : 0,
     ]);
     const nativeTranslation = state.nativeFollowing && previousArea && hostLayout === nextLayout;
@@ -431,7 +442,7 @@ function createCatWidgetService(options = {}) {
   }
 
   function dock(side) {
-    const s = side === "left" ? "left" : "right";
+    const s = side === "left" ? "left" : side === "composer" ? "composer" : "right";
     savedPreDodgeBounds = null;
     clearTimeout(roamTimer);
     roamTimer = null;
@@ -445,13 +456,20 @@ function createCatWidgetService(options = {}) {
     const size = displayScale || settings.get("scale");
     const b = { ...win.getBounds(), ...bounds(size) };
     const a = getClampedArea(b);
-    const placement = characterPlacement(a, size, b, s === "left" ? a.x : a.x + a.width - size, a.y + a.height - b.height);
+    const placement = s === "composer"
+      ? composerPlacement(a, size, b, hostComposerRect)
+      : characterPlacement(a, size, b, s === "left" ? a.x : a.x + a.width - size, a.y + a.height - b.height);
     win.setBounds(placement.bounds);
     artShift = placement.artShift;
     dockSide = s;
-    facing = s;
+    facing = s === "composer" ? "right" : s;
     if (hostArea) {
-      settings.update({ hostOffsetX: s === "left" ? a.width - size : 0, hostOffsetY: 0, hostDock: s, dockLock: s });
+      settings.update({
+        hostOffsetX: s === "left" ? a.width - size : s === "right" ? 0 : Math.max(0, a.x + a.width - placement.visualX - size),
+        hostOffsetY: s === "composer" ? Math.max(0, a.y + a.height - placement.bounds.y - b.height) : 0,
+        hostDock: s,
+        dockLock: s,
+      });
     } else {
       settings.update({ x: placement.bounds.x, y: placement.bounds.y, hostDock: s, dockLock: s });
     }
@@ -611,6 +629,7 @@ function createCatWidgetService(options = {}) {
       else if (command === "reset") reset();
       else if (command === "dock-left") dock("left");
       else if (command === "dock-right") dock("right");
+      else if (command === "dock-composer") dock("composer");
       else if (command === "undock") undock();
       else if (command === "show-bubble") apply({ bubbleOn: true });
       else if (command === "preview-reaction") send("widget:reaction", {});
@@ -876,6 +895,25 @@ function createCatWidgetService(options = {}) {
       return true;
     },
     getWindowBounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
+    setHostComposerRect: (rect) => {
+      const clean = rect && ["left", "top", "width", "height", "innerWidth", "innerHeight"].every((k) => typeof rect[k] === "number" && Number.isFinite(rect[k]))
+        ? {
+            left: Math.round(rect.left),
+            top: Math.round(rect.top),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            innerWidth: Math.round(rect.innerWidth),
+            innerHeight: Math.round(rect.innerHeight),
+          }
+        : null;
+      if (JSON.stringify(clean) === JSON.stringify(hostComposerRect)) return;
+      hostComposerRect = clean;
+      if (settings.get("dockLock") === "composer") {
+        hostLayout = null;
+        syncVisibility();
+        publish();
+      }
+    },
     copyCompactPrompt,
     previewReaction: () => send("widget:reaction", {}),
     refresh: () => { adapter.scan(); quotaAdapter.tick(); contextMonitor.scan(); publish(); },

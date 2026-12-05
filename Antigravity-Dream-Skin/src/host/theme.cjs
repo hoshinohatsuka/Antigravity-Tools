@@ -132,6 +132,8 @@ async function installTheme(config){
  let videoEndedSeq=0,mediaFallbackKey=null,greetingSeq=0;
  let loadedFontKey=null,cachedTransDict=null,cachedTransPatterns=[],cachedTransKey="off",isTranslating=false;
  let cachedCssThemes="",cachedCssThemesKey="none",lastRailSig="",composerPopOpen=false,docPopClickHandler=null,markedGlowEl=null;
+ let atmoCanvas=null,atmoCtx=null,atmoRafId=0,atmoMode="off",atmoLastTs=0,fortuneTimer=null;
+ const atmoParticles=[];
  let shaderCanvas=null,shaderCtx=null,comboHud=null,shaderRafId=0,comboCount=0,comboDecayTimer=null,blackholeStart=0,blackholeUntil=0,shaderKeyHandler=null,shaderResizeHandler=null;
  const shaderParticles=[];
  const chunkBuffers=new Map();
@@ -159,7 +161,9 @@ async function installTheme(config){
  Object.assign(layer.style,{position:"fixed",inset:"0",zIndex:"0",pointerEvents:"none",overflow:"hidden",backgroundRepeat:"no-repeat",backgroundPosition:"center",backgroundColor:"#f8f6ff"});
  const customThemeStyle=document.createElement("style");customThemeStyle.id="agy-custom-themes-v2";
  const style=document.createElement("style");style.id="agy-dream-style-v2";style.textContent=`
- #agy-dream-wallpaper-v2::after { content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:2;background:rgba(20,15,35,var(--agy-dream-scrim,0)); }
+ #agy-dream-wallpaper-v2::before { content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:2;background:var(--agy-dream-veil,none); }
+ #agy-dream-atmosphere-v2 { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3; }
+ #agy-dream-wallpaper-v2::after { content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:4;background:rgba(20,15,35,var(--agy-dream-scrim,0)); }
  #agy-dream-video-v2, #agy-dream-gif-v2 { position:absolute;pointer-events:none;z-index:1;max-width:none;max-height:none; }
  html.agy-dream-active-v2 body { background:var(--agy-dream-base-bg)!important; }
  html.agy-dream-active-v2 [data-agy-dream-root] { position:relative;z-index:1; }
@@ -293,6 +297,18 @@ async function installTheme(config){
  html.agy-composer-glow-on[data-agy-tools-theme="light"] [data-agy-composer-glow][data-agy-composer-glow]::after { opacity: var(--agy-glow-ring-op-light, 0.72) !important; }
  html.agy-composer-glow-on.agy-tab-hidden [data-agy-composer-glow][data-agy-composer-glow]::before,
  html.agy-composer-glow-on.agy-tab-hidden [data-agy-composer-glow][data-agy-composer-glow]::after { animation-play-state: paused !important; }
+ #agy-tools-welcome-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;max-width:640px;margin:14px auto 8px;padding:0 10px;position:relative;z-index:5;box-sizing:border-box;}
+ #agy-tools-welcome-cards .agy-wcard {text-align:left;padding:12px 13px;border-radius:14px;border:1px solid rgba(185,155,234,0.34);background:rgba(28,22,44,0.74);color:#f3ecff;box-shadow:0 8px 22px rgba(10,8,20,0.24);backdrop-filter:blur(14px);cursor:pointer;display:flex;flex-direction:column;gap:5px;transition:transform 130ms ease,border-color 130ms ease,background-color 130ms ease;}
+ #agy-tools-welcome-cards .agy-wcard:hover {transform:translateY(-2px);border-color:var(--agy-ui-accent,#b99bea);background:rgba(44,34,68,0.86);}
+ #agy-tools-welcome-cards .agy-wcard-head {display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;line-height:1.3;}
+ #agy-tools-welcome-cards .agy-wcard-desc {font-size:11px;line-height:1.4;color:#cfc4ea;}
+ html[data-agy-tools-theme="light"] #agy-tools-welcome-cards .agy-wcard {background:rgba(255,253,255,0.82);border-color:rgba(124,58,237,0.22);color:#241938;box-shadow:0 8px 22px rgba(95,80,140,0.12);}
+ html[data-agy-tools-theme="light"] #agy-tools-welcome-cards .agy-wcard:hover {background:rgba(255,255,255,0.96);border-color:var(--agy-ui-accent,#7c3aed);}
+ html[data-agy-tools-theme="light"] #agy-tools-welcome-cards .agy-wcard-desc {color:#5b4b7a;}
+ #agy-tools-fortune-toast {position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:2147482300;max-width:440px;width:calc(100vw - 40px);padding:12px 15px;border-radius:14px;border:1px solid rgba(250,204,21,0.52);background:rgba(22,18,36,0.92);color:#f8f3ff;box-shadow:0 12px 32px rgba(10,8,20,0.42);backdrop-filter:blur(14px);cursor:pointer;font-size:12px;line-height:1.5;}
+ #agy-tools-fortune-toast strong {display:block;font-size:13px;color:#fde68a;margin-bottom:3px;}
+ html[data-agy-tools-theme="light"] #agy-tools-fortune-toast {background:rgba(255,252,246,0.96);border-color:rgba(217,119,6,0.38);color:#3b2806;box-shadow:0 12px 32px rgba(95,80,140,0.18);}
+ html[data-agy-tools-theme="light"] #agy-tools-fortune-toast strong {color:#b45309;}
  `;
 
  const protect=".monaco-editor,.cm-editor,.xterm,.integrated-terminal,textarea,pre,code,[contenteditable=true],[role=dialog],[role=menu],[role=listbox],[role=article],.prose,.markdown-body";
@@ -321,6 +337,7 @@ async function installTheme(config){
     reading:dark?"#211e2df5":"#fffafff5",
     readingGlass:dark?"linear-gradient(165deg,#4b3e546e,#17121f99)":"linear-gradient(165deg,#fffaff99,#ddd0ed66)",
     readingBlur:"blur(14px)",
+    workspaceVeil:"none",
     hover:dark?"#a58ade1c":"#b494e526",
     glass:dark?"linear-gradient(165deg,#4b3e546e,#17121f99)":"linear-gradient(165deg,#fffaff99,#ddd0ed66)",
     composerBlur:"blur(22px)",
@@ -367,13 +384,17 @@ async function installTheme(config){
   const sAlpha=Math.max(0,Math.min(1,Number(p.sidebarAlpha??96)/100));
   const cAlpha=Math.max(0,Math.min(1,Number(p.composerAlpha??72)/100));
   const rAlpha=Math.max(0,Math.min(1,Number(p.readingAlpha??78)/100));
-  const sZero=sAlpha<=0.004,cZero=cAlpha<=0.004,rZero=rAlpha<=0.004;
+  const vAlpha=Math.max(0,Math.min(0.60,Number(p.workspaceVeilAlpha??0)/100));
+  const sZero=sAlpha<=0.004,cZero=cAlpha<=0.004,rZero=rAlpha<=0.004,vZero=vAlpha<=0.004;
   const surface=sZero?"transparent":(sAlpha>=0.99?p.sidebarBg:(hexToRgba(p.sidebarBg,sAlpha)||p.sidebarBg));
   const selected=hexToRgba(p.accentColor,dark?0.28:0.22)||p.accentColor;
   const composerTop=cZero?"transparent":(hexToRgba(mixHex(p.composerBg,dark?18:-6),Math.min(1,cAlpha+0.08))||p.composerBg);
   const composerBot=cZero?"transparent":(hexToRgba(p.composerBg,Math.max(0.01,cAlpha-0.12))||p.composerBg);
   const readingTop=rZero?"transparent":(hexToRgba(mixHex(p.readingBg,dark?14:-4),Math.min(1,rAlpha+0.06))||p.readingBg);
   const readingBot=rZero?"transparent":(hexToRgba(p.readingBg,Math.max(0.01,rAlpha-0.12))||p.readingBg);
+  const veilMid=vZero?null:(hexToRgba(mixHex(p.workspaceBg,dark?8:4),Math.max(0.01,vAlpha*0.58))||p.workspaceBg);
+  const veilEdge=vZero?null:(hexToRgba(p.workspaceBg,vAlpha)||p.workspaceBg);
+  const workspaceVeil=vZero?"none":("radial-gradient(ellipse 88% 76% at 50% 45%,"+veilMid+","+veilEdge+")");
   const border=hexToRgba(p.accentColor,dark?0.28:0.32)||"#ae8eda38";
   const fg=p.textColor||(dark?"#f3ecff":"#241938");
   const mutedFg=mixHex(fg,dark?-48:48);
@@ -391,6 +412,7 @@ async function installTheme(config){
    reading:readingColor,
    readingGlass:rZero?"none":"linear-gradient(165deg,"+readingTop+","+readingBot+")",
    readingBlur:rZero?"none":"blur(14px)",
+   workspaceVeil,
    hover:hexToRgba(p.accentColor,dark?0.16:0.15)||"#b494e526",
    glass:cZero?"none":"linear-gradient(165deg,"+composerTop+","+composerBot+")",
    composerBlur:cZero?"none":"blur(22px)",
@@ -480,10 +502,12 @@ async function installTheme(config){
    restoreStyleProp(root,"--foreground");
   }
   layer.style.backgroundColor=config.fit==="adaptive"?pal.adaptiveBg:"transparent";
+  layer.style.setProperty("--agy-dream-veil",pal.workspaceVeil||"none");
   for(const el of root.querySelectorAll("[data-agy-dream-card]"))variable(el,"--agy-dream-card-bg",pal.cardBg);
   for(const el of root.querySelectorAll("[data-agy-dream-chrome]"))variable(el,"--agy-dream-chrome-bg",pal.chromeBg);
  }
  function clearPaletteStyles(){
+  layer.style.removeProperty("--agy-dream-veil");
   for(const prop of PALETTE_BODY_PROPS)restoreStyleProp(document.body,prop);
   for(const prop of PALETTE_ROOT_PROPS)restoreStyleProp(root,prop);
   for(const prop of NATIVE_TOKEN_KEYS)restoreStyleProp(document.documentElement,prop);
@@ -889,7 +913,110 @@ async function installTheme(config){
    layer.style.backgroundPosition=(config.positionX??50)+"% "+(config.positionY??50)+"%";
    if(gifEl)layoutMediaElement(gifEl,image.naturalWidth,image.naturalHeight,r);
   }
+  resizeAtmoCanvas(r.width,r.height);
   return{region,scope:pane||root,width:r.width,height:r.height};
+ }
+
+ function stopAtmoLoop(){
+  if(atmoRafId&&typeof cancelAnimationFrame==="function"){try{cancelAnimationFrame(atmoRafId);}catch{}}
+  atmoRafId=0;atmoLastTs=0;
+ }
+ function resizeAtmoCanvas(lw,lh){
+  if(!atmoCanvas)return;
+  const dpr=Math.max(1,Math.min(2,Number(window.devicePixelRatio||1)));
+  const w=Math.max(1,Math.round((lw||layer.clientWidth||innerWidth||1200)*dpr));
+  const h=Math.max(1,Math.round((lh||layer.clientHeight||innerHeight||800)*dpr));
+  if(atmoCanvas.width!==w)atmoCanvas.width=w;
+  if(atmoCanvas.height!==h)atmoCanvas.height=h;
+ }
+ function seedAtmoParticles(mode){
+  atmoParticles.length=0;
+  const count=mode==="starlight"?34:mode==="mint"?24:30;
+  for(let i=0;i<count;i++){
+   atmoParticles.push({
+    x:Math.random(),y:Math.random(),
+    r:0.6+Math.random()*0.9,
+    speed:0.35+Math.random()*0.65,
+    phase:Math.random()*Math.PI*2,
+    sway:0.5+Math.random()*0.8,
+    rot:Math.random()*Math.PI*2,
+    rotSpd:(Math.random()-0.5)*0.025,
+   });
+  }
+ }
+ function renderAtmoFrame(tsArg){
+  atmoRafId=0;
+  if(!atmoCanvas||!atmoCtx||document.hidden||!active||!isWallpaperLayerOn()||atmoMode==="off")return;
+  const ts=typeof tsArg==="number"?tsArg:Date.now();
+  const dt=atmoLastTs?Math.min(0.05,Math.max(0.008,(ts-atmoLastTs)/1000)):0.016;
+  atmoLastTs=ts;
+  const w=atmoCanvas.width||1200,h=atmoCanvas.height||800;
+  const dpr=Math.max(1,Math.min(2,Number(window.devicePixelRatio||1)));
+  atmoCtx.clearRect(0,0,w,h);
+  for(let i=0;i<atmoParticles.length;i++){
+   const p=atmoParticles[i];
+   if(atmoMode==="starlight"){
+    p.y-=dt*0.018*p.speed;p.x+=Math.sin(ts*0.0008+p.phase)*dt*0.008;
+    if(p.y<-0.05){p.y=1.05;p.x=Math.random();}
+    const tw=0.25+0.7*(0.5+0.5*Math.sin(ts*0.0028+p.phase));
+    const px=p.x*w,py=p.y*h,rad=(2.2+p.r*2.6)*dpr;
+    atmoCtx.save();
+    atmoCtx.globalAlpha=tw*0.78;
+    atmoCtx.fillStyle=i%3===0?"#fde68a":i%3===1?"#e9d5ff":"#ffffff";
+    atmoCtx.beginPath();
+    atmoCtx.moveTo(px,py-rad*1.7);atmoCtx.lineTo(px+rad*0.38,py-rad*0.38);
+    atmoCtx.lineTo(px+rad*1.7,py);atmoCtx.lineTo(px+rad*0.38,py+rad*0.38);
+    atmoCtx.lineTo(px,py+rad*1.7);atmoCtx.lineTo(px-rad*0.38,py+rad*0.38);
+    atmoCtx.lineTo(px-rad*1.7,py);atmoCtx.lineTo(px-rad*0.38,py-rad*0.38);
+    atmoCtx.closePath();atmoCtx.fill();atmoCtx.restore();
+   }else if(atmoMode==="sakura"){
+    p.y+=dt*0.045*p.speed;p.x+=dt*0.016*p.sway+Math.sin(ts*0.0014+p.phase)*dt*0.018;p.rot+=p.rotSpd;
+    if(p.y>1.06){p.y=-0.05;p.x=Math.random();}
+    if(p.x>1.06)p.x=-0.05;else if(p.x<-0.06)p.x=1.05;
+    const px=p.x*w,py=p.y*h,rw=(4.5+p.r*4)*dpr,rh=rw*0.58;
+    atmoCtx.save();atmoCtx.translate(px,py);atmoCtx.rotate(p.rot);
+    atmoCtx.globalAlpha=0.58+0.22*Math.sin(p.phase);
+    atmoCtx.fillStyle=i%2===0?"#fbcfe8":"#f9a8d4";
+    atmoCtx.beginPath();atmoCtx.ellipse(0,0,rw,rh,0,0,Math.PI*2);atmoCtx.fill();atmoCtx.restore();
+   }else if(atmoMode==="snow"){
+    p.y+=dt*0.052*p.speed;p.x+=Math.sin(ts*0.0012+p.phase)*dt*0.016*p.sway;
+    if(p.y>1.05){p.y=-0.04;p.x=Math.random();}
+    const px=p.x*w,py=p.y*h,rad=(1.8+p.r*2.4)*dpr;
+    atmoCtx.save();atmoCtx.globalAlpha=0.45+0.35*p.speed;atmoCtx.fillStyle="#f8fafc";
+    atmoCtx.beginPath();atmoCtx.arc(px,py,rad,0,Math.PI*2);atmoCtx.fill();atmoCtx.restore();
+   }else if(atmoMode==="mint"){
+    p.y-=dt*0.022*p.speed;p.x+=Math.cos(ts*0.0009+p.phase)*dt*0.012;
+    if(p.y<-0.08){p.y=1.08;p.x=Math.random();}
+    const px=p.x*w,py=p.y*h,rad=(7+p.r*10)*dpr;
+    atmoCtx.save();atmoCtx.globalAlpha=0.14+0.14*(0.5+0.5*Math.sin(ts*0.002+p.phase));
+    atmoCtx.fillStyle=i%2===0?"#98e6cc":"#7dd3fc";
+    atmoCtx.beginPath();atmoCtx.arc(px,py,rad,0,Math.PI*2);atmoCtx.fill();atmoCtx.restore();
+   }
+  }
+  if(!document.hidden&&active&&typeof requestAnimationFrame==="function"){
+   atmoRafId=requestAnimationFrame(renderAtmoFrame);
+  }
+ }
+ function removeAtmosphere(){
+  stopAtmoLoop();atmoMode="off";atmoParticles.length=0;
+  atmoCanvas?.remove?.();atmoCanvas=null;atmoCtx=null;
+ }
+ function syncAtmosphere(){
+  const nextMode=isWallpaperLayerOn()&&["starlight","sakura","snow","mint"].includes(config.wallpaperAtmosphere)?config.wallpaperAtmosphere:"off";
+  if(nextMode==="off"){removeAtmosphere();return;}
+  if(!atmoCanvas){
+   atmoCanvas=document.createElement("canvas");
+   atmoCanvas.id="agy-dream-atmosphere-v2";
+   atmoCanvas.setAttribute("data-agy-tools-ui","1");
+   atmoCanvas.setAttribute("aria-hidden","true");
+   layer.append(atmoCanvas);
+   atmoCtx=typeof atmoCanvas.getContext==="function"?atmoCanvas.getContext("2d"):null;
+   resizeAtmoCanvas();
+  }
+  if(atmoMode!==nextMode||!atmoParticles.length){atmoMode=nextMode;seedAtmoParticles(nextMode);}
+  if(!atmoRafId&&!document.hidden&&typeof requestAnimationFrame==="function"){
+   atmoRafId=requestAnimationFrame(renderAtmoFrame);
+  }
  }
 
  function findComposerInput(){
@@ -1110,10 +1237,108 @@ async function installTheme(config){
  function syncToolsThemeAttr(){
   const mode=dark?"dark":"light";
   setTrackedAttr(document.documentElement,"data-agy-tools-theme",mode);
-  for(const id of ["agy-tools-composer-btn","agy-tools-composer-pop","agy-tools-timeline-rail","agy-cyber-combo-hud"]){
+  for(const id of ["agy-tools-composer-btn","agy-tools-composer-pop","agy-tools-timeline-rail","agy-cyber-combo-hud","agy-tools-welcome-cards","agy-tools-fortune-toast"]){
    const node=document.getElementById?document.getElementById(id):[...document.body.children].find(c=>c.id===id);
    if(node)node.setAttribute("data-agy-theme",mode);
   }
+ }
+ const WELCOME_QUICK_CARDS=[
+  {id:"card-audit",icon:"🔍",title:"星光代码体检",desc:"快速定位项目最易忽略的缺陷与重构细节",kind:"prompt",prompt:"请帮我快速体检当前改动的核心代码：检查边界条件、潜在空值异常、异步状态竞态以及可精简的冗余逻辑，给出简洁高价值的修复建议。"},
+  {id:"card-plan",icon:"✨",title:"灵感三步拆解",desc:"把模糊想法拆成清晰可执行的小步骤",kind:"prompt",prompt:"请帮我把这个想法拆解成 3 个清晰、可验证的实现步骤，每一步列出涉及文件、核心改动点与验收标准："},
+  {id:"card-fortune",icon:"🌸",title:"每日星语签文",desc:"听听星语猫娘今天的运势与签到 (+20✦)",kind:"fortune"},
+ ];
+ function showFortune(data){
+  const f=data?.fortune||data||{};
+  if(!f.headline&&!f.advice)return{ok:false};
+  clearTimeout(fortuneTimer);
+  let el=document.getElementById?document.getElementById("agy-tools-fortune-toast"):[...document.body.children].find(c=>c.id==="agy-tools-fortune-toast");
+  if(!el){
+   el=document.createElement("div");
+   el.id="agy-tools-fortune-toast";
+   el.setAttribute("data-agy-tools-ui","1");
+   el.setAttribute("role","status");
+   el.onclick=()=>{clearTimeout(fortuneTimer);el.remove?.();};
+   document.body.append(el);
+  }
+  el.setAttribute("data-agy-theme",dark?"dark":"light");
+  const title=document.createElement("strong");
+  title.setAttribute("data-agy-tools-ui","1");
+  const rewardTag=data?.alreadyClaimed?"今日已签 · 好运续杯":`+${Number(data?.gained||20)}✦ 星尘签到`;
+  title.textContent=`🌸 ${f.rank||"今日星语"} · ${f.headline||""} (${rewardTag})`;
+  const body=document.createElement("div");
+  body.setAttribute("data-agy-tools-ui","1");
+  body.textContent=f.advice||"";
+  if(typeof el.replaceChildren==="function")el.replaceChildren(title,body);
+  else{el.innerHTML="";el.append(title,body);}
+  fortuneTimer=setTimeout(()=>{el?.remove?.();},7000);
+  return{ok:true};
+ }
+ function removeWelcomeCards(){
+  clearTimeout(fortuneTimer);fortuneTimer=null;
+  for(const id of ["agy-tools-welcome-cards","agy-tools-fortune-toast"]){
+   const node=document.getElementById?document.getElementById(id):root.querySelector?.("#"+id);
+   node?.remove?.();
+  }
+ }
+ function findWelcomeAnchor(scope){
+  if(!scope)return null;
+  const marked=scope.querySelector?.("[data-agy-welcome-node]");
+  if(marked)return marked;
+  const wWrap=scope.querySelector?.("[data-agy-dream-welcome]")||[...(scope.querySelectorAll?.("div")||[])].find(d=>d.classList?.contains?.("pt-[30vh]"));
+  if(wWrap){
+   const h=wWrap.querySelector?.("h1,h2,h3,p,span");
+   if(h&&!hasClosest(h,"[data-agy-tools-ui],aside,nav,header,button,form,.surface-composer"))return h;
+   return wWrap;
+  }
+  for(const el of (scope.querySelectorAll?.("h1,h2,h3")||[])){
+   if(hasClosest(el,"#agy-dream-wallpaper-v2,[data-agy-tools-ui],aside,nav,header,button,form,.surface-composer,"+protect))continue;
+   const txt=String(el.textContent||"").trim();
+   if(txt&&txt.length<=140&&GREETING_RE.test(txt))return el;
+  }
+  return null;
+ }
+ function syncWelcomeCards(scope){
+  if(!config.welcomeCardsEnabled||!scope||scope.querySelector?.("[role=article],[data-message-author-role]")){removeWelcomeCards();return;}
+  let existing=document.getElementById?document.getElementById("agy-tools-welcome-cards"):scope.querySelector?.("#agy-tools-welcome-cards");
+  if(existing&&existing.isConnected){existing.setAttribute("data-agy-theme",dark?"dark":"light");return;}
+  const wrap=document.createElement("div");
+  wrap.id="agy-tools-welcome-cards";
+  wrap.setAttribute("data-agy-tools-ui","1");
+  wrap.setAttribute("data-agy-theme",dark?"dark":"light");
+  for(const c of WELCOME_QUICK_CARDS){
+   const btn=document.createElement("button");
+   btn.type="button";btn.className="agy-wcard";
+   btn.setAttribute("data-agy-tools-ui","1");
+   btn.setAttribute("data-wcard-id",c.id);
+   const head=document.createElement("div");head.className="agy-wcard-head";head.setAttribute("data-agy-tools-ui","1");
+   head.textContent=c.icon+" "+c.title;
+   const desc=document.createElement("div");desc.className="agy-wcard-desc";desc.setAttribute("data-agy-tools-ui","1");
+   desc.textContent=c.desc;
+   btn.append(head,desc);
+   btn.onclick=()=>{
+    if(c.kind==="fortune"){emitHostAction({type:"daily-fortune"});return;}
+    const check=inspectComposer();
+    if(check.found&&check.hasContent){
+     showFortune({fortune:{rank:"✦ 保护提示",headline:"输入框已有草稿，已交由主控台安全确认",advice:"为防止覆盖原有内容，请从输入框旁 ✦ 菜单或主控台选择追加/替换。"},alreadyClaimed:true,gained:0});
+     emitHostAction({type:"welcome-card-prompt",title:c.title,prompt:c.prompt});
+     return;
+    }
+    const ins=insertPrompt(c.prompt,{mode:"fill",allowDirectFallback:false});
+    if(!ins?.ok)emitHostAction({type:"welcome-card-prompt",title:c.title,prompt:c.prompt});
+   };
+   wrap.append(btn);
+  }
+  const anchor=findWelcomeAnchor(scope);
+  if(anchor&&anchor!==scope&&typeof anchor.after==="function"&&anchor.parentElement)anchor.after(wrap);
+  else if(anchor&&anchor!==scope&&anchor.parentElement)anchor.parentElement.append(wrap);
+  else scope.append(wrap);
+ }
+ function getComposerRect(){
+  const target=document.querySelector('[data-testid="agent-input-box"]')||document.querySelector('.surface-composer');
+  if(!target||hasClosest(target,"[data-agy-tools-ui],#agy-dream-wallpaper-v2")||typeof target.getBoundingClientRect!=="function")return null;
+  const r=target.getBoundingClientRect();
+  if(!r||!(r.width>0&&r.height>0))return null;
+  return{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:Number(innerWidth||1200),innerHeight:Number(innerHeight||800)};
  }
  let pendingPopConflict=null;
  function renderComposerPopover(btn){
@@ -1484,6 +1709,7 @@ async function installTheme(config){
   }
   const area=geometry();
   applyGreetings(area.scope);
+  syncWelcomeCards(area.scope);
   applyTranslations();
   syncGlowTarget();
   const anchorEl=config.composerQuickBtnEnabled?(document.querySelector('[data-testid="agent-input-box"]')||document.querySelector('.surface-composer')):null;
@@ -1565,6 +1791,7 @@ async function installTheme(config){
   }
   syncTimelineRail(area.scope);
   syncComposerQuickBtn(anchorRect);
+  syncWelcomeCards(area.scope);
   if(observer&&typeof observer.takeRecords==="function")observer.takeRecords();
  }
 
@@ -1584,8 +1811,8 @@ async function installTheme(config){
   if(document.hidden)document.documentElement.classList.add("agy-tab-hidden");
   else document.documentElement.classList.remove("agy-tab-hidden");
   syncVideoPlayback();
-  if(document.hidden)stopShaderLoop();
-  else scheduleShaderFrame();
+  if(document.hidden){stopShaderLoop();stopAtmoLoop();}
+  else{scheduleShaderFrame();syncAtmosphere();}
  }
 
  async function update(next){
@@ -1634,13 +1861,16 @@ async function installTheme(config){
   if(wallOn){
    await mountMedia(config);
    syncVideoPlayback();
+   syncAtmosphere();
   }else{
+   removeAtmosphere();
    clearMediaElements();
   }
   if(!initialized){initialized=true;scan();}
   else{
    const area=geometry();
    applyGreetings(area.scope);
+   syncWelcomeCards(area.scope);
    applyTranslations();
    syncGlowTarget();
    const anchorEl=config.composerQuickBtnEnabled?(document.querySelector('[data-testid="agent-input-box"]')||document.querySelector('.surface-composer')):null;
@@ -1702,6 +1932,8 @@ async function installTheme(config){
   docPopClickHandler=null;
   removeTimelineRail();
   removeComposerQuickUi();
+  removeWelcomeCards();
+  removeAtmosphere();
   removeShaderField();
   restoreAllTranslations();
   if(typeof document.fonts!=="undefined"&&document.fonts){
@@ -1747,7 +1979,7 @@ async function installTheme(config){
   document.addEventListener("click",docPopClickHandler);
  }
  resize=new ResizeObserver(schedule);resize.observe(root);
- const status=()=>({applied:active&&root.isConnected&&layer.isConnected&&style.isConnected,dark,videoEndedSeq,mediaFallbackKey,loadedFontKey,cssThemesKey:cachedCssThemesKey,fontEnabled:Boolean(config.fontEnabled),translationLang:config.translationEnabled?config.translationLang:"off",translatedNodes:savedTextNodes.size,protected:root.querySelectorAll("[data-agy-dream-protect]").length,surfaces:root.querySelectorAll("[data-agy-dream-clear]").length,trackedChanges:trackedCount(),pane:!!document.querySelector(".agy-sheet"),composerGlowEnabled:Boolean(config.composerGlowEnabled),build:(String(navigator.userAgent||"").match(/Antigravity\/[\d.]+/)||[null])[0]});
- window[key]={update,destroy,status,inspectComposer,prepareComposerSelection,insertPrompt,extractConversation,triggerEffect,beginChunk,pushChunk,commitChunk,beginFontChunk,pushFontChunk,commitFontChunk,owner:config.owner};return status();
+ const status=()=>({applied:active&&root.isConnected&&layer.isConnected&&style.isConnected,dark,videoEndedSeq,mediaFallbackKey,loadedFontKey,cssThemesKey:cachedCssThemesKey,fontEnabled:Boolean(config.fontEnabled),translationLang:config.translationEnabled?config.translationLang:"off",translatedNodes:savedTextNodes.size,protected:root.querySelectorAll("[data-agy-dream-protect]").length,surfaces:root.querySelectorAll("[data-agy-dream-clear]").length,trackedChanges:trackedCount(),pane:!!document.querySelector(".agy-sheet"),composerGlowEnabled:Boolean(config.composerGlowEnabled),atmosphere:atmoMode,welcomeCardsEnabled:Boolean(config.welcomeCardsEnabled),composerRect:getComposerRect(),build:(String(navigator.userAgent||"").match(/Antigravity\/[\d.]+/)||[null])[0]});
+ window[key]={update,destroy,status,inspectComposer,prepareComposerSelection,insertPrompt,extractConversation,triggerEffect,showFortune,beginChunk,pushChunk,commitChunk,beginFontChunk,pushFontChunk,commitFontChunk,owner:config.owner};return status();
 }
 module.exports={installTheme};

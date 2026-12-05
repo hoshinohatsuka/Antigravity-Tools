@@ -293,6 +293,18 @@ class HostController {
     }
   }
 
+  async showHostFortune(fortuneResult) {
+    if (!this.client || this.client.closed || !fortuneResult) return { ok: false, reason: "disconnected" };
+    try {
+      const res = await this.client.evaluate(
+        `window.__agyDreamSkinV2?.showFortune ? window.__agyDreamSkinV2.showFortune(${JSON.stringify(fortuneResult)}) : {ok:false,reason:"not-mounted"}`
+      );
+      return res || { ok: false };
+    } catch (err) {
+      return { ok: false, reason: err?.message || "eval-failed" };
+    }
+  }
+
   report(value) {
     this.status = { ...this.status, ...value };
     try {
@@ -398,13 +410,14 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,owner:window.__agyDreamSkinV2?.owner,videoEndedSeq:window.__agyDreamSkinV2?.status().videoEndedSeq||0,mediaFallbackKey:window.__agyDreamSkinV2?.status().mediaFallbackKey||null,loadedFontKey:window.__agyDreamSkinV2?.status().loadedFontKey||null,hostDark:!!window.__agyDreamSkinV2?.status().dark})"
+        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,owner:window.__agyDreamSkinV2?.owner,videoEndedSeq:window.__agyDreamSkinV2?.status().videoEndedSeq||0,mediaFallbackKey:window.__agyDreamSkinV2?.status().mediaFallbackKey||null,loadedFontKey:window.__agyDreamSkinV2?.status().loadedFontKey||null,hostDark:!!window.__agyDreamSkinV2?.status().dark,composerRect:window.__agyDreamSkinV2?.status().composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
       const hostModActive = Boolean(
         settings.enabled ||
         settings.greetingsEnabled ||
+        settings.welcomeCardsEnabled ||
         settings.fontEnabled ||
         (settings.translationEnabled && settings.translationLang && settings.translationLang !== "off") ||
         (Array.isArray(settings.activeCssThemes) && settings.activeCssThemes.length > 0) ||
@@ -431,6 +444,7 @@ class HostController {
           connected: true,
           applied: false,
           hostDark: current.hostDark,
+          composerRect: current.composerRect || null,
           message:
             current.themed && current.owner !== this.owner
               ? "已连接 · 当前实例未启用，另一个改造实例正在运行"
@@ -440,7 +454,7 @@ class HostController {
       }
 
       if (current.themed && current.owner !== this.owner) {
-        this.report({ connected: true, applied: false, message: "已连接 · 皮肤由另一个运行实例管理" });
+        this.report({ connected: true, applied: false, composerRect: current.composerRect || null, message: "已连接 · 皮肤由另一个运行实例管理" });
         return;
       }
 
@@ -538,9 +552,12 @@ class HostController {
         this.report({
           connected: true,
           ...result,
+          composerRect: result.composerRect || current.composerRect || null,
           hostDark: result.dark,
           message: result.applied ? "已应用到真实 Antigravity · 可随时关闭" : "宿主布局已变化，等待重新应用",
         });
+      } else if (JSON.stringify(current.composerRect || null) !== JSON.stringify(this.status.composerRect || null)) {
+        this.report({ composerRect: current.composerRect || null });
       }
     } catch (error) {
       this.client?.close();
@@ -551,7 +568,7 @@ class HostController {
       this.appliedCssThemesKey = null;
       this.appliedPromptSig = null;
       this.bindingRegistered = false;
-      this.report({ connected: false, applied: false, message: "暂未接入：" + error.message });
+      this.report({ connected: false, applied: false, composerRect: null, message: "暂未接入：" + error.message });
     }
   }
 

@@ -498,29 +498,46 @@ test('all 17 UI theme presets (including sakura-snow-cream & mint-milk-cat) expo
   ['lavender','薰衣草色','#b57edc'],
   ['sakura-snow-cream','樱雪奶霜','#f9c6d8'],
   ['mint-milk-cat','薄荷奶猫','#98e6cc'],
+  ['clear-sky-glaze','晴空琉璃','#7dd3fc'],
+  ['sunset-peach-mist','晚霞桃雾','#fda4af'],
+  ['starlight-gold','星月流金','#fbbf24'],
  ];
- assert.equal(Object.keys(UI_PRESETS).length,17);
+ assert.equal(Object.keys(UI_PRESETS).length,20);
  for(const [id,label,swatch] of expected){
   const preset=UI_PRESETS[id];
   assert.ok(preset,`preset ${id} must exist`);
   assert.equal(preset.label,label);
+  assert.equal(typeof preset.subtitle,'string');
+  assert.ok(preset.subtitle.trim().length>0,`preset ${id} must define subtitle`);
   assert.equal(preset.swatch.toLowerCase(),swatch);
   for(const mode of ['dark','light']){
    const pal=preset[mode];
    assert.match(pal.sidebarBg,/^#[0-9a-f]{6}$/i);
    assert.match(pal.workspaceBg,/^#[0-9a-f]{6}$/i);
+   assert.equal(pal.workspaceVeilAlpha,0);
    assert.match(pal.composerBg,/^#[0-9a-f]{6}$/i);
    assert.match(pal.readingBg,/^#[0-9a-f]{6}$/i);
    assert.match(pal.accentColor,/^#[0-9a-f]{6}$/i);
    assert.match(pal.textColor,/^#[0-9a-f]{6}$/i);
   }
  }
+ const {WALLPAPER_ATMOSPHERE_IDS}=require('../src/domain/settings.cjs');
+ assert.deepEqual(WALLPAPER_ATMOSPHERE_IDS,['off','starlight','sakura','snow','mint']);
  const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'dream-presets-')),'settings.json');
  const s=new DreamSkinSettings(file);
- s.update({uiColorCustomEnabled:true,uiPreset:'lavender',uiPalettes:{dark:UI_PRESETS.lavender.dark,light:UI_PRESETS.lavender.light}});
+ s.update({
+  uiColorCustomEnabled:true,
+  uiPreset:'clear-sky-glaze',
+  uiPalettes:{dark:{...UI_PRESETS['clear-sky-glaze'].dark,workspaceVeilAlpha:88},light:UI_PRESETS['clear-sky-glaze'].light},
+  wallpaperAtmosphere:'sakura',
+  welcomeCardsEnabled:true,
+ });
  const reloaded=new DreamSkinSettings(file);
- assert.equal(reloaded.get('uiPreset'),'lavender');
- assert.equal(reloaded.get('uiPalettes').dark.accentColor,'#b57edc');
+ assert.equal(reloaded.get('uiPreset'),'clear-sky-glaze');
+ assert.equal(reloaded.get('uiPalettes').dark.accentColor,'#7dd3fc');
+ assert.equal(reloaded.get('uiPalettes').dark.workspaceVeilAlpha,60);
+ assert.equal(reloaded.get('wallpaperAtmosphere'),'sakura');
+ assert.equal(reloaded.get('welcomeCardsEnabled'),true);
 });
 
 test('bundled OFL font catalog validates headers, rejects fake fonts, sanitizes CSS names, and HostController pushes chunked font safely',async()=>{
@@ -1473,4 +1490,146 @@ test("HostController clears pushedFontKeys on detach and re-streams bundled font
  await hc.update({enabled:false,fontEnabled:true,fontPreset:"jetbrains-mono"});
  assert.equal(fontCommitCount,2,"re-enabling font after detach must re-push font chunks into fresh DOM");
  await hc.stop();
+});
+
+test("host theme supports workspace veil, atmosphere particle canvas (with hidden pause), welcome quick cards, fortune toast, composerRect, and clean destroy",async()=>{
+ const {installTheme}=require("../src/host/theme.cjs");
+ const {UI_PRESETS}=require("../src/domain/settings.cjs");
+ function makeNode(nodeType,tag,text=""){
+  const attrs=new Map(),children=[],childNodes=[],cls=new Set(),styleProps={},stylePrios={};
+  const listeners=new Map();
+  const ctx2d={
+   clearRectCalls:0,drawCalls:0,
+   clearRect(){this.clearRectCalls++;},save(){},restore(){},translate(){},rotate(){},
+   beginPath(){},closePath(){},moveTo(){},lineTo(){},arc(){},ellipse(){},
+   fill(){this.drawCalls++;},stroke(){this.drawCalls++;},
+  };
+  const n={
+   nodeType,tagName:nodeType===1?tag.toUpperCase():undefined,nodeValue:nodeType===3?text:null,
+   id:"",className:"",width:0,height:0,clientWidth:1000,clientHeight:760,rect:{left:0,top:0,width:1000,height:760},
+   _ctx2d:ctx2d,
+   style:{
+    setProperty(k,v,p=""){styleProps[k]=String(v);stylePrios[k]=p?String(p):"";},
+    getPropertyValue:k=>styleProps[k]||"",
+    getPropertyPriority:k=>stylePrios[k]||"",
+    removeProperty(k){delete styleProps[k];delete stylePrios[k];},
+   },
+   isConnected:true,children,childNodes,parentElement:null,
+   classList:{add:c=>cls.add(c),remove:c=>cls.delete(c),contains:c=>cls.has(c)},
+   setAttribute(k,v){attrs.set(k,String(v));if(k==="id")this.id=String(v);if(k==="class"){this.className=String(v);for(const c of String(v).split(/\s+/).filter(Boolean))cls.add(c);}},
+   getAttribute:k=>attrs.get(k)??null,hasAttribute:k=>attrs.has(k),removeAttribute(k){attrs.delete(k);if(k==="id")this.id="";},
+   matches(sel){return String(sel).split(",").some(part=>{let p=part.trim().replace(/:not\([^)]+\)/g,"");if(!p)return true;if(p.startsWith("#"))return "#"+this.id===p;if(p.startsWith("."))return cls.has(p.slice(1))||String(this.className||"").split(/\s+/).includes(p.slice(1));const eq=p.match(/^\[([^=\]]+)(?:=['"]?([^'"\]]+)['"]?)?\]$/);if(eq)return eq[2]!==undefined?this.getAttribute(eq[1])===eq[2]:this.hasAttribute(eq[1]);return this.tagName===p.toUpperCase();});},
+   closest(sel){let cur=this;while(cur){if(cur.nodeType===1&&cur.matches(sel))return cur;cur=cur.parentElement;}return null;},
+   contains:node=>node===n||children.some(c=>c.contains(node)),
+   querySelector:sel=>n.querySelectorAll(sel)[0]||null,
+   querySelectorAll(sel){const out=[];const w=c=>{for(const ch of c.children){if(ch.matches(sel))out.push(ch);w(ch);}};w(n);return out;},
+   getBoundingClientRect(){return this.rect;},
+   getContext(k){return k==="2d"?ctx2d:null;},
+   append(...nodes){for(const ch of nodes){ch.parentElement=this;ch.isConnected=true;childNodes.push(ch);if(ch.nodeType===1)children.push(ch);}},
+   prepend(...nodes){for(let i=nodes.length-1;i>=0;i--){const ch=nodes[i];ch.parentElement=this;ch.isConnected=true;childNodes.unshift(ch);if(ch.nodeType===1)children.unshift(ch);}},
+   replaceChildren(...nodes){for(const ch of [...children])ch.isConnected=false;children.length=0;childNodes.length=0;this.append(...nodes);},
+   remove(){this.isConnected=false;if(this.parentElement){const i=this.parentElement.children.indexOf(this);if(i>=0)this.parentElement.children.splice(i,1);}},
+   addEventListener(t,fn){if(!listeners.has(t))listeners.set(t,[]);listeners.get(t).push(fn);},
+  };
+  Object.defineProperty(n,"textContent",{
+   get(){if(this.nodeType===3)return this.nodeValue;return this.childNodes.map(c=>c.nodeType===3?c.nodeValue:c.textContent).join("");},
+   set(v){if(this.nodeType===3){this.nodeValue=String(v);}else{const tn=makeNode(3,"",String(v));this.childNodes.length=0;this.children.length=0;this.append(tn);}}
+  });
+  return n;
+ }
+
+ const docEl=makeNode(1,"html");docEl.setAttribute("data-theme","light");
+ const head=makeNode(1,"head"),body=makeNode(1,"body"),root=makeNode(1,"div");root.id="root";root.rect={left:0,top:0,width:1200,height:800};
+ const sheet=makeNode(1,"div");sheet.setAttribute("class","agy-sheet");sheet.rect={left:180,top:20,width:1000,height:760};
+ const greeting=makeNode(1,"h1");greeting.textContent="Good to see you, hoshi. What's next?";
+ const compBox=makeNode(1,"div");compBox.setAttribute("data-testid","agent-input-box");compBox.rect={left:260,top:660,width:680,height:58};
+ const ta=makeNode(1,"textarea");compBox.append(ta);
+ sheet.append(greeting,compBox);root.append(sheet);body.append(root);docEl.append(head,body);
+
+ const findById=(node,id)=>{if(node.id===id)return node;for(const ch of node.children){const h=findById(ch,id);if(h)return h;}return null;};
+ let rafSeq=1,rafQueue=[],docListeners=new Map(),sentActions=[];
+ const win={
+  navigator:{userAgent:"Antigravity/2.0"},devicePixelRatio:1,
+  Image:class{decode(){return Promise.resolve();}},
+  __agyToolsSend:raw=>sentActions.push(JSON.parse(raw)),
+  requestAnimationFrame:cb=>{const id=rafSeq++;rafQueue.push({id,cb});return id;},
+  cancelAnimationFrame:id=>{rafQueue=rafQueue.filter(x=>x.id!==id);},
+ };
+ win.window=win;
+ win.document={
+  hidden:false,body,head,documentElement:docEl,
+  createElement:t=>makeNode(1,t),getElementById:id=>findById(docEl,id),
+  querySelector:s=>docEl.querySelector(s),querySelectorAll:s=>docEl.querySelectorAll(s),
+  addEventListener:(t,fn)=>{if(!docListeners.has(t))docListeners.set(t,[]);docListeners.get(t).push(fn);},
+  removeEventListener:(t,fn)=>{docListeners.set(t,(docListeners.get(t)||[]).filter(x=>x!==fn));},
+  emit:(t,ev={})=>{for(const fn of docListeners.get(t)||[])fn(ev);},
+ };
+
+ const fn=vm.runInNewContext("("+installTheme.toString()+")",{
+  window:win,navigator:win.navigator,document:win.document,innerHeight:800,innerWidth:1200,
+  Image:win.Image,requestAnimationFrame:win.requestAnimationFrame,cancelAnimationFrame:win.cancelAnimationFrame,
+  Event:class Event{constructor(t,i){this.type=t;this.bubbles=Boolean(i?.bubbles);}},
+  MutationObserver:class{observe(){}disconnect(){}takeRecords(){return[];}},ResizeObserver:class{observe(){}disconnect(){}},
+  getComputedStyle:()=>({backgroundColor:"rgb(250, 248, 255)",backgroundImage:"none",colorScheme:"light"}),
+  setTimeout,clearTimeout,
+ });
+
+ await fn({
+  owner:"seven-ideas",skinEnabled:true,wallpaperEnabled:true,wallpaperAtmosphere:"sakura",
+  welcomeCardsEnabled:true,image:"data:image/png;base64,iVBORw0KGgo=",
+  uiColorCustomEnabled:true,
+  uiPalettes:{dark:UI_PRESETS["dream-violet"].dark,light:{...UI_PRESETS["sakura-snow-cream"].light,workspaceVeilAlpha:24}},
+ });
+
+ const layer=win.document.getElementById("agy-dream-wallpaper-v2");
+ assert.match(layer.style.getPropertyValue("--agy-dream-veil"),/radial-gradient/);
+ const atmoCanvas=win.document.getElementById("agy-dream-atmosphere-v2");
+ assert.ok(atmoCanvas,"atmosphere canvas must mount when wallpaperAtmosphere=sakura");
+ assert.ok(rafQueue.length>0,"atmosphere animation frame must schedule");
+ rafQueue.shift().cb(Date.now()+16);
+ assert.ok(atmoCanvas._ctx2d.drawCalls>0,"atmosphere canvas must draw particles");
+
+ // Hidden tab pauses atmosphere loop (0% background GPU)
+ win.document.hidden=true;
+ win.document.emit("visibilitychange");
+ assert.equal(rafQueue.length,0);
+ win.document.hidden=false;
+ win.document.emit("visibilitychange");
+ assert.ok(rafQueue.length>0);
+
+ // 3 Welcome quick cards mounted with data-agy-tools-ui="1" & zero :has()
+ const cardsWrap=win.document.getElementById("agy-tools-welcome-cards");
+ assert.ok(cardsWrap);
+ assert.equal(cardsWrap.getAttribute("data-agy-tools-ui"),"1");
+ const cards=cardsWrap.querySelectorAll(".agy-wcard");
+ assert.equal(cards.length,3);
+
+ // Clicking card 3 emits daily-fortune & showFortune renders toast
+ cards[2].onclick();
+ assert.equal(sentActions.length,1);
+ assert.equal(sentActions[0].type,"daily-fortune");
+ win.__agyDreamSkinV2.showFortune({gained:20,alreadyClaimed:false,fortune:{rank:"大吉 ✦",headline:"一次全绿",advice:"稳扎稳打"}});
+ assert.ok(win.document.getElementById("agy-tools-fortune-toast"));
+
+ // Clicking card 1 inserts prompt safely when composer is empty
+ cards[0].onclick();
+ assert.ok(ta.value.includes("体检"));
+
+ // status() reports composerRect accurately
+ const st=win.__agyDreamSkinV2.status();
+ assert.deepEqual(JSON.parse(JSON.stringify(st.composerRect)),{left:260,top:660,width:680,height:58,innerWidth:1200,innerHeight:800});
+
+ // Conversation turn appearing hides welcome cards automatically
+ const turn=makeNode(1,"div");turn.setAttribute("role","article");turn.textContent="hello";
+ sheet.append(turn);
+ await win.__agyDreamSkinV2.update({wallpaperAtmosphere:"off"});
+ assert.equal(win.document.getElementById("agy-tools-welcome-cards"),null,"welcome cards must auto-hide once conversation has turns");
+ assert.equal(win.document.getElementById("agy-dream-atmosphere-v2"),null,"atmosphere canvas removes when off");
+
+ // Destroy cleans everything cleanly & CSS remains zero :has()
+ const styleEl=win.document.getElementById("agy-dream-style-v2");
+ assert.equal(styleEl.textContent.includes(":has("),false);
+ win.__agyDreamSkinV2.destroy();
+ assert.equal(win.document.getElementById("agy-tools-fortune-toast"),null);
+ assert.equal(win.document.getElementById("agy-dream-wallpaper-v2"),null);
 });

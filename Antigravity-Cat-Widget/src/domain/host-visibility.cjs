@@ -28,13 +28,28 @@ function pickRoamDelayMs(minMinutes=5,maxMinutes=10,rng=Math.random){
  const u=typeof rng==="function"?Math.max(0,Math.min(1,Number(rng())||0)):Math.random();
  return Math.round((minM+u*(maxM-minM))*60000);
 }
-function hostPlacement(state,scale,offsetX=18,offsetY=18,dock="",workArea=null){
+function composerPlacement(area,size,dimensions,composerRect=null){
+ const validComp=composerRect&&["left","top","width","height","innerWidth","innerHeight"].every(k=>typeof composerRect[k]==="number"&&Number.isFinite(composerRect[k]))&&composerRect.width>0&&composerRect.height>0&&composerRect.innerWidth>0&&composerRect.innerHeight>0;
+ let targetLeft,targetTop;
+ if(validComp){
+  const ratioX=area.width/composerRect.innerWidth;
+  const ratioY=area.height/composerRect.innerHeight;
+  targetLeft=area.x+Math.round(composerRect.left*ratioX)+Math.round(Math.min(48,composerRect.width*ratioX*0.08));
+  targetTop=area.y+Math.round(composerRect.top*ratioY)-dimensions.height+Math.round(size*0.18);
+ }else{
+  targetLeft=area.x+Math.round(area.width*0.34);
+  targetTop=area.y+area.height-dimensions.height-64;
+ }
+ return characterPlacement(area,size,dimensions,targetLeft,targetTop);
+}
+function hostPlacement(state,scale,offsetX=18,offsetY=18,dock="",workArea=null,composerRect=null){
  if(!["host","self"].includes(state.kind)||!validBounds(state.bounds))return null;
  const area=validBounds(workArea)?clampRectToWorkArea(state.bounds,workArea):state.bounds;
  if(!area)return null;
  const effectiveScale=Math.floor(Math.min(scale,area.width-80,(area.height-340)*1372/1146));
  if(effectiveScale<140||area.width<360)return null;
  const width=Math.max(360,effectiveScale+80),height=Math.round(effectiveScale*1146/1372+340);
+ if(dock==="composer")return{scale:effectiveScale,...composerPlacement(area,effectiveScale,{width,height},composerRect)};
  return{scale:effectiveScale,...characterPlacement(area,effectiveScale,{width,height},dock==="left"?area.x:dock==="right"?area.x+area.width-effectiveScale:area.x+area.width-effectiveScale-offsetX,area.y+area.height-height-offsetY)};
 }
 class ForegroundMonitor extends EventEmitter{
@@ -56,4 +71,4 @@ class ForegroundMonitor extends EventEmitter{
  }
  stop(){const child=this.child;this.child=null;if(child&&!this.bound){child.kill();return;}if(child){child.stdin.end("detach\n");const timer=setTimeout(()=>child.kill(),1000);timer.unref();}this.state={kind:"unknown",bounds:null};}
 }
-module.exports={ForegroundMonitor,hostPlacement,validBounds,characterPlacement,snapToEdges,clampRectToWorkArea,pickRoamDelayMs};
+module.exports={ForegroundMonitor,hostPlacement,composerPlacement,validBounds,characterPlacement,snapToEdges,clampRectToWorkArea,pickRoamDelayMs};

@@ -11,6 +11,8 @@ const DEFAULT_HUB_CONFIG = {
   autoOpenHubOnLaunch: true,
   hostDetached: false,
   lastHostProfile: null,
+  hubTheme: 'dark',
+  navCompact: false,
 };
 
 const HOST_PROFILE_SKIN_BOOL_KEYS = [
@@ -18,6 +20,7 @@ const HOST_PROFILE_SKIN_BOOL_KEYS = [
   'wallpaperEnabled',
   'uiColorCustomEnabled',
   'greetingsEnabled',
+  'welcomeCardsEnabled',
   'fontEnabled',
   'translationEnabled',
   'willowMaxWidthEnabled',
@@ -99,6 +102,7 @@ function countActiveHostFeatures(profile) {
   let count = 0;
   if (p.skin.enabled) count++;
   if (p.skin.greetingsEnabled) count++;
+  if (p.skin.welcomeCardsEnabled) count++;
   if (p.skin.fontEnabled) count++;
   if (p.skin.translationEnabled && p.skin.translationLang !== 'off') count++;
   if (p.skin.activeCssThemes.length > 0) count++;
@@ -166,6 +170,8 @@ function sanitizeHubConfig(input = {}) {
     autoOpenHubOnLaunch: bool(input.autoOpenHubOnLaunch, DEFAULT_HUB_CONFIG.autoOpenHubOnLaunch),
     hostDetached: bool(input.hostDetached, DEFAULT_HUB_CONFIG.hostDetached),
     lastHostProfile: sanitizeHostProfile(input.lastHostProfile),
+    hubTheme: input.hubTheme === 'light' ? 'light' : 'dark',
+    navCompact: bool(input.navCompact, DEFAULT_HUB_CONFIG.navCompact),
   };
 }
 

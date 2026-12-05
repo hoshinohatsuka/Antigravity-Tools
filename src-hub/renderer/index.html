@@ -27,17 +27,29 @@
         </div>
       </div>
 
+      <div class="rail-mode-bar">
+        <div class="segmented compact-seg" role="group" aria-label="主控台主题">
+          <button type="button" data-hub-theme-btn="light" aria-pressed="false">☀ 晨光</button>
+          <button type="button" data-hub-theme-btn="dark" aria-pressed="true">🌙 星月</button>
+        </div>
+        <button type="button" id="nav-compact-toggle" class="btn-sm" aria-pressed="false" title="在精简高频视图与全部 11 项功能视图间切换">精简</button>
+      </div>
+
       <div class="nav-list" role="tablist">
+        <div class="nav-group-label">外观美学</div>
         <button class="nav-btn" data-tab="wallpaper" role="tab" aria-selected="true">🖼 壁纸与视频</button>
         <button class="nav-btn" data-tab="colors" role="tab">🎨 UI 配色与主题</button>
-        <button class="nav-btn" data-tab="bettergravity" role="tab">✨ BetterGravity 增强</button>
         <button class="nav-btn" data-tab="greetings" role="tab">💬 欢迎语定制</button>
-        <button class="nav-btn" data-tab="fonts" role="tab">🔤 全局字体</button>
-        <button class="nav-btn" data-tab="translation" role="tab">🌐 全局翻译</button>
-        <button class="nav-btn" data-tab="enhance" role="tab">⚡ 会话增强</button>
-        <button class="nav-btn" data-tab="labs" role="tab">🌌 次元实验室</button>
-        <button class="nav-btn" data-tab="context" role="tab">📊 上下文与配额</button>
+        <button class="nav-btn" data-tab="fonts" data-nav-secondary="1" role="tab">🔤 全局字体</button>
+        <button class="nav-btn" data-tab="bettergravity" data-nav-secondary="1" role="tab">✨ BetterGravity 增强</button>
+        <div class="nav-group-label" data-nav-secondary="1">效率与翻译</div>
+        <button class="nav-btn" data-tab="translation" data-nav-secondary="1" role="tab">🌐 全局翻译</button>
+        <button class="nav-btn" data-tab="enhance" data-nav-secondary="1" role="tab">⚡ 会话增强</button>
+        <button class="nav-btn" data-tab="context" data-nav-secondary="1" role="tab">📊 上下文与配额</button>
+        <div class="nav-group-label">双宠与次元</div>
         <button class="nav-btn" data-tab="pets" role="tab">🐾 双桌宠管理</button>
+        <button class="nav-btn" data-tab="labs" role="tab">🌌 次元实验室</button>
+        <div class="nav-group-label">系统</div>
         <button class="nav-btn" data-tab="system" role="tab">⚙ 连接与系统</button>
       </div>
 
@@ -45,6 +57,7 @@
         <label class="quick-switch"><span>界面改造总开关</span><input type="checkbox" id="quick-skin"></label>
         <label class="quick-switch"><span>星语猫娘桌宠</span><input type="checkbox" id="quick-cat"></label>
         <label class="quick-switch"><span>哈基米桌宠</span><input type="checkbox" id="quick-hachimi"></label>
+        <label class="quick-switch"><span>输入框流光光晕</span><input type="checkbox" id="quick-glow"></label>
       </div>
 
       <div class="rail-footer">
@@ -122,6 +135,14 @@
           <label class="slider-row"><span>缩放 <output id="zoom-out">100%</output></span><input id="zoom" type="range" min="100" max="200" value="100"></label>
           <label class="slider-row"><span>壁纸可见度 <output id="opacity-out">55%</output></span><input id="opacity" type="range" min="0" max="100" value="55"></label>
           <label class="slider-row"><span>暗色遮罩 <output id="scrim-out">12%</output></span><input id="scrim" type="range" min="0" max="60" value="12"></label>
+          <label class="sub-label">壁纸动态氛围叠层（后台自动休眠 0% GPU）</label>
+          <div class="segmented compact-seg" id="atmosphere-group">
+            <button type="button" data-atmosphere="off" aria-pressed="true">关闭</button>
+            <button type="button" data-atmosphere="starlight">✨ 星芒</button>
+            <button type="button" data-atmosphere="sakura">🌸 樱花</button>
+            <button type="button" data-atmosphere="snow">❄ 轻雪</button>
+            <button type="button" data-atmosphere="mint">🍃 薄荷</button>
+          </div>
         </div>
       </div>
 
@@ -144,6 +165,13 @@
           </div>
           <p class="hint" id="host-theme-note">宿主当前主题：待检测</p>
 
+          <label class="sub-label" style="margin-top:8px">质感一键预设</label>
+          <div class="row texture-presets-row">
+            <button type="button" id="texture-preset-pure" class="btn-sm">💎 极致全透 (0%)</button>
+            <button type="button" id="texture-preset-mist" class="btn-sm">☁️ 晨光柔雾</button>
+            <button type="button" id="texture-preset-frost" class="btn-sm">🌙 赛博磨砂</button>
+          </div>
+
           <div class="color-grid">
             <div class="color-item">
               <div class="color-head"><span>1. 侧边栏与顶栏底色</span><input type="color" id="col-sidebarBg"></div>
@@ -151,6 +179,7 @@
             </div>
             <div class="color-item">
               <div class="color-head"><span>2. 无壁纸时工作区纯色底（开壁纸时全透）</span><input type="color" id="col-workspaceBg"></div>
+              <label class="slider-row"><span>工作区柔雾透光层（0% 无遮挡） <output id="out-workspaceVeilAlpha">0%</output></span><input type="range" id="col-workspaceVeilAlpha" min="0" max="60" value="0"></label>
             </div>
             <div class="color-item">
               <div class="color-head"><span>3. 对话输入框毛玻璃底色（0% 时无模糊）</span><input type="color" id="col-composerBg"></div>
@@ -260,6 +289,19 @@
           <div class="row">
             <button id="save-greetings" class="btn-primary">保存并立即生效</button>
             <button id="reset-greetings" class="btn">恢复默认语料</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>✨ 欢迎页毛玻璃快捷启动卡 &amp; 每日星语签文</h2>
+          <label class="toggle"><span>在新会话欢迎页注入 3 张毛玻璃快捷启动卡</span><input type="checkbox" id="welcome-cards-enabled"></label>
+          <p class="hint">仅在空会话欢迎页显示（开始聊天自动隐藏）：包含「🔍 星光代码体检」「✨ 灵感三步拆解」与「🌸 每日星语签文 (+20✦)」。</p>
+          <div class="meter-box" id="daily-fortune-box" style="margin-top:8px">
+            <strong id="daily-fortune-title">🌸 今日星语签文 · 等待抽取</strong>
+            <p class="hint" id="daily-fortune-body" style="margin-top:4px">每日可抽取一次星语猫娘运势签文，并领取代谢奖励 +20✦ 星尘！</p>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="draw-fortune-btn" type="button" class="btn-primary">🌸 抽取今日星语签文 (+20✦)</button>
           </div>
         </div>
       </div>
@@ -539,9 +581,10 @@
           </div>
           <label class="toggle compact"><span>互动音效</span><input type="checkbox" id="cat-sound"></label>
           <label class="slider-row"><span>音量 <output id="cat-vol-out">35%</output></span><input id="cat-volume" type="range" min="0" max="100" value="35"></label>
-          <div class="row" style="margin-top:8px">
+          <div class="row" style="margin-top:8px;flex-wrap:wrap">
             <button id="cat-dock-left" class="btn-sm">📌 永久停靠左下</button>
             <button id="cat-dock-right" class="btn-sm">📌 永久停靠右下</button>
+            <button id="cat-dock-composer" class="btn-sm">📌 趴在输入框上沿</button>
             <button id="cat-undock" class="btn-sm">🔓 取消停靠</button>
             <button id="cat-reset" class="btn-sm">重置位置</button>
             <button id="cat-react" class="btn-sm">触发彩蛋表情</button>
@@ -625,6 +668,7 @@
           <button data-preview-view="welcome" aria-pressed="true">欢迎页</button>
           <button data-preview-view="chat">对话页</button>
           <button data-preview-view="art">纯壁纸</button>
+          <button data-preview-view="companion">✨ 伴随模式</button>
         </div>
       </header>
 
@@ -635,18 +679,52 @@
           <div class="mock-nav-item" id="mock-nav-projects">📁 Projects</div>
           <div class="mock-nav-item" id="mock-nav-scheduled">⚡ Scheduled Tasks</div>
           <div class="mock-nav-item" id="mock-nav-settings">⚙ Settings</div>
+          <div class="mock-sidebar-foot" id="mock-sidebar-foot" hidden>
+            <span class="mock-twin-dot"></span>
+            <div>
+              <strong>星电双子</strong>
+              <small id="mock-sidebar-foot-sub">星语守护中…</small>
+            </div>
+          </div>
         </div>
 
         <div class="mock-stage" id="preview-stage">
           <img id="preview-img" alt="壁纸预览">
           <video id="preview-video" autoplay loop muted playsinline hidden></video>
+          <div class="mock-veil" id="preview-veil"></div>
+          <canvas class="mock-atmosphere" id="preview-atmosphere" aria-hidden="true"></canvas>
           <div class="mock-scrim" id="preview-scrim"></div>
 
           <div class="mock-welcome" id="mock-welcome">
-            <h3 id="mock-greeting">Good to see you, hoshi. What's next?</h3>
+            <div class="mock-welcome-hero">
+              <div class="mock-welcome-badge" id="mock-welcome-badge">✦ Gemini Starlight Neko</div>
+              <h3 id="mock-greeting">Good to see you, hoshi. What's next?</h3>
+              <div class="mock-welcome-cards" id="mock-welcome-cards" hidden>
+                <div class="mock-wcard">
+                  <strong>🔍 星光代码体检</strong>
+                  <span>快速定位项目里最易忽略的缺陷与细节</span>
+                </div>
+                <div class="mock-wcard">
+                  <strong>✨ 灵感三步拆解</strong>
+                  <span>把复杂需求拆成清晰可执行的小步骤</span>
+                </div>
+                <div class="mock-wcard">
+                  <strong>🌸 每日星语签文</strong>
+                  <span>抽取今日星语运势并领取代谢 +20✦</span>
+                </div>
+              </div>
+            </div>
             <div class="mock-composer" id="mock-composer">
               <span id="mock-composer-text">Ask anything...</span>
               <span class="mock-send" id="mock-send">↑</span>
+            </div>
+          </div>
+
+          <div class="mock-companion-pets" id="mock-companion-pets" hidden>
+            <img id="mock-pet-cat" class="mock-pet-cat" src="../../Antigravity-Cat-Widget/assets/character-packs/gemini-star-v1/frames/idle.png" alt="星语猫娘">
+            <div class="mock-pet-hachimi-wrap" id="mock-pet-hachimi-wrap">
+              <span class="mock-twin-badge" id="mock-twin-badge">✦ 双子星在线</span>
+              <img id="mock-pet-hachimi" class="mock-pet-hachimi" src="../../Antigravity-Hachimi-Pet/plugin/app/dist/coopanion/whale/thumbs/astral.png" alt="哈基米">
             </div>
           </div>
 

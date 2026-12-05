@@ -105,6 +105,9 @@ test('sanitizeHubConfig accepts all 11 tabs including bettergravity, enhance & l
     assert.equal(sanitizeHubConfig({ activeTab: tab }).activeTab, tab);
   }
   assert.equal(sanitizeHubConfig({ activeTab: 'nonexistent-tab' }).activeTab, 'wallpaper');
+  assert.equal(sanitizeHubConfig({ hubTheme: 'light', navCompact: true }).hubTheme, 'light');
+  assert.equal(sanitizeHubConfig({ hubTheme: 'light', navCompact: true }).navCompact, true);
+  assert.equal(sanitizeHubConfig({ hubTheme: 'invalid' }).hubTheme, 'dark');
 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-tools-paths-'));
   const targetDir = path.join(home, '.antigravity-tools');
@@ -125,6 +128,7 @@ test('host profile capture, sanitize, merge restore, double-detach guard, and hu
     wallpaperEnabled: false,
     uiColorCustomEnabled: true,
     greetingsEnabled: true,
+    welcomeCardsEnabled: true,
     fontEnabled: true,
     translationEnabled: true,
     translationLang: 'ja',
@@ -147,7 +151,7 @@ test('host profile capture, sanitize, merge restore, double-detach guard, and hu
 
   const captured = captureHostProfile(skinBefore, labsBefore);
   assert.equal(hasActiveHostFeatures(captured), true);
-  assert.equal(countActiveHostFeatures(captured), 12);
+  assert.equal(countActiveHostFeatures(captured), 13);
   assert.equal(captured.labs.codeGalaxyEnabled, true);
 
   // Security gate: unconfirmed codeGalaxy cannot stay enabled in sanitized profile
@@ -155,10 +159,12 @@ test('host profile capture, sanitize, merge restore, double-detach guard, and hu
   assert.equal(spoofed.labs.codeGalaxyEnabled, false);
 
   // Persist detached state + profile in hub.json and reload
-  updateHubConfig({ skinEnabled: false, hostDetached: true, lastHostProfile: captured }, hubPath);
+  updateHubConfig({ skinEnabled: false, hostDetached: true, lastHostProfile: captured, hubTheme: 'light', navCompact: true }, hubPath);
   const reloaded = readHubConfig(hubPath);
   assert.equal(reloaded.hostDetached, true);
-  assert.equal(countActiveHostFeatures(reloaded.lastHostProfile), 12);
+  assert.equal(reloaded.hubTheme, 'light');
+  assert.equal(reloaded.navCompact, true);
+  assert.equal(countActiveHostFeatures(reloaded.lastHostProfile), 13);
   assert.deepEqual(reloaded.lastHostProfile.skin.activeCssThemes, ['builtin:catppuccin-turbo']);
 
   // Second detach while all host features are off must NOT produce an active profile (so caller retains previous memory)
@@ -174,9 +180,10 @@ test('host profile capture, sanitize, merge restore, double-detach guard, and hu
     { shaderEnabled: false },
     reloaded.lastHostProfile
   );
-  assert.equal(restoredCount, 12);
+  assert.equal(restoredCount, 13);
   assert.equal(skinPatch.enabled, true);
   assert.equal(skinPatch.greetingsEnabled, true);
+  assert.equal(skinPatch.welcomeCardsEnabled, true);
   assert.equal(skinPatch.fontEnabled, true);
   assert.equal(skinPatch.translationEnabled, true);
   assert.equal(skinPatch.translationLang, 'ja');

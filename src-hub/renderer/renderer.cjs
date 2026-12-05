@@ -23,6 +23,199 @@
   let lastSelectedRtsDistrict = '';
   let rpgFilterMode = 'all';
   let rollingGacha = false;
+  let previewAtmoRaf = 0;
+  let previewAtmoMode = 'off';
+  let previewAtmoLastTs = 0;
+  const previewAtmoParticles = [];
+
+  function stopPreviewAtmo() {
+    if (previewAtmoRaf) {
+      cancelAnimationFrame(previewAtmoRaf);
+      previewAtmoRaf = 0;
+    }
+    previewAtmoLastTs = 0;
+  }
+
+  function seedPreviewAtmo(mode) {
+    previewAtmoParticles.length = 0;
+    const n = mode === 'starlight' ? 24 : 20;
+    for (let i = 0; i < n; i++) {
+      previewAtmoParticles.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: 0.6 + Math.random() * 0.9,
+        speed: 0.4 + Math.random() * 0.6,
+        phase: Math.random() * Math.PI * 2,
+        rot: Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 0.03,
+      });
+    }
+  }
+
+  function drawPreviewAtmoFrame(ts) {
+    previewAtmoRaf = 0;
+    const canvas = $('preview-atmosphere');
+    if (!canvas || document.hidden || previewAtmoMode === 'off') return;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width || canvas.clientWidth || 640));
+    const h = Math.max(1, Math.round(rect.height || canvas.clientHeight || 480));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const dt = previewAtmoLastTs ? Math.min(0.05, Math.max(0.008, (ts - previewAtmoLastTs) / 1000)) : 0.016;
+    previewAtmoLastTs = ts;
+    ctx.clearRect(0, 0, w, h);
+    for (let i = 0; i < previewAtmoParticles.length; i++) {
+      const p = previewAtmoParticles[i];
+      if (previewAtmoMode === 'starlight') {
+        p.y -= dt * 0.022 * p.speed;
+        if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
+        const tw = 0.25 + 0.72 * (0.5 + 0.5 * Math.sin(ts * 0.003 + p.phase));
+        const px = p.x * w, py = p.y * h, rad = 2 + p.r * 2.2;
+        ctx.save();
+        ctx.globalAlpha = tw * 0.8;
+        ctx.fillStyle = i % 3 === 0 ? '#fde68a' : i % 3 === 1 ? '#e9d5ff' : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(px, py - rad * 1.6); ctx.lineTo(px + rad * 0.36, py - rad * 0.36);
+        ctx.lineTo(px + rad * 1.6, py); ctx.lineTo(px + rad * 0.36, py + rad * 0.36);
+        ctx.lineTo(px, py + rad * 1.6); ctx.lineTo(px - rad * 0.36, py + rad * 0.36);
+        ctx.lineTo(px - rad * 1.6, py); ctx.lineTo(px - rad * 0.36, py - rad * 0.36);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else if (previewAtmoMode === 'sakura') {
+        p.y += dt * 0.05 * p.speed;
+        p.x += dt * 0.018 + Math.sin(ts * 0.0015 + p.phase) * dt * 0.016;
+        p.rot += p.rotSpd;
+        if (p.y > 1.05) { p.y = -0.05; p.x = Math.random(); }
+        if (p.x > 1.05) p.x = -0.05;
+        ctx.save();
+        ctx.translate(p.x * w, p.y * h);
+        ctx.rotate(p.rot);
+        ctx.globalAlpha = 0.65;
+        ctx.fillStyle = i % 2 === 0 ? '#fbcfe8' : '#f9a8d4';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 4 + p.r * 3, 2.4 + p.r * 1.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (previewAtmoMode === 'snow') {
+        p.y += dt * 0.055 * p.speed;
+        p.x += Math.sin(ts * 0.0013 + p.phase) * dt * 0.015;
+        if (p.y > 1.05) { p.y = -0.04; p.x = Math.random(); }
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(p.x * w, p.y * h, 1.8 + p.r * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (previewAtmoMode === 'mint') {
+        p.y -= dt * 0.025 * p.speed;
+        if (p.y < -0.08) { p.y = 1.08; p.x = Math.random(); }
+        ctx.save();
+        ctx.globalAlpha = 0.18 + 0.14 * (0.5 + 0.5 * Math.sin(ts * 0.002 + p.phase));
+        ctx.fillStyle = i % 2 === 0 ? '#98e6cc' : '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(p.x * w, p.y * h, 6 + p.r * 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    if (!document.hidden && previewAtmoMode !== 'off') {
+      previewAtmoRaf = requestAnimationFrame(drawPreviewAtmoFrame);
+    }
+  }
+
+  function syncPreviewAtmo(mode) {
+    const valid = ['starlight', 'sakura', 'snow', 'mint'].includes(mode) ? mode : 'off';
+    const canvas = $('preview-atmosphere');
+    if (valid === 'off' || !canvas) {
+      previewAtmoMode = 'off';
+      stopPreviewAtmo();
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+        canvas.hidden = true;
+      }
+      return;
+    }
+    canvas.hidden = false;
+    if (previewAtmoMode !== valid || !previewAtmoParticles.length) {
+      previewAtmoMode = valid;
+      seedPreviewAtmo(valid);
+    }
+    if (!previewAtmoRaf && !document.hidden) {
+      previewAtmoRaf = requestAnimationFrame(drawPreviewAtmoFrame);
+    }
+  }
+
+  function parseHexRgb(hex) {
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return null;
+    return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  }
+  function rgbToHex(r, g, b) {
+    const c = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return '#' + c(r) + c(g) + c(b);
+  }
+  function mixRgb(rgb, targetRgb, t) {
+    return [
+      rgb[0] + (targetRgb[0] - rgb[0]) * t,
+      rgb[1] + (targetRgb[1] - rgb[1]) * t,
+      rgb[2] + (targetRgb[2] - rgb[2]) * t,
+    ];
+  }
+  function computeHubAccentTokens(rawHex, isLight) {
+    const rgb = parseHexRgb(rawHex) || (isLight ? [99, 102, 241] : [167, 139, 250]);
+    const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+    if (isLight) {
+      const strongRgb = lum > 0.56 ? mixRgb(rgb, [32, 26, 62], Math.min(0.62, (lum - 0.42) * 1.15)) : rgb;
+      const accentRgb = lum > 0.64 ? mixRgb(rgb, [32, 26, 62], 0.44) : rgb;
+      return {
+        accent: rgbToHex(...accentRgb),
+        strong: rgbToHex(...strongRgb),
+        soft: `rgba(${Math.round(strongRgb[0])},${Math.round(strongRgb[1])},${Math.round(strongRgb[2])},0.15)`,
+        border: `rgba(${Math.round(strongRgb[0])},${Math.round(strongRgb[1])},${Math.round(strongRgb[2])},0.42)`,
+      };
+    }
+    const accentRgb = lum < 0.36 ? mixRgb(rgb, [235, 226, 255], 0.45) : rgb;
+    const strongRgb = lum > 0.65 ? mixRgb(rgb, [46, 28, 92], (lum - 0.5) * 0.95) : (lum < 0.25 ? mixRgb(rgb, [139, 92, 246], 0.55) : rgb);
+    return {
+      accent: rgbToHex(...accentRgb),
+      strong: rgbToHex(...strongRgb),
+      soft: `rgba(${Math.round(accentRgb[0])},${Math.round(accentRgb[1])},${Math.round(accentRgb[2])},0.22)`,
+      border: `rgba(${Math.round(accentRgb[0])},${Math.round(accentRgb[1])},${Math.round(accentRgb[2])},0.45)`,
+    };
+  }
+
+  function applyHubThemeAndAccent(data) {
+    const hub = data?.hub || {};
+    const themeMode = hub.hubTheme === 'light' ? 'light' : 'dark';
+    const isLight = themeMode === 'light';
+    document.documentElement.dataset.hubTheme = themeMode;
+    document.querySelectorAll('[data-hub-theme-btn]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.hubThemeBtn === themeMode));
+    });
+    const rail = document.querySelector('.rail');
+    const compact = Boolean(hub.navCompact);
+    if (rail) rail.classList.toggle('nav-compact', compact);
+    const compactBtn = $('nav-compact-toggle');
+    if (compactBtn) {
+      compactBtn.setAttribute('aria-pressed', String(compact));
+      compactBtn.textContent = compact ? '全部' : '精简';
+    }
+    const s = data?.skin?.settings || {};
+    const pal = s.uiColorCustomEnabled
+      ? (isLight ? s.uiPalettes?.light : s.uiPalettes?.dark)
+      : data?.skin?.presets?.[s.uiPreset]?.[isLight ? 'light' : 'dark'] || data?.skin?.presets?.['dream-violet']?.[isLight ? 'light' : 'dark'];
+    const baseHex = pal?.accentColor || data?.skin?.presets?.[s.uiPreset]?.swatch || '#a78bfa';
+    const tok = computeHubAccentTokens(baseHex, isLight);
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--accent', tok.accent);
+    rootStyle.setProperty('--accent-strong', tok.strong);
+    rootStyle.setProperty('--accent-soft', tok.soft);
+    rootStyle.setProperty('--accent-border', tok.border);
+  }
 
   function openComposerConflictModal({ prompt, title, existingPreview, existingLength, onAppend, onReplace }) {
     const modal = $('composer-conflict-modal');
@@ -143,13 +336,19 @@
       const sw = document.createElement('span');
       sw.className = 'preset-swatch';
       sw.style.background = hex;
+      const textWrap = document.createElement('span');
+      textWrap.className = 'preset-text';
       const lbl = document.createElement('span');
       lbl.className = 'preset-label';
       lbl.textContent = preset.label;
+      const sub = document.createElement('span');
+      sub.className = 'preset-sub';
+      sub.textContent = preset.subtitle || hex;
+      textWrap.append(lbl, sub);
       const hexEl = document.createElement('span');
       hexEl.className = 'preset-hex';
       hexEl.textContent = hex;
-      btn.append(sw, lbl, hexEl);
+      btn.append(sw, textWrap, hexEl);
       btn.onclick = async () => {
         const next = await api.saveSkin({
           enabled: true,
@@ -826,8 +1025,12 @@
     mockApp.dataset.theme = previewTheme;
     mockApp.dataset.view = previewView;
 
-    $('mock-welcome').hidden = previewView !== 'welcome';
+    const showWelcome = previewView === 'welcome' || previewView === 'companion';
+    $('mock-welcome').hidden = !showWelcome;
     $('mock-chat').hidden = previewView !== 'chat';
+    if ($('mock-welcome-cards')) $('mock-welcome-cards').hidden = !(s.welcomeCardsEnabled || previewView === 'companion');
+    if ($('mock-companion-pets')) $('mock-companion-pets').hidden = previewView !== 'companion';
+    if ($('mock-sidebar-foot')) $('mock-sidebar-foot').hidden = previewView !== 'companion';
 
     // Media preview (image/GIF vs video)
     const imgEl = $('preview-img');
@@ -870,6 +1073,7 @@
     }
 
     $('preview-scrim').style.background = `rgba(18,13,30,${((s.scrim ?? 12) / 100).toFixed(2)})`;
+    syncPreviewAtmo(wallVisible ? (s.wallpaperAtmosphere || 'off') : 'off');
 
     // Palette preview
     const pal = s.uiColorCustomEnabled
@@ -878,6 +1082,17 @@
     const sA = Number(pal.sidebarAlpha ?? 96);
     const cA = Number(pal.composerAlpha ?? 72);
     const rA = Number(pal.readingAlpha ?? 78);
+    const vA = Number(pal.workspaceVeilAlpha ?? 0);
+
+    if ($('preview-veil')) {
+      if (vA <= 0 || !wallVisible) {
+        $('preview-veil').style.background = 'none';
+      } else {
+        const edge = hexToRgba(pal.workspaceBg, Math.min(60, vA));
+        const mid = hexToRgba(pal.workspaceBg, Math.max(2, Math.round(vA * 0.58)));
+        $('preview-veil').style.background = `radial-gradient(ellipse 88% 76% at 50% 45%, ${mid}, ${edge})`;
+      }
+    }
 
     mockApp.style.setProperty('--p-sidebar', hexToRgba(pal.sidebarBg, sA));
     mockApp.style.setProperty('--p-sidebar-blur', sA <= 0 ? 'none' : 'blur(14px)');
@@ -893,6 +1108,30 @@
       mockApp.style.color = pal.textColor;
     } else {
       mockApp.style.color = '';
+    }
+
+    // Companion dual pets preview
+    const catOn = data.hub?.catPetEnabled !== false;
+    const hachimiOn = data.hub?.hachimiPetEnabled !== false;
+    const catDock = data.cat?.settings?.dockLock || 'left';
+    if ($('mock-pet-cat')) {
+      $('mock-pet-cat').hidden = !catOn;
+      $('mock-pet-cat').dataset.dock = catDock;
+    }
+    if ($('mock-pet-hachimi-wrap')) {
+      $('mock-pet-hachimi-wrap').hidden = !hachimiOn;
+      const rawScheme = data.hachimi?.settings?.scheme || 'astral';
+      const thumbName = ['amber', 'arctic', 'astral', 'azure', 'crimson', 'emerald', 'obsidian', 'sakura'].includes(rawScheme) ? rawScheme : 'astral';
+      const targetSrc = `../../Antigravity-Hachimi-Pet/plugin/app/dist/coopanion/whale/thumbs/${thumbName}.png`;
+      if ($('mock-pet-hachimi') && $('mock-pet-hachimi').dataset.scheme !== thumbName) {
+        $('mock-pet-hachimi').dataset.scheme = thumbName;
+        $('mock-pet-hachimi').src = targetSrc;
+      }
+    }
+    const statusText = catOn && hachimiOn ? '✦ 双子星在线' : catOn ? '🐱 星语在线' : hachimiOn ? '🐳 哈基米在线' : '⏸ 双宠未开启';
+    if ($('mock-twin-badge')) $('mock-twin-badge').textContent = statusText;
+    if ($('mock-sidebar-foot-sub')) {
+      $('mock-sidebar-foot-sub').textContent = catOn && hachimiOn ? '星语 + 哈基米守护中' : catOn ? '星语守护中…' : hachimiOn ? '哈基米伴飞中…' : '双宠已暂停';
     }
 
     // Font preview
@@ -952,6 +1191,7 @@
     const s = data.skin.settings;
     const st = data.skin.status || {};
 
+    applyHubThemeAndAccent(data);
     $('version-badge').textContent = 'v' + (data.version || '0.5.6');
     ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
@@ -963,6 +1203,7 @@
     $('quick-skin').checked = Boolean(s.enabled);
     $('quick-cat').checked = Boolean(data.hub.catPetEnabled);
     $('quick-hachimi').checked = Boolean(data.hub.hachimiPetEnabled);
+    if ($('quick-glow')) $('quick-glow').checked = Boolean(data.labs?.composerGlowEnabled);
 
     // Tab 1: Wallpaper & Video
     $('skin-enabled').checked = Boolean(s.enabled);
@@ -982,6 +1223,8 @@
     $('opacity-out').textContent = (s.opacity ?? 55) + '%';
     $('scrim').value = s.scrim ?? 12;
     $('scrim-out').textContent = (s.scrim ?? 12) + '%';
+    const atmo = s.wallpaperAtmosphere || 'off';
+    document.querySelectorAll('[data-atmosphere]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.atmosphere === atmo)));
     document.querySelectorAll('[data-rotation-order]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rotationOrder === s.rotationOrder)));
     document.querySelectorAll('[data-video-advance]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.videoAdvance === s.carouselVideoAdvance)));
     document.querySelectorAll('[data-output-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.outputMode === s.outputMode)));
@@ -996,6 +1239,9 @@
     $('col-sidebarAlpha').value = activePal.sidebarAlpha;
     $('out-sidebarAlpha').textContent = activePal.sidebarAlpha + '%';
     $('col-workspaceBg').value = activePal.workspaceBg;
+    const veilPct = Number(activePal.workspaceVeilAlpha ?? 0);
+    if ($('col-workspaceVeilAlpha')) $('col-workspaceVeilAlpha').value = veilPct;
+    if ($('out-workspaceVeilAlpha')) $('out-workspaceVeilAlpha').textContent = veilPct + '%';
     $('col-composerBg').value = activePal.composerBg;
     $('col-composerAlpha').value = activePal.composerAlpha;
     $('out-composerAlpha').textContent = activePal.composerAlpha + '%';
@@ -1039,8 +1285,24 @@
     renderPromptCards(data.prompts, data.rpg?.equippedDetails?.foil?.foilStyle);
     renderCyberLabs(data);
 
-    // Tab 3: Greetings
+    // Tab 3: Greetings & Welcome Quick Cards / Daily Fortune
     $('greetings-enabled').checked = Boolean(s.greetingsEnabled);
+    if ($('welcome-cards-enabled')) $('welcome-cards-enabled').checked = Boolean(s.welcomeCardsEnabled);
+    const fortune = data.rpg?.lastFortune;
+    const claimedToday = Boolean(data.rpg?.todayFortuneClaimed);
+    if ($('daily-fortune-title')) {
+      $('daily-fortune-title').textContent = fortune
+        ? `🌸 ${fortune.rank} · ${fortune.headline}${claimedToday ? '（今日已签）' : ''}`
+        : '🌸 今日星语签文 · 等待抽取';
+    }
+    if ($('daily-fortune-body')) {
+      $('daily-fortune-body').textContent = fortune
+        ? `${fortune.advice} · 幸运标签：${fortune.luckyTag}`
+        : '每日可抽取一次星语猫娘运势签文，并领取代谢奖励 +20✦ 星尘！';
+    }
+    if ($('draw-fortune-btn')) {
+      $('draw-fortune-btn').textContent = claimedToday ? '🌸 查看今日签文（已领 +20✦）' : '🌸 抽取今日星语签文 (+20✦)';
+    }
     document.querySelectorAll('[data-greetings-order]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.greetingsOrder === s.greetingsOrder)));
     if (document.activeElement !== $('greetings-textarea')) {
       $('greetings-textarea').value = (s.greetingsList || []).join('\n');
@@ -1127,6 +1389,7 @@
       const lock = cs.dockLock || '';
       $('cat-dock-left')?.setAttribute('aria-pressed', String(lock === 'left'));
       $('cat-dock-right')?.setAttribute('aria-pressed', String(lock === 'right'));
+      $('cat-dock-composer')?.setAttribute('aria-pressed', String(lock === 'composer'));
       if ($('cat-undock')) $('cat-undock').disabled = !lock;
       if ($('cat-dock-lock-note')) {
         $('cat-dock-lock-note').textContent =
@@ -1134,7 +1397,9 @@
             ? '📌 当前已永久停靠左下角，不会乱动（点“取消停靠”后恢复 5~10 分钟轻度移动）'
             : lock === 'right'
               ? '📌 当前已永久停靠右下角，不会乱动（点“取消停靠”后恢复 5~10 分钟轻度移动）'
-              : '🐾 当前未停靠锁定：每 5~10 分钟自由轻度移动一次，且始终位于任务栏上方';
+              : lock === 'composer'
+                ? '📌 当前已锁定趴在输入框上沿（贴合宿主输入框并自动钳制在任务栏上方，轻戳猫耳可触发彩蛋）'
+                : '🐾 当前未停靠锁定：每 5~10 分钟自由轻度移动一次，且始终位于任务栏上方';
       }
     }
     const act = data.cat?.agentActivity;
@@ -1234,10 +1499,31 @@
     }
   }
 
-  // Quick switches
+  // Quick switches & Hub dual theme / nav compact controls
+  document.querySelectorAll('[data-hub-theme-btn]').forEach((b) => {
+    b.onclick = async () => {
+      const next = await api.saveHubPrefs({ hubTheme: b.dataset.hubThemeBtn });
+      applyState(next);
+      toast(b.dataset.hubThemeBtn === 'light' ? '已切换至「晨光晴空」柔光主控台' : '已切换至「星月夜语」深色主控台');
+    };
+  });
+  if ($('nav-compact-toggle')) {
+    $('nav-compact-toggle').onclick = async () => {
+      const nextCompact = !Boolean(state?.hub?.navCompact);
+      const next = await api.saveHubPrefs({ navCompact: nextCompact });
+      applyState(next);
+      toast(nextCompact ? '已收起次要菜单（精简高频视图）' : '已展开全部 11 项功能菜单');
+    };
+  }
   $('quick-skin').onchange = (e) => handleMasterSkinToggle(e.target.checked);
   $('quick-cat').onchange = async (e) => applyState(await api.toggleCat(e.target.checked));
   $('quick-hachimi').onchange = async (e) => applyState(await api.toggleHachimi(e.target.checked));
+  if ($('quick-glow')) {
+    $('quick-glow').onchange = async (e) => {
+      applyState(await api.saveLabs({ composerGlowEnabled: e.target.checked }));
+      toast(e.target.checked ? '🌈 已开启输入框流光光晕' : '已关闭输入框流光光晕');
+    };
+  }
 
   // Tab 1 bindings
   $('skin-enabled').onchange = (e) => handleMasterSkinToggle(e.target.checked);
@@ -1298,6 +1584,13 @@
     $('scrim-out').textContent = e.target.value + '%';
     saveSkinDebounced({ scrim: Number(e.target.value) });
   };
+  document.querySelectorAll('[data-atmosphere]').forEach((b) => {
+    b.onclick = async () => {
+      const mode = b.dataset.atmosphere || 'off';
+      applyState(await api.saveSkin({ wallpaperAtmosphere: mode }));
+      toast(mode === 'off' ? '已关闭壁纸动态氛围叠层' : `已开启氛围叠层：${b.textContent.trim()}`);
+    };
+  });
 
   // Drag preview to pan wallpaper
   const stage = $('preview-stage');
@@ -1348,12 +1641,56 @@
   for (const id of ['sidebarBg', 'workspaceBg', 'composerBg', 'readingBg', 'accentColor', 'textColor']) {
     $('col-' + id).oninput = (e) => updatePaletteField(id, e.target.value);
   }
-  for (const id of ['sidebarAlpha', 'composerAlpha', 'readingAlpha']) {
+  for (const id of ['sidebarAlpha', 'workspaceVeilAlpha', 'composerAlpha', 'readingAlpha']) {
+    if (!$('col-' + id)) continue;
     $('col-' + id).oninput = (e) => {
       $('out-' + id).textContent = e.target.value + '%';
       updatePaletteField(id, Number(e.target.value));
     };
   }
+  async function applyTexturePreset(kind) {
+    if (!state) return;
+    const nextPalettes = {
+      dark: { ...state.skin.settings.uiPalettes.dark },
+      light: { ...state.skin.settings.uiPalettes.light },
+    };
+    let outputMode = state.skin.settings.outputMode;
+    let label = '';
+    if (kind === 'pure') {
+      for (const m of ['dark', 'light']) {
+        nextPalettes[m].sidebarAlpha = 0;
+        nextPalettes[m].workspaceVeilAlpha = 0;
+        nextPalettes[m].composerAlpha = 0;
+        nextPalettes[m].readingAlpha = 0;
+      }
+      outputMode = 'transparent';
+      label = '极致全透 (0%)';
+    } else if (kind === 'mist') {
+      for (const m of ['dark', 'light']) {
+        nextPalettes[m].sidebarAlpha = 82;
+        nextPalettes[m].workspaceVeilAlpha = 24;
+        nextPalettes[m].composerAlpha = 86;
+        nextPalettes[m].readingAlpha = 84;
+      }
+      outputMode = 'glass';
+      label = '晨光柔雾';
+    } else if (kind === 'frost') {
+      for (const m of ['dark', 'light']) {
+        nextPalettes[m].sidebarAlpha = 92;
+        nextPalettes[m].workspaceVeilAlpha = 14;
+        nextPalettes[m].composerAlpha = 74;
+        nextPalettes[m].readingAlpha = 80;
+      }
+      outputMode = 'glass';
+      label = '赛博磨砂';
+    }
+    const next = await api.saveSkin({ enabled: true, uiColorCustomEnabled: true, uiPalettes: nextPalettes, outputMode });
+    applyState(next);
+    toast('已应用质感预设：' + label);
+  }
+  if ($('texture-preset-pure')) $('texture-preset-pure').onclick = () => applyTexturePreset('pure');
+  if ($('texture-preset-mist')) $('texture-preset-mist').onclick = () => applyTexturePreset('mist');
+  if ($('texture-preset-frost')) $('texture-preset-frost').onclick = () => applyTexturePreset('frost');
   $('col-textColorEnabled').onchange = (e) => updatePaletteField('textColorEnabled', e.target.checked);
   $('reset-colors').onclick = async () => {
     if (!state) return;
@@ -1763,8 +2100,24 @@
     toast('已恢复默认提示词卡片');
   };
 
-  // Tab 3: Greetings
+  // Tab 3: Greetings & Welcome Quick Cards / Daily Fortune
   $('greetings-enabled').onchange = async (e) => applyState(await api.saveSkin({ greetingsEnabled: e.target.checked }));
+  if ($('welcome-cards-enabled')) {
+    $('welcome-cards-enabled').onchange = async (e) => {
+      applyState(await api.saveSkin({ welcomeCardsEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启新会话欢迎页 3 张快捷启动卡' : '已隐藏欢迎页快捷启动卡');
+    };
+  }
+  if ($('draw-fortune-btn')) {
+    $('draw-fortune-btn').onclick = async () => {
+      const res = await api.drawDailyFortune();
+      if (res) applyState(res);
+      const fRes = res?.fortuneResult;
+      if (fRes?.ok && fRes.fortune) {
+        toast(fRes.alreadyClaimed ? `🌸 今日星语：${fRes.fortune.headline}` : `🌸 今日运势 [${fRes.fortune.rank}] · 领取 +${fRes.gained}✦ 星尘！`);
+      }
+    };
+  }
   document.querySelectorAll('[data-greetings-order]').forEach((b) => {
     b.onclick = async () => applyState(await api.saveSkin({ greetingsOrder: b.dataset.greetingsOrder }));
   });
@@ -1893,6 +2246,7 @@
   };
   $('cat-dock-left').onclick = async () => applyState(await api.catCommand('dock-left'));
   $('cat-dock-right').onclick = async () => applyState(await api.catCommand('dock-right'));
+  if ($('cat-dock-composer')) $('cat-dock-composer').onclick = async () => applyState(await api.catCommand('dock-composer'));
   $('cat-undock').onclick = async () => applyState(await api.catCommand('undock'));
   $('cat-reset').onclick = async () => applyState(await api.catCommand('reset'));
   $('cat-react').onclick = () => api.catCommand('preview-reaction');
@@ -1946,6 +2300,11 @@
     };
   }
   $('sys-quit').onclick = () => api.systemAction('quit');
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopPreviewAtmo();
+    else if (state) syncPreviewAtmo(state.skin?.settings?.wallpaperEnabled !== false ? (state.skin?.settings?.wallpaperAtmosphere || 'off') : 'off');
+  });
 
   api.subscribe((next) => {
     applyState(next);
