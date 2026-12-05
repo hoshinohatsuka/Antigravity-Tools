@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('toolsApi', {
   hachimiCommand: (cmd) => ipcRenderer.invoke('tools:hachimi-command', cmd),
   copyCompact: (customText) => ipcRenderer.invoke('tools:copy-compact', customText),
   syncPlugin: () => ipcRenderer.invoke('tools:sync-plugin'),
+  detachHost: () => ipcRenderer.invoke('tools:host-detach'),
+  restoreHost: () => ipcRenderer.invoke('tools:host-restore'),
   systemAction: (action) => ipcRenderer.invoke('tools:system-action', action),
   subscribe: (cb) => {
     const handler = (_e, data) => cb(data);

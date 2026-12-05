@@ -458,7 +458,7 @@
           </div>
           <div class="composer-glow-box">
             <label class="toggle compact"><span>🌈 项目输入框四周谷歌彩色流光光晕 <small class="badge vid">深浅双模自适应</small></span><input type="checkbox" id="labs-composer-glow"></label>
-            <p class="hint" style="margin:2px 0 6px">在 Antigravity 项目窗口提示词输入框四周散发类似 Google / Gemini 的细腻四色流光光晕（不遮挡打字与按键，后台休眠零开销）。</p>
+            <p class="hint" style="margin:2px 0 6px">在 Antigravity 项目窗口提示词输入框散发由内而外流动的 Google / Gemini 彩色流光光晕（不遮挡打字与按键，后台休眠零开销）。</p>
             <div class="segmented" style="margin-bottom:6px">
               <button type="button" data-glow-style="google" aria-pressed="true">Google 四色</button>
               <button type="button" data-glow-style="gemini" aria-pressed="false">Gemini 星紫青</button>
@@ -601,8 +601,10 @@
           <p class="hint">统一配置目录：<code id="sys-data-dir">~/.antigravity-tools</code></p>
           <p class="hint" id="sys-migrate-info"></p>
           <p class="hint">许可证：AGPL-3.0-or-later（保留原项目 MIT 声明与第三方归因）。</p>
-          <div class="row" style="margin-top:10px">
-            <button id="sys-disable-skin" class="btn">关闭皮肤并还原宿主</button>
+          <p class="hint" id="sys-host-memory-note">取消绑定并还原宿主时，会自动记住当前已开启的功能配置。</p>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap">
+            <button id="sys-disable-skin" class="btn">取消绑定并还原宿主</button>
+            <button id="sys-restore-host" class="btn-primary" disabled>🔗 重新绑定并恢复上次配置</button>
             <button id="sys-quit" class="btn-danger">全部退出 Antigravity-tools</button>
           </div>
         </div>

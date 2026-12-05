@@ -482,7 +482,7 @@ test('installTheme dynamically follows dark/light theme toggles, applies dual pa
  assert.equal(root.style.getPropertyValue('--background'),'');
 });
 
-test('all 15 UI theme presets (including 11 new presets) expose exact swatches, valid dark/light palettes, and persist cleanly',()=>{
+test('all 17 UI theme presets (including sakura-snow-cream & mint-milk-cat) expose exact swatches, valid dark/light palettes, and persist cleanly',()=>{
  const {DreamSkinSettings,UI_PRESETS}=require('../src/domain/settings.cjs');
  const expected=[
   ['rose','玫瑰','#9f6172'],
@@ -496,8 +496,10 @@ test('all 15 UI theme presets (including 11 new presets) expose exact swatches, 
   ['aquamarine','蓝晶色','#7fffd4'],
   ['sky-blue','天蓝色','#a0d8ef'],
   ['lavender','薰衣草色','#b57edc'],
+  ['sakura-snow-cream','樱雪奶霜','#f9c6d8'],
+  ['mint-milk-cat','薄荷奶猫','#98e6cc'],
  ];
- assert.equal(Object.keys(UI_PRESETS).length,15);
+ assert.equal(Object.keys(UI_PRESETS).length,17);
  for(const [id,label,swatch] of expected){
   const preset=UI_PRESETS[id];
   assert.ok(preset,`preset ${id} must exist`);
@@ -1236,22 +1238,32 @@ test("comprehensive Settings translation, light/dark composer popover adaptation
  const popAfter=win.document.getElementById('agy-tools-composer-pop');
  assert.ok(popAfter.querySelector('.agy-pop-warn'),'popover must show inline conflict bar instead of overwriting');
 
- // 4. Google Rainbow Composer Glow mounted + cleaned up on destroy
+ // 4. Google Rainbow Composer Glow (inside-out conic aura ::before + rim ::after) mounted + cleaned up on destroy
  assert.equal(docEl.classList.contains('agy-composer-glow-on'),true);
  assert.equal(composerBox.hasAttribute('data-agy-composer-glow'),true);
+ assert.ok(baseStyle.textContent.includes('[data-agy-composer-glow][data-agy-composer-glow]::before'));
+ assert.ok(baseStyle.textContent.includes('isolation: isolate'));
+ assert.ok(baseStyle.textContent.includes('overflow: visible'));
+ assert.ok(baseStyle.textContent.includes('[data-agy-composer-glow][data-agy-composer-glow]::after'));
+ assert.equal(baseStyle.textContent.includes('agy-google-bloom-orbit'),false);
+ assert.notEqual(docEl.style.getPropertyValue('--agy-glow-aura-op'),'');
+ assert.notEqual(docEl.style.getPropertyValue('--agy-glow-aura-op-light'),'');
  win.__agyDreamSkinV2.destroy();
  assert.equal(docEl.classList.contains('agy-composer-glow-on'),false);
  assert.equal(composerBox.hasAttribute('data-agy-composer-glow'),false);
+ assert.equal(docEl.style.getPropertyValue('--agy-glow-aura-op'),'');
+ assert.equal(docEl.style.getPropertyValue('--agy-glow-aura-op-light'),'');
  assert.equal(refs['Manage your notification preferences.'].textContent,'Manage your notification preferences.');
  assert.equal(opt.textContent,'Sound');
 });
 
 
-test("Settings translation covers all screenshot tabs, multi-sentence quotas and keeps proper nouns",()=>{
+test("Settings translation covers all screenshot tabs (Account, Shortcuts, Appearance, Browser), multi-sentence quotas and keeps proper nouns",()=>{
  const {buildTranslationPayload,translateText}=require("../src/domain/i18n-catalog.cjs");
  for(const lang of ["zh-CN","zh-TW","ja","ko"]){
   const pl=buildTranslationPayload(lang);
   assert.equal(translateText("Background",pl),lang==="ko"?"배경":"背景");
+  assert.ok(translateText("Themes",pl));
   assert.ok(translateText("Code Preview ›",pl)?.endsWith(" ›"));
   assert.ok(translateText("Advanced Settings ›",pl)?.endsWith(" ›"));
   assert.ok(translateText("Five Hour Limit Remaining",pl));
@@ -1260,13 +1272,33 @@ test("Settings translation covers all screenshot tabs, multi-sentence quotas and
   assert.ok(translateText("Change…",pl));
   assert.ok(translateText("Browser actuation rules",pl));
   assert.ok(translateText("Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens.",pl));
+  // Account page (Image 2)
+  assert.ok(translateText("Manage your plan, credentials, and general preferences.",pl));
+  assert.ok(translateText("Enable telemetry",pl));
+  assert.ok(translateText("When toggled on, Antigravity collects usage data to help Google enhance performance and features.",pl));
+  assert.ok(translateText("Marketing emails",pl));
+  assert.ok(translateText("Receive product updates, tips, and promotions from Google Antigravity via email.",pl));
+  assert.ok(translateText("Email",pl));
+  assert.ok(translateText("Remote Agents Data",pl));
+  assert.ok(translateText("Delete all Remote Agents data",pl));
+  assert.ok(translateText("Permanently delete your remote conversations, projects, scheduled tasks, connected plugins and settings. Data in the desktop app and your Google account are not affected.",pl));
+  assert.ok(translateText("Delete All Data",pl));
+  // Keyboard Shortcuts page (Image 3)
+  assert.ok(translateText("Select Previous Conversation",pl));
+  assert.ok(translateText("Select Next Conversation",pl));
+  assert.ok(translateText("Move Conversation Up",pl));
+  assert.ok(translateText("Move Conversation Down",pl));
+  assert.ok(translateText("Previous Side Panel Tab",pl));
+  assert.ok(translateText("Next Side Panel Tab",pl));
+  assert.ok(translateText("Open Keyboard Shortcuts",pl));
  }
  const zh=buildTranslationPayload("zh-CN");
  const quotaTwo=translateText("You have hit your weekly limit, it refreshes in 2 days, 22 hours. If on a supported paid plan, you can use AI credits in the interim or upgrade to a higher tier.",zh);
  assert.match(quotaTwo,/2 天 22 小时/);
  assert.match(quotaTwo,/AI 积分抵扣/);
  assert.equal(/[a-z]{4,}/i.test(quotaTwo.replace(/AI/g,"")),false,"both sentences must be translated");
- for(const noun of ["Antigravity","Google Sans","Turbo","Gemini 4 Neon Experimental"]){
+ assert.equal(translateText("Claude and GPT models",zh),"Claude 和 GPT 模型额度");
+ for(const noun of ["Antigravity","Google","Google AI Ultra","Gemini","Claude","GPT","BetterGravity","Google Sans","Turbo","Gemini 4 Neon Experimental"]){
   assert.equal(translateText(noun,zh),null);
  }
 });
@@ -1411,4 +1443,34 @@ test("HostController.insertPromptToHost escalates append & replace via CDP Input
  const failRes=await hc.insertPromptToHost("wont land",{mode:"replace"});
  assert.equal(failRes.ok,false);
  assert.equal(failRes.reason,"insert-verification-failed");
+});
+
+test("HostController clears pushedFontKeys on detach and re-streams bundled fonts when rebinding same host window",async()=>{
+ let hostState={themed:false,loadedFontKey:null};
+ let fontCommitCount=0;
+ const client={
+  closed:false,
+  async evaluate(expression){
+   if(expression.startsWith("({ready:"))return {...hostState};
+   if(expression.startsWith("(async function installTheme")){
+    const p=JSON.parse(expression.slice(expression.lastIndexOf(")({")+2,-1));
+    hostState={...hostState,themed:true,owner:p.owner};
+    return {applied:true,loadedFontKey:hostState.loadedFontKey};
+   }
+   if(expression.includes("beginFontChunk")||expression.includes("pushFontChunk"))return true;
+   if(expression.includes("commitFontChunk")){fontCommitCount++;hostState.loadedFontKey="pushed";return true;}
+   if(expression.includes("destroy()")){hostState={themed:false,loadedFontKey:null};return null;}
+   return null;
+  },
+  close(){this.closed=true;}
+ };
+ const hc=new HostController(new DreamSkinThemeLoader(),()=>{},{discover:async()=>({target:{webSocketDebuggerUrl:"ws://127.0.0.1:1/test"}}),createClient:()=>client});
+ await hc.update({enabled:false,fontEnabled:true,fontPreset:"jetbrains-mono"});
+ assert.equal(fontCommitCount,1);
+ await hc.update({enabled:false,fontEnabled:false});
+ assert.equal(hostState.themed,false);
+ assert.equal(hc.pushedFontKeys.size,0);
+ await hc.update({enabled:false,fontEnabled:true,fontPreset:"jetbrains-mono"});
+ assert.equal(fontCommitCount,2,"re-enabling font after detach must re-push font chunks into fresh DOM");
+ await hc.stop();
 });

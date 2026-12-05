@@ -4,7 +4,17 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { ensureToolsDataDir, readHubConfig, updateHubConfig, sanitizeHubConfig } = require('../src-hub/migration.cjs');
+const {
+  ensureToolsDataDir,
+  readHubConfig,
+  updateHubConfig,
+  sanitizeHubConfig,
+  sanitizeHostProfile,
+  captureHostProfile,
+  countActiveHostFeatures,
+  hasActiveHostFeatures,
+  mergeRestoredProfile,
+} = require('../src-hub/migration.cjs');
 const { buildIcons } = require('../tools/build-icons.cjs');
 
 test('ensureToolsDataDir migrates legacy skin, cat-widget, and hachimi settings non-destructively and idempotently', () => {
@@ -104,4 +114,75 @@ test('sanitizeHubConfig accepts all 11 tabs including bettergravity, enhance & l
   assert.equal(res.cyberLabsPath, path.join(targetDir, 'cyber-labs.json'));
   assert.equal(res.stardustPath, path.join(targetDir, 'stardust-rpg.json'));
   assert.ok(fs.existsSync(res.themesDir));
+});
+
+test('host profile capture, sanitize, merge restore, double-detach guard, and hub.json persistence work reliably', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-tools-profile-'));
+  const hubPath = path.join(tmp, 'hub.json');
+
+  const skinBefore = {
+    enabled: true,
+    wallpaperEnabled: false,
+    uiColorCustomEnabled: true,
+    greetingsEnabled: true,
+    fontEnabled: true,
+    translationEnabled: true,
+    translationLang: 'ja',
+    activeCssThemes: ['builtin:catppuccin-turbo'],
+    willowMaxWidthEnabled: true,
+    willowTopAccentLine: false,
+    willowSlimScrollbar: true,
+    timelineRailEnabled: true,
+    composerQuickBtnEnabled: false,
+  };
+  const labsBefore = {
+    shaderEnabled: true,
+    pixelRtsEnabled: false,
+    pixelRtsExpanded: false,
+    petParkourEnabled: true,
+    codeGalaxyEnabled: true,
+    codeGalaxyConfirmed: true,
+    composerGlowEnabled: true,
+  };
+
+  const captured = captureHostProfile(skinBefore, labsBefore);
+  assert.equal(hasActiveHostFeatures(captured), true);
+  assert.equal(countActiveHostFeatures(captured), 12);
+  assert.equal(captured.labs.codeGalaxyEnabled, true);
+
+  // Security gate: unconfirmed codeGalaxy cannot stay enabled in sanitized profile
+  const spoofed = sanitizeHostProfile({ labs: { codeGalaxyEnabled: true, codeGalaxyConfirmed: false } });
+  assert.equal(spoofed.labs.codeGalaxyEnabled, false);
+
+  // Persist detached state + profile in hub.json and reload
+  updateHubConfig({ skinEnabled: false, hostDetached: true, lastHostProfile: captured }, hubPath);
+  const reloaded = readHubConfig(hubPath);
+  assert.equal(reloaded.hostDetached, true);
+  assert.equal(countActiveHostFeatures(reloaded.lastHostProfile), 12);
+  assert.deepEqual(reloaded.lastHostProfile.skin.activeCssThemes, ['builtin:catppuccin-turbo']);
+
+  // Second detach while all host features are off must NOT produce an active profile (so caller retains previous memory)
+  const emptyCandidate = captureHostProfile(
+    { enabled: false, translationEnabled: false, activeCssThemes: [] },
+    { shaderEnabled: false, composerGlowEnabled: false }
+  );
+  assert.equal(hasActiveHostFeatures(emptyCandidate), false);
+
+  // If user manually turned on composerQuickBtnEnabled while detached, restore preserves both old & new
+  const { skinPatch, labsPatch, restoredCount } = mergeRestoredProfile(
+    { enabled: false, composerQuickBtnEnabled: true, translationLang: 'off', activeCssThemes: ['builtin:midnight'] },
+    { shaderEnabled: false },
+    reloaded.lastHostProfile
+  );
+  assert.equal(restoredCount, 12);
+  assert.equal(skinPatch.enabled, true);
+  assert.equal(skinPatch.greetingsEnabled, true);
+  assert.equal(skinPatch.fontEnabled, true);
+  assert.equal(skinPatch.translationEnabled, true);
+  assert.equal(skinPatch.translationLang, 'ja');
+  assert.equal(skinPatch.composerQuickBtnEnabled, true);
+  assert.deepEqual(skinPatch.activeCssThemes.sort(), ['builtin:catppuccin-turbo', 'builtin:midnight']);
+  assert.equal(labsPatch.shaderEnabled, true);
+  assert.equal(labsPatch.composerGlowEnabled, true);
+  assert.equal(labsPatch.codeGalaxyEnabled, true);
 });

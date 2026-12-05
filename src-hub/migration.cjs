@@ -9,7 +9,152 @@ const DEFAULT_HUB_CONFIG = {
   hachimiPetEnabled: true,
   activeTab: 'wallpaper',
   autoOpenHubOnLaunch: true,
+  hostDetached: false,
+  lastHostProfile: null,
 };
+
+const HOST_PROFILE_SKIN_BOOL_KEYS = [
+  'enabled',
+  'wallpaperEnabled',
+  'uiColorCustomEnabled',
+  'greetingsEnabled',
+  'fontEnabled',
+  'translationEnabled',
+  'willowMaxWidthEnabled',
+  'willowTopAccentLine',
+  'willowSlimScrollbar',
+  'timelineRailEnabled',
+  'composerQuickBtnEnabled',
+];
+
+const HOST_PROFILE_LABS_BOOL_KEYS = [
+  'shaderEnabled',
+  'pixelRtsEnabled',
+  'pixelRtsExpanded',
+  'petParkourEnabled',
+  'codeGalaxyEnabled',
+  'codeGalaxyConfirmed',
+  'composerGlowEnabled',
+];
+
+const VALID_PROFILE_LANGS = new Set(['off', 'zh-CN', 'zh-TW', 'ja', 'ko']);
+
+function sanitizeProfileCssThemes(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of list) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!/^(builtin|user):[^/\\]+$/.test(trimmed)) continue;
+    if (trimmed.includes('..')) continue;
+    if (seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= 32) break;
+  }
+  return out;
+}
+
+function sanitizeHostProfile(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const rawSkin = input.skin && typeof input.skin === 'object' ? input.skin : {};
+  const rawLabs = input.labs && typeof input.labs === 'object' ? input.labs : {};
+  const skin = {};
+  for (const k of HOST_PROFILE_SKIN_BOOL_KEYS) {
+    const defVal = k === 'wallpaperEnabled' || k === 'uiColorCustomEnabled';
+    skin[k] = bool(rawSkin[k], defVal);
+  }
+  skin.translationLang = VALID_PROFILE_LANGS.has(rawSkin.translationLang) ? rawSkin.translationLang : 'zh-CN';
+  skin.activeCssThemes = sanitizeProfileCssThemes(rawSkin.activeCssThemes);
+
+  const labs = {};
+  for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
+    labs[k] = bool(rawLabs[k], false);
+  }
+  if (labs.codeGalaxyEnabled && !labs.codeGalaxyConfirmed) {
+    labs.codeGalaxyEnabled = false;
+  }
+
+  let savedAt = null;
+  if (typeof input.savedAt === 'string' && input.savedAt.trim()) {
+    const t = Date.parse(input.savedAt);
+    if (Number.isFinite(t)) savedAt = new Date(t).toISOString();
+  }
+
+  return { savedAt, skin, labs };
+}
+
+function captureHostProfile(skinData = {}, labsData = {}) {
+  return sanitizeHostProfile({
+    savedAt: new Date().toISOString(),
+    skin: skinData || {},
+    labs: labsData || {},
+  });
+}
+
+function countActiveHostFeatures(profile) {
+  const p = sanitizeHostProfile(profile);
+  if (!p) return 0;
+  let count = 0;
+  if (p.skin.enabled) count++;
+  if (p.skin.greetingsEnabled) count++;
+  if (p.skin.fontEnabled) count++;
+  if (p.skin.translationEnabled && p.skin.translationLang !== 'off') count++;
+  if (p.skin.activeCssThemes.length > 0) count++;
+  if (p.skin.willowMaxWidthEnabled) count++;
+  if (p.skin.willowTopAccentLine) count++;
+  if (p.skin.willowSlimScrollbar) count++;
+  if (p.skin.timelineRailEnabled) count++;
+  if (p.skin.composerQuickBtnEnabled) count++;
+  if (p.labs.shaderEnabled) count++;
+  if (p.labs.pixelRtsEnabled) count++;
+  if (p.labs.petParkourEnabled) count++;
+  if (p.labs.codeGalaxyEnabled && p.labs.codeGalaxyConfirmed) count++;
+  if (p.labs.composerGlowEnabled) count++;
+  return count;
+}
+
+function hasActiveHostFeatures(profile) {
+  return countActiveHostFeatures(profile) > 0;
+}
+
+function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, options = {}) {
+  const p = sanitizeHostProfile(profile);
+  const skinPatch = {};
+  const labsPatch = {};
+  if (!p) {
+    if (options.forceSkinEnabled) skinPatch.enabled = true;
+    return { skinPatch, labsPatch, restoredCount: 0 };
+  }
+
+  for (const k of HOST_PROFILE_SKIN_BOOL_KEYS) {
+    skinPatch[k] = Boolean(curSkin[k] || p.skin[k]);
+  }
+  if (options.forceSkinEnabled) skinPatch.enabled = true;
+
+  const curLang = VALID_PROFILE_LANGS.has(curSkin.translationLang) ? curSkin.translationLang : 'off';
+  skinPatch.translationLang = curLang !== 'off' ? curLang : p.skin.translationLang;
+
+  const mergedThemes = sanitizeProfileCssThemes([
+    ...(Array.isArray(curSkin.activeCssThemes) ? curSkin.activeCssThemes : []),
+    ...p.skin.activeCssThemes,
+  ]);
+  skinPatch.activeCssThemes = mergedThemes;
+
+  for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
+    labsPatch[k] = Boolean(curLabs[k] || p.labs[k]);
+  }
+  if (labsPatch.codeGalaxyEnabled && !labsPatch.codeGalaxyConfirmed) {
+    labsPatch.codeGalaxyEnabled = false;
+  }
+
+  return {
+    skinPatch,
+    labsPatch,
+    restoredCount: countActiveHostFeatures(p),
+  };
+}
 
 function sanitizeHubConfig(input = {}) {
   const tabs = new Set(['wallpaper', 'colors', 'bettergravity', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']);
@@ -19,6 +164,8 @@ function sanitizeHubConfig(input = {}) {
     hachimiPetEnabled: bool(input.hachimiPetEnabled, DEFAULT_HUB_CONFIG.hachimiPetEnabled),
     activeTab: tabs.has(input.activeTab) ? input.activeTab : DEFAULT_HUB_CONFIG.activeTab,
     autoOpenHubOnLaunch: bool(input.autoOpenHubOnLaunch, DEFAULT_HUB_CONFIG.autoOpenHubOnLaunch),
+    hostDetached: bool(input.hostDetached, DEFAULT_HUB_CONFIG.hostDetached),
+    lastHostProfile: sanitizeHostProfile(input.lastHostProfile),
   };
 }
 
@@ -134,6 +281,13 @@ function ensureToolsDataDir(options = {}) {
 
 module.exports = {
   DEFAULT_HUB_CONFIG,
+  HOST_PROFILE_SKIN_BOOL_KEYS,
+  HOST_PROFILE_LABS_BOOL_KEYS,
+  sanitizeHostProfile,
+  captureHostProfile,
+  countActiveHostFeatures,
+  hasActiveHostFeatures,
+  mergeRestoredProfile,
   sanitizeHubConfig,
   readHubConfig,
   updateHubConfig,

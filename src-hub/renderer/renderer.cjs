@@ -1171,6 +1171,24 @@
       Array.isArray(data.migratedFrom) && data.migratedFrom.length
         ? `已自动无损导入旧版配置：${data.migratedFrom.join('、')}`
         : '所有设置与用量均集中保存在 ~/.antigravity-tools。';
+    const hm = data.hostMemory || {};
+    const restoreBtn = $('sys-restore-host');
+    const memoryNote = $('sys-host-memory-note');
+    if (restoreBtn) {
+      restoreBtn.disabled = !hm.hasProfile;
+      restoreBtn.textContent = hm.hasProfile
+        ? `🔗 重新绑定并恢复上次配置（${hm.rememberedCount} 项）`
+        : '🔗 重新绑定并恢复上次配置';
+    }
+    if (memoryNote) {
+      if (hm.detached && hm.hasProfile) {
+        memoryNote.textContent = `📌 当前已取消绑定宿主，已记住上次开启的 ${hm.rememberedCount} 项功能配置（再次开启总开关或点击下方按钮即可一键恢复）。`;
+      } else if (hm.hasProfile) {
+        memoryNote.textContent = `💾 已保存最近一次宿主配置记忆（${hm.rememberedCount} 项功能），随时支持无损切换。`;
+      } else {
+        memoryNote.textContent = '取消绑定并还原宿主时，会自动记住当前已开启的功能配置（壁纸、配色、字体、翻译、流光等细节设置始终保留）。';
+      }
+    }
 
     renderPreview(data);
   }
@@ -1208,13 +1226,21 @@
     };
   });
 
+  async function handleMasterSkinToggle(checked) {
+    const next = await api.saveSkin({ enabled: checked });
+    applyState(next);
+    if (next?.hostMemoryResult?.action === 'auto-restore' && next.hostMemoryResult.restoredCount > 0) {
+      toast(`已重新绑定宿主并恢复 ${next.hostMemoryResult.restoredCount} 项功能配置`);
+    }
+  }
+
   // Quick switches
-  $('quick-skin').onchange = async (e) => applyState(await api.saveSkin({ enabled: e.target.checked }));
+  $('quick-skin').onchange = (e) => handleMasterSkinToggle(e.target.checked);
   $('quick-cat').onchange = async (e) => applyState(await api.toggleCat(e.target.checked));
   $('quick-hachimi').onchange = async (e) => applyState(await api.toggleHachimi(e.target.checked));
 
   // Tab 1 bindings
-  $('skin-enabled').onchange = async (e) => applyState(await api.saveSkin({ enabled: e.target.checked }));
+  $('skin-enabled').onchange = (e) => handleMasterSkinToggle(e.target.checked);
   $('wallpaper-enabled').onchange = async (e) => applyState(await api.saveSkin({ wallpaperEnabled: e.target.checked }));
   $('include-builtin').onchange = async (e) => applyState(await api.saveSkin({ includeBuiltinInRotation: e.target.checked }));
   $('rotation-enabled').onchange = async (e) => applyState(await api.saveSkin({ rotationEnabled: e.target.checked }));
@@ -1906,27 +1932,19 @@
   };
   $('sys-open-data').onclick = () => api.systemAction('open-data-dir');
   $('sys-disable-skin').onclick = async () => {
-    await api.saveLabs({
-      shaderEnabled: false,
-      pixelRtsEnabled: false,
-      petParkourEnabled: false,
-      codeGalaxyEnabled: false,
-      composerGlowEnabled: false,
-    });
-    applyState(await api.saveSkin({
-      enabled: false,
-      greetingsEnabled: false,
-      fontEnabled: false,
-      translationEnabled: false,
-      activeCssThemes: [],
-      willowMaxWidthEnabled: false,
-      willowTopAccentLine: false,
-      willowSlimScrollbar: false,
-      timelineRailEnabled: false,
-      composerQuickBtnEnabled: false,
-    }));
-    toast('宿主已全部还原');
+    const res = await api.detachHost();
+    if (res) applyState(res);
+    const n = res?.hostMemoryResult?.rememberedCount || 0;
+    toast(n > 0 ? `宿主已全部还原，并记住 ${n} 项功能配置` : '宿主已全部还原');
   };
+  if ($('sys-restore-host')) {
+    $('sys-restore-host').onclick = async () => {
+      const res = await api.restoreHost();
+      if (res) applyState(res);
+      const n = res?.hostMemoryResult?.restoredCount || 0;
+      toast(n > 0 ? `已重新绑定宿主并恢复 ${n} 项功能配置` : '暂无可恢复的历史配置');
+    };
+  }
   $('sys-quit').onclick = () => api.systemAction('quit');
 
   api.subscribe((next) => {

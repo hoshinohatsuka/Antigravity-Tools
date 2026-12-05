@@ -425,6 +425,8 @@ class HostController {
         this.appliedTranslationKey = null;
         this.appliedCssThemesKey = null;
         this.appliedPromptSig = null;
+        this.chunkedMediaKeys.clear();
+        this.pushedFontKeys.clear();
         this.report({
           connected: true,
           applied: false,
@@ -516,6 +518,10 @@ class HostController {
         };
         delete payload.mediaFile;
         delete payload.mediaSize;
+        if (!current.themed) {
+          this.chunkedMediaKeys.clear();
+          this.pushedFontKeys.clear();
+        }
         const result = await this.client.evaluate("(" + installTheme.toString() + ")(" + JSON.stringify(payload) + ")");
         if (result.applied && settings.fontEnabled && typeof this.loader.fontInfo === "function") {
           const fi = this.loader.fontInfo(settings);

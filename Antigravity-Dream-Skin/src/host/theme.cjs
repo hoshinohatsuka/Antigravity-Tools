@@ -249,32 +249,49 @@ async function installTheme(config){
  #agy-cyber-combo-hud[data-tier="hyper"] {border-color:#f43f5e;color:#ffe4e6;box-shadow:0 0 22px rgba(244,63,94,0.52);}
  @property --agy-glow-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
  @keyframes agy-glow-spin { from { --agy-glow-angle: 0deg; } to { --agy-glow-angle: 360deg; } }
- @keyframes agy-google-bloom-orbit {
-  0%,100% { box-shadow: inset 0 0 18px rgba(var(--agy-gc1,66,133,244),calc(var(--agy-glow-alpha,0.5)*0.45)), -8px -4px 20px rgba(var(--agy-gc1,66,133,244),calc(var(--agy-glow-alpha,0.5)*0.55)), 8px -4px 20px rgba(var(--agy-gc2,234,67,53),calc(var(--agy-glow-alpha,0.5)*0.5)), 8px 6px 20px rgba(var(--agy-gc3,251,188,5),calc(var(--agy-glow-alpha,0.5)*0.45)), -8px 6px 20px rgba(var(--agy-gc4,52,168,83),calc(var(--agy-glow-alpha,0.5)*0.5)) !important; }
-  33% { box-shadow: inset 0 0 18px rgba(var(--agy-gc2,234,67,53),calc(var(--agy-glow-alpha,0.5)*0.45)), -8px -4px 20px rgba(var(--agy-gc4,52,168,83),calc(var(--agy-glow-alpha,0.5)*0.5)), 8px -4px 20px rgba(var(--agy-gc1,66,133,244),calc(var(--agy-glow-alpha,0.5)*0.55)), 8px 6px 20px rgba(var(--agy-gc2,234,67,53),calc(var(--agy-glow-alpha,0.5)*0.5)), -8px 6px 20px rgba(var(--agy-gc3,251,188,5),calc(var(--agy-glow-alpha,0.5)*0.45)) !important; }
-  66% { box-shadow: inset 0 0 18px rgba(var(--agy-gc4,52,168,83),calc(var(--agy-glow-alpha,0.5)*0.45)), -8px -4px 20px rgba(var(--agy-gc3,251,188,5),calc(var(--agy-glow-alpha,0.5)*0.45)), 8px -4px 20px rgba(var(--agy-gc4,52,168,83),calc(var(--agy-glow-alpha,0.5)*0.5)), 8px 6px 20px rgba(var(--agy-gc1,66,133,244),calc(var(--agy-glow-alpha,0.5)*0.55)), -8px 6px 20px rgba(var(--agy-gc2,234,67,53),calc(var(--agy-glow-alpha,0.5)*0.5)) !important; }
- }
  html.agy-composer-glow-on [data-agy-composer-glow][data-agy-composer-glow] {
   position: relative !important;
-  animation: agy-google-bloom-orbit 6s ease-in-out infinite !important;
+  isolation: isolate !important;
+  overflow: visible !important;
+ }
+ html.agy-composer-glow-on [data-agy-composer-glow][data-agy-composer-glow] .surface-composer-card {
+  background-color: transparent !important;
+  background-image: none !important;
+ }
+ html.agy-composer-glow-on [data-agy-composer-glow][data-agy-composer-glow]::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: -6px !important;
+  border-radius: inherit !important;
+  background: conic-gradient(from var(--agy-glow-angle, 0deg), var(--agy-g1, #4285f4), var(--agy-g2, #ea4335), var(--agy-g3, #fbbc05), var(--agy-g4, #34a853), var(--agy-g1, #4285f4)) !important;
+  filter: blur(18px) saturate(1.18) !important;
+  opacity: var(--agy-glow-aura-op, 0.42) !important;
+  pointer-events: none !important;
+  z-index: -1 !important;
+  animation: agy-glow-spin 5.2s linear infinite !important;
+ }
+ html.agy-composer-glow-on[data-agy-tools-theme="light"] [data-agy-composer-glow][data-agy-composer-glow]::before {
+  filter: blur(15px) saturate(1.12) !important;
+  opacity: var(--agy-glow-aura-op-light, 0.27) !important;
  }
  html.agy-composer-glow-on [data-agy-composer-glow][data-agy-composer-glow]::after {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  inset: -2px !important;
   border-radius: inherit !important;
   padding: 2px !important;
   background: conic-gradient(from var(--agy-glow-angle, 0deg), var(--agy-g1, #4285f4), var(--agy-g2, #ea4335), var(--agy-g3, #fbbc05), var(--agy-g4, #34a853), var(--agy-g1, #4285f4)) !important;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0) !important;
+  -webkit-mask-composite: xor !important;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0) !important;
+  mask-composite: exclude !important;
   pointer-events: none !important;
   z-index: 3 !important;
-  opacity: var(--agy-glow-ring-op, 0.82);
-  animation: agy-glow-spin 5s linear infinite;
+  opacity: var(--agy-glow-ring-op, 0.86) !important;
+  animation: agy-glow-spin 5.2s linear infinite !important;
  }
- html.agy-composer-glow-on[data-agy-tools-theme="light"] [data-agy-composer-glow][data-agy-composer-glow]::after { opacity: var(--agy-glow-ring-op-light, 0.72); }
- html.agy-composer-glow-on.agy-tab-hidden [data-agy-composer-glow][data-agy-composer-glow],
+ html.agy-composer-glow-on[data-agy-tools-theme="light"] [data-agy-composer-glow][data-agy-composer-glow]::after { opacity: var(--agy-glow-ring-op-light, 0.72) !important; }
+ html.agy-composer-glow-on.agy-tab-hidden [data-agy-composer-glow][data-agy-composer-glow]::before,
  html.agy-composer-glow-on.agy-tab-hidden [data-agy-composer-glow][data-agy-composer-glow]::after { animation-play-state: paused !important; }
  `;
 
@@ -1414,11 +1431,11 @@ async function installTheme(config){
  }
 
  const GLOW_PALETTES={
-  google:{hex:["#4285f4","#ea4335","#fbbc05","#34a853"],rgb:["66,133,244","234,67,53","251,188,5","52,168,83"]},
-  gemini:{hex:["#4285f4","#9b72cb","#d96570","#38bdf8"],rgb:["66,133,244","155,114,203","217,101,112","56,189,248"]},
-  prism:{hex:["#818cf8","#e879f9","#38bdf8","#34d399"],rgb:["129,140,248","232,121,249","56,189,248","52,211,153"]},
+  google:{hex:["#4285f4","#ea4335","#fbbc05","#34a853"]},
+  gemini:{hex:["#4e8ff8","#a855f7","#38bdf8","#ec4899"]},
+  prism:{hex:["#38bdf8","#34d399","#facc15","#f472b6"]},
  };
- const GLOW_PROPS=["--agy-g1","--agy-g2","--agy-g3","--agy-g4","--agy-gc1","--agy-gc2","--agy-gc3","--agy-gc4","--agy-glow-alpha","--agy-glow-ring-op","--agy-glow-ring-op-light"];
+ const GLOW_PROPS=["--agy-g1","--agy-g2","--agy-g3","--agy-g4","--agy-glow-aura-op","--agy-glow-aura-op-light","--agy-glow-ring-op","--agy-glow-ring-op-light"];
  function applyComposerGlow(){
   const docEl=document.documentElement;
   if(!config.composerGlowEnabled){
@@ -1430,15 +1447,16 @@ async function installTheme(config){
   const styleKey=GLOW_PALETTES[config.composerGlowStyle]?config.composerGlowStyle:"google";
   const pal=GLOW_PALETTES[styleKey];
   const pct=Math.max(20,Math.min(100,Number(config.composerGlowIntensity??70)))/100;
-  const alpha=(dark?0.68:0.46)*pct;
-  const ringDark=Math.max(0.25,Math.min(1,0.35+0.62*pct));
-  const ringLight=Math.max(0.22,Math.min(0.92,0.28+0.55*pct));
+  const auraDark=Math.max(0.18,Math.min(0.56,0.18+0.32*pct));
+  const auraLight=Math.max(0.12,Math.min(0.38,0.12+0.22*pct));
+  const ringDark=Math.max(0.45,Math.min(0.98,0.55+0.40*pct));
+  const ringLight=Math.max(0.38,Math.min(0.90,0.42+0.42*pct));
   docEl.classList.add("agy-composer-glow-on");
   for(let i=0;i<4;i++){
    variable(docEl,"--agy-g"+(i+1),pal.hex[i]);
-   variable(docEl,"--agy-gc"+(i+1),pal.rgb[i]);
   }
-  variable(docEl,"--agy-glow-alpha",alpha.toFixed(3));
+  variable(docEl,"--agy-glow-aura-op",auraDark.toFixed(3));
+  variable(docEl,"--agy-glow-aura-op-light",auraLight.toFixed(3));
   variable(docEl,"--agy-glow-ring-op",ringDark.toFixed(3));
   variable(docEl,"--agy-glow-ring-op-light",ringLight.toFixed(3));
  }
