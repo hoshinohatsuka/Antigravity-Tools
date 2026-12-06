@@ -593,6 +593,80 @@
         </div>
 
         <div class="card">
+          <div class="row-between">
+            <h2>🌟 宿主内 5 角色伴侣台 &amp; 12 彩蛋</h2>
+            <span class="badge" id="hive-activity-badge">待命中</span>
+          </div>
+          <p class="hint" id="hive-assets-note">直接注入 Antigravity 对话区：输入栏 16px 磁吸挂件、行内小猫、角落水印、首页 5 角色舞台与提问沉思小猫。</p>
+          <div class="row" style="flex-wrap:wrap;margin-bottom:8px">
+            <button id="hive-companion-enable-all" class="btn-primary">✨ 一键启用 5 大伴侣舞台</button>
+            <button id="hive-companion-heroic" class="btn-sm">🌠 开启 2.5D 立绘</button>
+            <button id="hive-companion-native" class="btn-sm">↺ 伴侣退回原生</button>
+          </div>
+          <div class="row">
+            <div style="flex:1">
+              <label class="sub-label">主角绑定（跟随模型 / 锁定角色）</label>
+              <select id="hive-role-mode">
+                <option value="auto">🔄 自动跟随当前模型 (推荐)</option>
+                <option value="neon">✦ Neon · 炫彩哈基米</option>
+                <option value="hydrogen">⚡ Hydrogen · 星穹闪电猫</option>
+                <option value="carbon">⬢ Carbon · 五彩斑斓的黑</option>
+                <option value="claude">🎀 Claude · 橘发大小姐</option>
+                <option value="gpt">👑 GPT · 白紫小龙娘</option>
+              </select>
+            </div>
+            <div style="flex:1">
+              <label class="sub-label">立绘皮肤套装</label>
+              <select id="hive-character-skin">
+                <option value="default">经典原设</option>
+                <option value="crown">星冕礼服 (Crown)</option>
+                <option value="pajama">睡衣派对 (Pajama)</option>
+                <option value="ultimate">星钻终极 (Ultimate)</option>
+                <option value="custom">自定义本地目录…</option>
+              </select>
+            </div>
+          </div>
+          <div class="row" style="margin-top:6px">
+            <button id="hive-pick-skin-dir" class="btn-sm">📁 选择自定义立绘目录</button>
+            <span class="hint" id="hive-custom-skin-label" style="margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">未指定自定义目录</span>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <div style="flex:1">
+              <label class="sub-label">默认停靠侧</label>
+              <select id="hive-dock-side">
+                <option value="left">输入框左侧（自动防翻边）</option>
+                <option value="right">输入框右侧（镜像朝向）</option>
+              </select>
+            </div>
+            <div style="display:flex;align-items:flex-end">
+              <button id="hive-reset-dock" class="btn-sm">↺ 挂件归位</button>
+            </div>
+          </div>
+          <label class="toggle compact"><span>🔒 锁定输入栏挂件位置（防误拖）</span><input type="checkbox" id="hive-dock-locked"></label>
+          <label class="toggle compact"><span>🛡 双宠协同防叠（DOM 挂件启用时星语挂件自动避让）</span><input type="checkbox" id="hive-auto-avoid-cat"></label>
+          <div class="divider"></div>
+          <label class="sub-label">🎙 伴侣语音包与防炸麦音频池（-6dB 自动闪避）</label>
+          <select id="hive-voice-mode">
+            <option value="native">🔇 原生静音（关闭伴侣语音）</option>
+            <option value="official-vp-full-cast">🎙 全角色情境语音 + 摸头 + 字幕</option>
+            <option value="official-vp-interactive-only">🐾 仅摸头 / 彩蛋交互发声</option>
+            <option value="official-vp-subtitle-only">💬 仅双语浮动字幕（零音频）</option>
+          </select>
+          <label class="slider-row"><span>人声音量（深夜 23:00-05:00 自动 45% 柔声）<output id="hive-voice-vol-out">75%</output></span><input id="hive-voice-vol" type="range" min="0" max="100" step="5" value="75"></label>
+          <div class="row" style="gap:14px">
+            <label class="toggle compact" style="flex:1"><span>静音人声台词</span><input type="checkbox" id="hive-voice-muted"></label>
+            <label class="toggle compact" style="flex:1"><span>静音互动音效</span><input type="checkbox" id="hive-sfx-muted"></label>
+          </div>
+          <label class="toggle compact"><span>🥚 启用 12 枚哈基米热梗互动彩蛋</span><input type="checkbox" id="hive-eggs-enabled"></label>
+          <div class="row-between" style="margin-top:8px">
+            <strong style="font-size:12px">12 枚彩蛋收集图鉴（点击可立即预览）</strong>
+            <span class="badge" id="hive-eggs-progress">0 / 12</span>
+          </div>
+          <div id="hive-eggs-grid" class="eggs-grid"></div>
+        </div>
+
+        <div class="card">
           <h2>🐱 星语猫娘设置</h2>
           <div class="meter-box" style="margin-bottom:8px">
             <div class="row-between">
@@ -613,6 +687,20 @@
           </div>
           <label class="toggle compact"><span>互动音效</span><input type="checkbox" id="cat-sound"></label>
           <label class="slider-row"><span>音量 <output id="cat-vol-out">35%</output></span><input id="cat-volume" type="range" min="0" max="100" value="35"></label>
+          <div class="row" style="margin-top:6px">
+            <div style="flex:1">
+              <label class="sub-label">形象外观（共用 5 角色动态立绘）</label>
+              <select id="cat-character-pack">
+                <option value="gemini-star-v1">✨ 星语双子（原生形象）</option>
+                <option value="hive-neon">🐱 Neon · 炫彩哈基米</option>
+                <option value="hive-hydrogen">⚡ Hydrogen · 星穹闪电猫</option>
+                <option value="hive-carbon">🖤 Carbon · 五彩斑斓黑</option>
+                <option value="hive-claude">🎀 Claude · 橘发大小姐</option>
+                <option value="hive-gpt">🐲 GPT · 白紫小龙娘</option>
+              </select>
+            </div>
+          </div>
+          <label class="toggle compact"><span>摸猫耳时播放 5 角色专属语音（防连重轮播）</span><input type="checkbox" id="cat-headpat-voice"></label>
           <div class="row" style="margin-top:8px;flex-wrap:wrap">
             <button id="cat-dock-left" class="btn-sm">📌 永久停靠左下</button>
             <button id="cat-dock-right" class="btn-sm">📌 永久停靠右下</button>

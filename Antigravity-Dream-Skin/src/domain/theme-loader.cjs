@@ -511,6 +511,21 @@ class DreamSkinThemeLoader {
       translationLang: transKey !== "off" ? settings.translationLang : "off",
       translationTranslateAttrs: settings.translationTranslateAttrs !== false,
       translationKey: transKey,
+      hiveCompanion: {
+        roleMode: ["auto", "neon", "hydrogen", "carbon", "claude", "gpt"].includes(settings.hiveRoleMode) ? settings.hiveRoleMode : "auto",
+        characterSkin: ["default", "crown", "pajama", "ultimate", "custom"].includes(settings.hiveCharacterSkin) ? settings.hiveCharacterSkin : "default",
+        customSkinDir: typeof settings.hiveCustomSkinDir === "string" ? settings.hiveCustomSkinDir : "",
+        dockSide: settings.hiveDockSide === "right" ? "right" : "left",
+        dockLocked: Boolean(settings.hiveDockLocked),
+        dockPosition: settings.hiveDockPosition || null,
+        voiceVolume: Math.max(0, Math.min(100, Math.round(Number(settings.hiveVoiceVolume ?? 75)))),
+        voiceMuted: Boolean(settings.hiveVoiceMuted),
+        sfxMuted: Boolean(settings.hiveSfxMuted),
+        easterEggsEnabled: settings.hiveEasterEggsEnabled !== false,
+        unlockedEggs: Array.isArray(settings.hiveUnlockedEggs) ? settings.hiveUnlockedEggs : [],
+        autoAvoidCatOverlap: settings.hiveAutoAvoidCatOverlap !== false,
+        widgetSlots,
+      },
     };
     if (options.includeCssThemes === true && compiledThemes.key !== "none") {
       out.compiledCssThemes = compiledThemes.css;

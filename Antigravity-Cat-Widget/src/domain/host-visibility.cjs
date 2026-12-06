@@ -28,28 +28,56 @@ function pickRoamDelayMs(minMinutes=5,maxMinutes=10,rng=Math.random){
  const u=typeof rng==="function"?Math.max(0,Math.min(1,Number(rng())||0)):Math.random();
  return Math.round((minM+u*(maxM-minM))*60000);
 }
-function composerPlacement(area,size,dimensions,composerRect=null){
+function composerPlacement(area,size,dimensions,composerRect=null,options={}){
  const validComp=composerRect&&["left","top","width","height","innerWidth","innerHeight"].every(k=>typeof composerRect[k]==="number"&&Number.isFinite(composerRect[k]))&&composerRect.width>0&&composerRect.height>0&&composerRect.innerWidth>0&&composerRect.innerHeight>0;
- let targetLeft,targetTop;
+ let targetLeft,targetTop,compLeftScreen,compRightScreen,ratioX=1;
  if(validComp){
-  const ratioX=area.width/composerRect.innerWidth;
+  ratioX=area.width/composerRect.innerWidth;
   const ratioY=area.height/composerRect.innerHeight;
-  targetLeft=area.x+Math.round(composerRect.left*ratioX)+Math.round(Math.min(48,composerRect.width*ratioX*0.08));
+  compLeftScreen=area.x+Math.round(composerRect.left*ratioX);
+  compRightScreen=compLeftScreen+Math.round(composerRect.width*ratioX);
+  targetLeft=compLeftScreen+Math.round(Math.min(48,composerRect.width*ratioX*0.08));
   targetTop=area.y+Math.round(composerRect.top*ratioY)-dimensions.height+Math.round(size*0.18);
  }else{
   targetLeft=area.x+Math.round(area.width*0.34);
   targetTop=area.y+area.height-dimensions.height-64;
+  compLeftScreen=targetLeft;
+  compRightScreen=targetLeft+Math.round(area.width*0.32);
  }
- return characterPlacement(area,size,dimensions,targetLeft,targetTop);
+ const basePl=characterPlacement(area,size,dimensions,targetLeft,targetTop);
+ const autoAvoid=options&&options.autoAvoidDomDock!==false;
+ if(autoAvoid&&options&&options.domDockActive){
+  const dRect=options.domDockRect;
+  const validDock=dRect&&["left","width"].every(k=>typeof dRect[k]==="number"&&Number.isFinite(dRect[k]))&&dRect.width>0;
+  const dockScaleX=validDock&&typeof dRect.innerWidth==="number"&&dRect.innerWidth>0?(area.width/dRect.innerWidth):ratioX;
+  const dockLeftScreen=validDock?area.x+Math.round(dRect.left*dockScaleX):compLeftScreen+12;
+  const dockRightScreen=validDock?dockLeftScreen+Math.max(80,Math.round(dRect.width*dockScaleX)):dockLeftScreen+180;
+  const overlapsHoriz=Math.max(basePl.visualX,dockLeftScreen-12)<Math.min(basePl.visualX+size,dockRightScreen+12);
+  if(overlapsHoriz||!validDock){
+   const dockCenter=(dockLeftScreen+dockRightScreen)/2;
+   const compCenter=(compLeftScreen+compRightScreen)/2;
+   let shiftedLeft;
+   if(dockCenter<=compCenter){
+    const besideRight=compRightScreen+12;
+    shiftedLeft=(besideRight+size<=area.x+area.width-8)?besideRight:Math.max(dockRightScreen+12,compRightScreen-size-12);
+   }else{
+    const besideLeft=compLeftScreen-size-12;
+    shiftedLeft=besideLeft>=area.x+8?besideLeft:Math.min(dockLeftScreen-size-12,compLeftScreen+12);
+   }
+   const shiftedPl=characterPlacement(area,size,dimensions,shiftedLeft,targetTop);
+   return{...shiftedPl,avoidedDomDock:true};
+  }
+ }
+ return basePl;
 }
-function hostPlacement(state,scale,offsetX=18,offsetY=18,dock="",workArea=null,composerRect=null){
+function hostPlacement(state,scale,offsetX=18,offsetY=18,dock="",workArea=null,composerRect=null,options={}){
  if(!["host","self"].includes(state.kind)||!validBounds(state.bounds))return null;
  const area=validBounds(workArea)?clampRectToWorkArea(state.bounds,workArea):state.bounds;
  if(!area)return null;
  const effectiveScale=Math.floor(Math.min(scale,area.width-80,(area.height-340)*1372/1146));
  if(effectiveScale<140||area.width<360)return null;
  const width=Math.max(360,effectiveScale+80),height=Math.round(effectiveScale*1146/1372+340);
- if(dock==="composer")return{scale:effectiveScale,...composerPlacement(area,effectiveScale,{width,height},composerRect)};
+ if(dock==="composer")return{scale:effectiveScale,...composerPlacement(area,effectiveScale,{width,height},composerRect,options)};
  return{scale:effectiveScale,...characterPlacement(area,effectiveScale,{width,height},dock==="left"?area.x:dock==="right"?area.x+area.width-effectiveScale:area.x+area.width-effectiveScale-offsetX,area.y+area.height-height-offsetY)};
 }
 class ForegroundMonitor extends EventEmitter{

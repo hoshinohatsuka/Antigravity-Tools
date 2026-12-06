@@ -29,7 +29,9 @@ const {
 const { createThemePackManager, decodeThemeShareCode } = require('../Antigravity-Dream-Skin/src/domain/css-theme-store.cjs');
 const { listFontPresets, inspectFontFile, resolveFontConfig } = require('../Antigravity-Dream-Skin/src/domain/font-catalog.cjs');
 const { TRANSLATION_LANGS, buildPreviewStrings, buildTranslationPayload } = require('../Antigravity-Dream-Skin/src/domain/i18n-catalog.cjs');
-const { LoopbackMediaServer } = require('../Antigravity-Dream-Skin/src/domain/media-server.cjs');
+const { LoopbackMediaServer, validateCustomSkinDir } = require('../Antigravity-Dream-Skin/src/domain/media-server.cjs');
+const { PUBLIC_EASTER_EGG_CATALOG, ALLOWED_EASTER_EGG_IDS } = require('../Antigravity-Dream-Skin/src/host/easter-eggs-runtime.cjs');
+const { HiveActivityMonitor } = require('../shared/hive-activity-tracker.cjs');
 const { HostController } = require('../Antigravity-Dream-Skin/src/domain/host-controller.cjs');
 const { HostGuard } = require('../shared/host-guard.cjs');
 const { ContextMonitor, DEFAULT_COMPACT_TEMPLATE, buildHighFidelityCompactPrompt } = require('../shared/context-monitor.cjs');
@@ -69,8 +71,13 @@ if (!app.requestSingleInstanceLock()) {
   if (process.argv.includes('--disable')) skinSettings.update({ enabled: false });
 
   const hiveAssetsDir = path.join(ROOT, 'Antigravity-Dream-Skin', 'assets', 'gemineko-hive');
+  const hiveActivityMonitor = new HiveActivityMonitor({
+    spritesDir: path.join(hiveAssetsDir, 'sprites'),
+  });
   const mediaServer = new LoopbackMediaServer({
     hiveAssetsDir,
+    customSkinDir: skinSettings.get('hiveCustomSkinDir') || '',
+    getActivity: () => hiveActivityMonitor.snapshot,
     runtimeEndpointPath: path.join(paths.runtimeDir, 'runtime-endpoint.json'),
   });
   const widgetPackManager = createWidgetPackManager({
@@ -329,8 +336,10 @@ if (!app.requestSingleInstanceLock()) {
         widgetCatalog: WIDGET_SLOT_CATALOG,
         widgetRegistry: widgetPackManager.listAllSync(),
         themePackRegistry: themePackManager.listAllSync(),
-        hiveAssetsAvailable: fs.existsSync(path.join(hiveAssetsDir, 'sprites')),
+        hiveAssetsAvailable: fs.existsSync(path.join(hiveAssetsDir, 'sprites', 'neon-idle.png')),
       },
+      hiveActivity: hiveActivityMonitor.snapshot,
+      easterEggCatalog: PUBLIC_EASTER_EGG_CATALOG,
       prompts: promptVault.list(),
       labs: cyberLabs.getAll(),
       rpg: stardustRpg.getSnapshot(),
@@ -373,7 +382,8 @@ if (!app.requestSingleInstanceLock()) {
     const snap = buildFullSnapshot();
     const sigObj = {
       ...snap,
-      skin: snap.skin ? { ...snap.skin, status: snap.skin.status ? { ...snap.skin.status, composerRect: undefined } : snap.skin.status } : snap.skin,
+      skin: snap.skin ? { ...snap.skin, status: snap.skin.status ? { ...snap.skin.status, composerRect: undefined, domDockRect: undefined } : snap.skin.status } : snap.skin,
+      hiveActivity: snap.hiveActivity ? { ...snap.hiveActivity, updatedAt: undefined, ageMs: undefined, thinkingDurationMs: undefined } : snap.hiveActivity,
       context: snap.context ? { ...snap.context, updatedAt: undefined } : null,
       cat: snap.cat && snap.cat.agentActivity
         ? { ...snap.cat, agentActivity: { ...snap.cat.agentActivity, phaseElapsedMs: undefined, todayThinkingMs: undefined } }
@@ -1202,8 +1212,15 @@ if (!app.requestSingleInstanceLock()) {
       'activeCssThemes', 'widgetSlots', 'activeThemePackId',
       'willowMaxWidthEnabled', 'willowMaxWidthPx', 'willowTopAccentLine',
       'willowSlimScrollbar', 'timelineRailEnabled', 'composerQuickBtnEnabled',
+      'hiveRoleMode', 'hiveCharacterSkin', 'hiveCustomSkinDir', 'hiveDockSide',
+      'hiveDockLocked', 'hiveDockPosition', 'hiveVoiceVolume', 'hiveVoiceMuted',
+      'hiveSfxMuted', 'hiveEasterEggsEnabled', 'hiveUnlockedEggs', 'hiveAutoAvoidCatOverlap',
     ];
     const clean = Object.fromEntries(Object.entries(partial || {}).filter(([k]) => allowedKeys.includes(k)));
+    if ('hiveCustomSkinDir' in clean && clean.hiveCustomSkinDir) {
+      const check = validateCustomSkinDir(clean.hiveCustomSkinDir);
+      clean.hiveCustomSkinDir = check.ok ? check.path : '';
+    }
     if (clean.enabled === true && hubCfg.hostDetached && hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)) {
       const { skinPatch, labsPatch, restoredCount } = mergeRestoredProfile(
         skinSettings.getAll(),
@@ -1225,6 +1242,16 @@ if (!app.requestSingleInstanceLock()) {
       };
     }
     const next = skinSettings.update(clean);
+    if ('hiveCustomSkinDir' in clean) {
+      mediaServer.setCustomSkinDir(next.hiveCustomSkinDir || '');
+    }
+    if ('hiveAutoAvoidCatOverlap' in clean) {
+      catService?.setHostDomDockState?.({
+        active: Boolean(hostController?.status?.domDockActive),
+        rect: hostController?.status?.domDockRect || null,
+        autoAvoid: Boolean(next.hiveAutoAvoidCatOverlap),
+      });
+    }
     if ('enabled' in clean) {
       hubCfg = updateHubConfig(
         next.enabled ? { skinEnabled: true, hostDetached: false } : { skinEnabled: false },
@@ -1462,6 +1489,79 @@ if (!app.requestSingleInstanceLock()) {
       }
     }
     return { ...buildFullSnapshot(), widgetUninstallResult: res };
+  });
+
+  ipcMain.handle('tools:hive-pick-skin-dir', async (e) => {
+    if (!trustedHub(e)) return null;
+    const out = await dialog.showOpenDialog(hubWin, { properties: ['openDirectory'] });
+    if (out.canceled || !out.filePaths.length) {
+      return { ...buildFullSnapshot(), hiveSkinDirResult: { ok: false, canceled: true } };
+    }
+    const check = validateCustomSkinDir(out.filePaths[0]);
+    if (!check.ok) {
+      return { ...buildFullSnapshot(), hiveSkinDirResult: check };
+    }
+    const next = skinSettings.update({
+      hiveCharacterSkin: 'custom',
+      hiveCustomSkinDir: check.path,
+    });
+    mediaServer.setCustomSkinDir(check.path);
+    await hostController.update(next);
+    mediaServer.broadcastSse('skin-updated', { customSkinDir: check.path });
+    pushHubState(true);
+    return { ...buildFullSnapshot(), hiveSkinDirResult: check };
+  });
+
+  ipcMain.handle('tools:hive-reset-dock', async (e) => {
+    if (!trustedHub(e)) return null;
+    const next = skinSettings.update({ hiveDockPosition: null, hiveDockLocked: false });
+    await hostController.update(next);
+    mediaServer.broadcastSse('skin-updated', { dockReset: true });
+    pushHubState(true);
+    return buildFullSnapshot();
+  });
+
+  ipcMain.handle('tools:hive-trigger-egg', async (e, eggId) => {
+    if (!trustedHub(e)) return null;
+    const id = String(eggId || '').trim();
+    if (!ALLOWED_EASTER_EGG_IDS.has(id)) return { ...buildFullSnapshot(), eggTriggered: false };
+    const triggeredOnHost = await hostController.triggerHiveEgg(id);
+    const cur = skinSettings.getAll();
+    const set = new Set(cur.hiveUnlockedEggs || []);
+    const isNew = !set.has(id);
+    set.add(id);
+    const next = skinSettings.update({ hiveUnlockedEggs: Array.from(set) });
+    if (isNew) {
+      const drop = stardustRpg.award('egg-unlock');
+      if (drop?.ok) emitStardustDropNotice(drop);
+    }
+    await hostController.update(next);
+    pushHubState(true);
+    return { ...buildFullSnapshot(), eggTriggered: true, triggeredOnHost };
+  });
+
+  ipcMain.handle('tools:hive-apply-companion-preset', async (e, mode = 'enable-all') => {
+    if (!trustedHub(e)) return null;
+    const cur = skinSettings.getAll();
+    const slots = { ...(cur.widgetSlots || NATIVE_WIDGET_SLOTS) };
+    if (mode === 'native') {
+      for (const k of ['composer-dock', 'inline-cat', 'corner-watermark', 'home-stage', 'ask-stage', 'voice-pack']) {
+        slots[k] = 'native';
+      }
+    } else {
+      slots['composer-dock'] = slots['composer-dock'] === 'native' ? 'official-dock-classic' : slots['composer-dock'];
+      slots['inline-cat'] = slots['inline-cat'] === 'native' ? 'official-ic-sprite-badge' : slots['inline-cat'];
+      slots['corner-watermark'] = mode === 'heroic' ? 'official-wm-heroic-live' : (slots['corner-watermark'] === 'native' ? 'official-wm-crest-sprite' : slots['corner-watermark']);
+      slots['home-stage'] = slots['home-stage'] === 'native' ? 'official-hs-five-cats' : slots['home-stage'];
+      slots['ask-stage'] = slots['ask-stage'] === 'native' ? 'official-as-ponder-stage' : slots['ask-stage'];
+      slots['voice-pack'] = slots['voice-pack'] === 'native' ? 'official-vp-full-cast' : slots['voice-pack'];
+    }
+    const next = skinSettings.update({ widgetSlots: slots });
+    await hostController.update(next);
+    mediaServer.broadcastSse('skin-updated', { companionPreset: mode });
+    rebuildTrayMenu();
+    pushHubState(true);
+    return buildFullSnapshot();
   });
 
   ipcMain.handle('tools:prompt-save', async (e, card) => {
@@ -1770,17 +1870,59 @@ if (!app.requestSingleInstanceLock()) {
         if (status && 'composerRect' in status) {
           catService?.setHostComposerRect?.(status.composerRect || null);
         }
+        if (status && ('domDockActive' in status || 'domDockRect' in status)) {
+          catService?.setHostDomDockState?.({
+            active: Boolean(status.domDockActive),
+            rect: status.domDockRect || null,
+            autoAvoid: Boolean(skinSettings.get('hiveAutoAvoidCatOverlap')),
+          });
+        }
         pushHubState();
       },
       {
         mediaServer,
         hint: () => hostGuard.hint,
         getPromptCards: () => promptVault.list(),
+        getHiveActivity: () => hiveActivityMonitor.snapshot,
         getCyberLabs: () => ({
           ...cyberLabs.getAll(),
           shaderAlertLevel: contextMonitor.snapshot?.online ? (contextMonitor.snapshot.level || 'normal') : 'normal',
         }),
         onHostAction: (action) => {
+          if (action?.type === 'hive-dock-patch' && action.patch && typeof action.patch === 'object') {
+            const patch = {};
+            if ('hiveDockLocked' in action.patch) patch.hiveDockLocked = Boolean(action.patch.hiveDockLocked);
+            if ('hiveDockSide' in action.patch) patch.hiveDockSide = action.patch.hiveDockSide === 'right' ? 'right' : 'left';
+            if ('hiveDockPosition' in action.patch) patch.hiveDockPosition = action.patch.hiveDockPosition || null;
+            if (Object.keys(patch).length > 0) {
+              const next = skinSettings.update(patch);
+              hostController.update(next).catch(() => {});
+              pushHubState();
+            }
+            return;
+          }
+          if (action?.type === 'hive-egg-unlock') {
+            const cur = skinSettings.getAll();
+            const merged = new Set(cur.hiveUnlockedEggs || []);
+            const beforeSize = merged.size;
+            if (ALLOWED_EASTER_EGG_IDS.has(action.eggId)) merged.add(action.eggId);
+            if (Array.isArray(action.unlocked)) {
+              for (const id of action.unlocked) {
+                if (ALLOWED_EASTER_EGG_IDS.has(id)) merged.add(id);
+              }
+            }
+            skinSettings.update({ hiveUnlockedEggs: Array.from(merged) });
+            if (merged.size > beforeSize) {
+              const drop = stardustRpg.award('egg-unlock');
+              if (drop?.ok) emitStardustDropNotice(drop);
+            }
+            pushHubState(true);
+            return;
+          }
+          if (action?.type === 'hive-headpat') {
+            notifyHachimiBubble('看到你在摸宿主伙伴的小脑袋啦，也顺便摸摸我嘛喵 ✨', 'happy', 'hop');
+            return;
+          }
           if (action?.type === 'export-chat') {
             exportConversationWithDialog({ format: action.format, domTurns: action.turns }).catch(() => {});
           } else if (action?.type === 'open-hub') {
@@ -1954,6 +2096,11 @@ if (!app.requestSingleInstanceLock()) {
     rebuildTrayMenu();
 
     hostGuard.start();
+    hiveActivityMonitor.on('change', (snap) => {
+      mediaServer.broadcastSse('activity', snap, 'host');
+      pushHubState();
+    });
+    hiveActivityMonitor.start(2500);
     hostController.start(skinSettings.getAll());
 
     if (!process.argv.includes('--background')) {
@@ -1968,6 +2115,7 @@ if (!app.requestSingleInstanceLock()) {
     app.__toolsCleaned = true;
     cssThemeManager.stopWatching();
     hostGuard.stop();
+    hiveActivityMonitor.stop();
     contextMonitor.stop();
     try { catService?.stop(); } catch {}
     try { hachimiService?.stop(); } catch {}

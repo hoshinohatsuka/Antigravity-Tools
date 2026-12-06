@@ -38,7 +38,9 @@
  async function play(kind){
   const token=++gesture;if(currentSound)currentSound.pause();if(!snapshot?.settings.sound||snapshot.settings.volume===0)return;
   const payload=await api.audio(kind);if(token!==gesture||!payload||!snapshot.settings.sound)return;
-  currentSound=new Audio(payload.url);currentSound.volume=payload.effectiveVolume;currentSound.play().catch(()=>{});
+  currentSound=new Audio(payload.url);
+  if(kind==="headpat"){try{currentSound.playbackRate=1;}catch{}}
+  currentSound.volume=payload.effectiveVolume;currentSound.play().catch(()=>{});
  }
  function updateLiveActivityDom(){
   if(!snapshot)return;
@@ -104,6 +106,19 @@
   if(!snapshot)return;const s=snapshot.settings,l=snapshot.ledger,pages=getPages();
   if(!pages.includes(selected))selected="quota";
   mascot.style.setProperty("--agy-width",(snapshot.displayScale||s.scale)+"px");mascot.style.setProperty("--agy-shift",(snapshot.artShift||0)+"px");mascot.dataset.state=snapshot.state;mascot.dataset.dock=snapshot.dockSide||"";mascot.dataset.facing=snapshot.facing||"left";mascot.dataset.reducedMotion=String(s.reducedMotion);
+  const idleImg=document.querySelector(".agy-frame--idle");
+  if(idleImg){
+   const hiveUrl=snapshot.hiveCharacterSprite;
+   const defaultSrc="../../assets/character-packs/gemini-star-v1/frames/idle.png";
+   if(hiveUrl){
+    mascot.dataset.hivePack="true";
+    if(idleImg.dataset.errBound!=="1"){idleImg.dataset.errBound="1";idleImg.addEventListener("error",()=>{if(idleImg.dataset.fallback==="1")return;idleImg.dataset.fallback="1";mascot.dataset.hivePack="false";idleImg.src=defaultSrc;});}
+    if(idleImg.getAttribute("data-hive-src")!==hiveUrl){idleImg.dataset.fallback="0";idleImg.setAttribute("data-hive-src",hiveUrl);idleImg.src=hiveUrl;}
+   }else{
+    mascot.dataset.hivePack="false";
+    if(idleImg.hasAttribute("data-hive-src")){idleImg.removeAttribute("data-hive-src");idleImg.src=defaultSrc;}
+   }
+  }
   renderCosmetics();
   bubbleVisibility(!closed&&s.bubbleOn);for(const id of ["quota","status-panel","context-panel","value","detail"])$(id).hidden=true;
   $("title").textContent="Gemini Models";$("meta").textContent="";$("page").textContent=(pages.indexOf(selected)+1)+" / "+pages.length;
@@ -191,7 +206,7 @@
   const now=Date.now();hoverCount=now-hoverTime<250?hoverCount+1:1;hoverTime=now;if(hoverCount>16&&now-petAt>12000){hoverCount=0;petAt=now;api.pointer("pet");}
  });
  const EAR_LINES=["呀…！别突然捏本喵耳朵呀，怪痒的喵~ 😳","耳朵是灵感雷达开关！再摸就要收费啦 (10✦) ✨","嘿嘿…被你发现耳朵最敏感的秘密了，今天 Bug 一定退散！","呜喵~ 轻轻揉一下就好，我帮你盯着上面的代码呢 🐾","触发猫耳幸运暴击！下一行代码一定一遍过 🍀"];
- async function release(cancel=false){if(!pointer)return;const earHit=Boolean(pointer.earHit);pointer=null;const result=await api.pointer(cancel?"cancel":"up");animatePress(false);play("release");if(!result?.moved&&!cancel){if(earHit&&snapshot?.settings?.easterEggs!==false){const line=EAR_LINES[Math.floor(Math.random()*EAR_LINES.length)];mascot.dataset.expression="proud";clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;render();},3200);message("🐾 猫耳彩蛋",line,"",4200,"轻戳猫耳触发隐藏互动 · 零语音打扰");return;}activate();reaction(false,true);}}
+ async function release(cancel=false){if(!pointer)return;const earHit=Boolean(pointer.earHit);pointer=null;const result=await api.pointer(cancel?"cancel":"up");animatePress(false);if(!result?.moved&&!cancel){if(earHit&&snapshot?.settings?.headpatVoice&&snapshot?.settings?.sound){play("headpat");}else{play("release");}if(earHit&&snapshot?.settings?.easterEggs!==false){const line=EAR_LINES[Math.floor(Math.random()*EAR_LINES.length)];mascot.dataset.expression="proud";clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;render();},3200);message("🐾 猫耳彩蛋",line,"",4200,"轻戳猫耳触发隐藏互动");return;}activate();reaction(false,true);return;}play("release");}
  motion.addEventListener("pointerup",()=>release());motion.addEventListener("pointercancel",()=>release(true));motion.addEventListener("lostpointercapture",()=>release(true));window.addEventListener("blur",()=>release(true));
  motion.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();activate();reaction(false,true);}});
  window.addEventListener("mousemove",e=>{const active=!!e.target.closest(".interactive");if(hit!==active){hit=active;api.hit(active);}});

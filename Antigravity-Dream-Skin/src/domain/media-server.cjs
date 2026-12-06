@@ -1,13 +1,72 @@
 /**
  * @file Loopback static media, isolated Gemineko assets & concurrency-capped SSE event bus.
- * SSE eviction & runtime endpoint discovery adapted from AEmbers/gemineko-hive
- * (commit 119ed751, src/sidecar/server.mjs:2966-2989) under the MIT License.
+ * SSE eviction, custom skin dir validation, sprite pack routing & runtime endpoint discovery adapted
+ * from AEmbers/gemineko-hive (commit 119ed751, src/sidecar/server.mjs & src/theme/host-theme-config.mjs)
+ * under the MIT License (Copyright (c) 2026 AEmbers).
  */
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+
+const ALLOWED_SPRITE_PACKS = new Set(['heroic', 'holo']);
+const ALLOWED_NAMED_SKINS = new Set(['crown', 'pajama', 'ultimate']);
+const CUSTOM_SKIN_EXTS = ['.png', '.webp', '.gif', '.jpg', '.jpeg'];
+
+function validateCustomSkinDir(rawPath) {
+  const trimmed = String(rawPath || '').trim().replace(/^["']+|["']+$/g, '');
+  if (!trimmed) {
+    return { ok: false, path: '', error: '立绘皮肤目录路径为空' };
+  }
+  if (trimmed.startsWith('\\\\') || trimmed.startsWith('//')) {
+    return { ok: false, path: '', error: '安全限制：拒绝 UNC 网络路径或设备路径' };
+  }
+  if (/[\0<>|?*]/.test(trimmed)) {
+    return { ok: false, path: '', error: '目录路径包含非法字符' };
+  }
+  if (!path.isAbsolute(trimmed)) {
+    return { ok: false, path: '', error: '自定义立绘目录必须使用本机绝对路径' };
+  }
+  const normalized = path.normalize(trimmed);
+  const segs = normalized.split(/[\\/]+/).filter(Boolean).map((s) => s.toLowerCase());
+  if (segs.includes('..')) {
+    return { ok: false, path: '', error: '安全限制：禁止目录穿越路径' };
+  }
+  let real = normalized;
+  try {
+    if (!fs.existsSync(normalized)) {
+      return { ok: false, path: '', error: '指定的立绘目录不存在' };
+    }
+    real = fs.realpathSync(normalized);
+  } catch (err) {
+    return { ok: false, path: '', error: err?.message || '无法访问立绘目录' };
+  }
+  const realLow = real.toLowerCase().replace(/\\/g, '/');
+  const blockedPatterns = [
+    '/.ssh/', '/.ssh',
+    '/.aws/', '/.aws',
+    '/.gnupg/', '/.gnupg',
+    '/.kube/', '/.kube',
+    '/.config/gcloud',
+    '/.gemini/antigravity/',
+    '/appdata/roaming/antigravity/',
+    '/appdata/roaming/microsoft/protect',
+    '/windows/system32/',
+  ];
+  if (blockedPatterns.some((pat) => realLow === pat || realLow.includes(pat) || realLow.endsWith(pat.replace(/\/$/, '')))) {
+    return { ok: false, path: '', error: '安全限制：禁止读取受保护系统或凭据目录' };
+  }
+  try {
+    const st = fs.statSync(real);
+    if (!st.isDirectory()) {
+      return { ok: false, path: '', error: '目标路径不是目录' };
+    }
+    return { ok: true, path: real };
+  } catch (err) {
+    return { ok: false, path: '', error: err?.message || '读取立绘目录元信息失败' };
+  }
+}
 
 const SPRITE_MIMES = Object.freeze({
   '.png': 'image/png',
@@ -105,6 +164,9 @@ class LoopbackMediaServer {
     this.port = 0;
 
     this.hiveAssetsDir = options.hiveAssetsDir ? path.resolve(options.hiveAssetsDir) : '';
+    this.customSkinDir = '';
+    if (options.customSkinDir) this.setCustomSkinDir(options.customSkinDir);
+    this.getActivity = typeof options.getActivity === 'function' ? options.getActivity : null;
     this.runtimeEndpointPath = options.runtimeEndpointPath ? path.resolve(options.runtimeEndpointPath) : '';
     this.maxHostSseClients = Math.max(1, Number(options.maxHostSseClients || 2));
     this.maxHubSseClients = Math.max(1, Number(options.maxHubSseClients || 1));
@@ -114,6 +176,96 @@ class LoopbackMediaServer {
     this.hubSseClients = new Set();
     this.sseSeq = 0;
     this._heartbeatTimer = null;
+  }
+
+  setCustomSkinDir(rawDirPath) {
+    if (!rawDirPath || !String(rawDirPath).trim()) {
+      this.customSkinDir = '';
+      return { ok: true, path: '' };
+    }
+    const check = validateCustomSkinDir(rawDirPath);
+    this.customSkinDir = check.ok ? check.path : '';
+    return check;
+  }
+
+  _resolveHiveSpriteRequest(rawRel, url) {
+    let decoded;
+    try {
+      decoded = decodeURIComponent(String(rawRel || ''));
+    } catch {
+      return null;
+    }
+    if (!decoded || decoded.includes('\0') || decoded.includes('\\') || decoded.includes('..')) {
+      return null;
+    }
+    const cleanRel = decoded.replace(/^\/+/, '');
+    if (!cleanRel || cleanRel.split('/').some((seg) => !seg || seg === '.' || seg === '..')) {
+      return null;
+    }
+
+    const baseSpritesDir = this.hiveAssetsDir ? path.join(this.hiveAssetsDir, 'sprites') : '';
+    const fileName = path.basename(cleanRel);
+    const isEggAsset = fileName.startsWith('egg-') || /^home-star-gem-|^reasoning-star-gem\.png$|^startup-twin-sister/i.test(fileName);
+    const rawPack = String(url?.searchParams?.get('pack') || '').trim().toLowerCase();
+    const requestedPack = ALLOWED_SPRITE_PACKS.has(rawPack) ? rawPack : '';
+    const rawSkin = String(url?.searchParams?.get('skin') || '').trim().toLowerCase();
+
+    if (baseSpritesDir && requestedPack && !isEggAsset && !cleanRel.includes('/')) {
+      if (requestedPack === 'holo') {
+        const holoDir = path.join(baseSpritesDir, 'holo');
+        const m = /^(neon|hydrogen|carbon|claude|gpt)(?:-[a-z0-9_-]+)?\.png$/i.exec(fileName);
+        const role = m ? m[1].toLowerCase() : 'neon';
+        const hit = resolveContainedAssetPath(holoDir, `${role}.png`, SPRITE_MIMES)
+          || resolveContainedAssetPath(holoDir, 'neon.png', SPRITE_MIMES);
+        if (hit) return hit;
+      } else if (requestedPack === 'heroic') {
+        const heroicDir = path.join(baseSpritesDir, 'heroic');
+        const m = /^(neon|hydrogen|carbon|claude|gpt)-([a-z0-9_-]+)\.png$/i.exec(fileName);
+        const role = m ? m[1].toLowerCase() : '';
+        const act = m ? m[2].toLowerCase() : '';
+        const candidates = [fileName];
+        if (role) candidates.push(`${role}-heroic.png`);
+        if (act) candidates.push(`neon-${act}.png`);
+        candidates.push('neon-idle.png');
+        for (const cand of candidates) {
+          const hit = resolveContainedAssetPath(heroicDir, cand, SPRITE_MIMES);
+          if (hit) return hit;
+        }
+      }
+    }
+
+    if (!isEggAsset && !cleanRel.includes('/') && rawSkin === 'custom' && this.customSkinDir) {
+      const stem = path.parse(fileName).name;
+      const roleMatch = /^(neon|hydrogen|carbon|claude|gpt)-([a-z0-9_-]+)/i.exec(stem);
+      const rolePrefix = roleMatch ? roleMatch[1].toLowerCase() : '';
+      for (const ext of CUSTOM_SKIN_EXTS) {
+        const exact = resolveContainedAssetPath(this.customSkinDir, `${stem}${ext}`, SPRITE_MIMES);
+        if (exact) return exact;
+      }
+      if (rolePrefix) {
+        for (const ext of CUSTOM_SKIN_EXTS) {
+          const roleFallback = resolveContainedAssetPath(this.customSkinDir, `${rolePrefix}-thinking${ext}`, SPRITE_MIMES)
+            || resolveContainedAssetPath(this.customSkinDir, `${rolePrefix}${ext}`, SPRITE_MIMES);
+          if (roleFallback) return roleFallback;
+        }
+      }
+    }
+
+    if (baseSpritesDir && !isEggAsset && !cleanRel.includes('/') && ALLOWED_NAMED_SKINS.has(rawSkin)) {
+      const skinHit = resolveContainedAssetPath(path.join(baseSpritesDir, 'skins', rawSkin), fileName, SPRITE_MIMES);
+      if (skinHit) return skinHit;
+    }
+
+    if (!baseSpritesDir) return null;
+    const direct = resolveContainedAssetPath(baseSpritesDir, cleanRel, SPRITE_MIMES);
+    if (direct) return direct;
+
+    // Graceful action fallback (<role>-<action>.png -> <role>-thinking.png) when cleanRel is a safe sprite name
+    const roleMatch = /^(neon|hydrogen|carbon|claude|gpt)-[a-z0-9_-]+\.png$/i.exec(cleanRel);
+    if (roleMatch) {
+      return resolveContainedAssetPath(baseSpritesDir, `${roleMatch[1].toLowerCase()}-thinking.png`, SPRITE_MIMES);
+    }
+    return null;
   }
 
   register(filePath, mime) {
@@ -400,6 +552,24 @@ class LoopbackMediaServer {
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/activity') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const activity = this.getActivity ? this.getActivity() : null;
+        const body = JSON.stringify({ ok: true, activity });
+        res.writeHead(200, {
+          ...this._corsHeaders(req),
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(body);
+        return;
+      }
+
       if (url.pathname.startsWith('/hive-sprites/') || url.pathname.startsWith('/gemineko-sprites/')) {
         if (!this._verifyToken(req, url)) {
           res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -407,9 +577,7 @@ class LoopbackMediaServer {
           return;
         }
         const rawRel = url.pathname.replace(/^\/(?:hive-sprites|gemineko-sprites)\//, '');
-        const resolved = this.hiveAssetsDir
-          ? resolveContainedAssetPath(path.join(this.hiveAssetsDir, 'sprites'), rawRel, SPRITE_MIMES)
-          : null;
+        const resolved = this._resolveHiveSpriteRequest(rawRel, url);
         if (!resolved) {
           res.writeHead(404, { 'Content-Type': 'text/plain' });
           res.end('Not Found');
@@ -485,4 +653,6 @@ module.exports = {
   LoopbackMediaServer,
   isLoopbackHost,
   isLoopbackOrigin,
+  validateCustomSkinDir,
+  resolveContainedAssetPath,
 };

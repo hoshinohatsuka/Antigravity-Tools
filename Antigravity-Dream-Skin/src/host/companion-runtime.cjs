@@ -1,0 +1,1472 @@
+/**
+ * @file Unified In-DOM 5-Role Companion Orchestrator (5 Stages + 16px Snap Drag Dock + Voice + 12 Eggs, CommonJS).
+ * Adapted to CommonJS (.cjs) from AEmbers/gemineko-hive (commit 119ed751,
+ * src/cdp/host-injector.mjs & src/cdp/theme/theme-visual-stages.mjs & theme-css-stages.mjs)
+ * under the MIT License (Copyright (c) 2026 AEmbers).
+ * Note: Avoids relational has-selectors and innerText, uses `.textContent` and `<img>` APNGs (zero `<canvas>` redraw), and cleans up 100% on destroy().
+ */
+
+const { OVERLAY_Z_TOKENS, MOTION_TOKENS, buildHostOverlayHelpersSnippet } = require('../../../shared/overlay-motion-tokens.cjs');
+const { buildHostAudioHelpersSnippet } = require('../../../shared/audio-engine-helpers.cjs');
+const { buildHostDockGeometrySnippet } = require('./dock-drag-geometry.cjs');
+const { buildHostVoiceRuntimeSnippet } = require('./voice-runtime.cjs');
+const { ROLE_PALETTES, buildHostEasterEggsRuntimeSnippet } = require('./easter-eggs-runtime.cjs');
+
+const COMPANION_SLOT_IDS = Object.freeze([
+  'composer-dock',
+  'inline-cat',
+  'corner-watermark',
+  'home-stage',
+  'ask-stage',
+  'voice-pack',
+  'character-skin',
+]);
+
+const ROLE_CREST_SVGS = Object.freeze({
+  neon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>',
+  hydrogen: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><path d="M13 6l-4 7h4l-2 5"/></svg>',
+  carbon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7"/></svg>',
+  claude: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 12c-3-4-7-3-7 0s4 4 7 0zm0 0c3-4 7-3 7 0s-4 4-7 0z"/></svg>',
+  gpt: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17l4-10 4 4 4-4 4 10H4z"/></svg>',
+});
+
+const HOME_ROLES = Object.freeze([
+  { id: 'neon', name: 'Neon', sprite: 'neon-thinking.png', tip: 'Neon · 炫彩哈基米（点击摸头）' },
+  { id: 'hydrogen', name: 'Hydrogen', sprite: 'hydrogen-idle.png', tip: 'Hydrogen · 星穹闪电猫（点击摸头）' },
+  { id: 'carbon', name: 'Carbon', sprite: 'carbon-thinking.png', tip: 'Carbon · 五彩斑斓的黑（点击摸头）' },
+  { id: 'claude', name: 'Claude', sprite: 'claude-thinking.png', tip: 'Claude · 橘发大小姐（点击摸头）' },
+  { id: 'gpt', name: 'GPT', sprite: 'gpt-thinking.png', tip: 'GPT · 白紫小龙娘（点击摸头）' },
+]);
+
+function buildHostCompanionFactorySource() {
+  const overlaySnippet = buildHostOverlayHelpersSnippet();
+  const audioSnippet = buildHostAudioHelpersSnippet();
+  const dockGeoSnippet = buildHostDockGeometrySnippet();
+  const voiceSnippet = buildHostVoiceRuntimeSnippet();
+  const eggsSnippet = buildHostEasterEggsRuntimeSnippet();
+
+  return `(function initAgyHiveCompanion(payload) {
+  const KEY = '__agyHiveCompanionV1';
+  const STYLE_ID = 'agy-hive-companion-style-v1';
+  const DOCK_ID = 'agy-hive-composer-dock';
+  const SNAP_OVERLAY_ID = 'agy-hive-snap-overlay';
+  const DOCK_CTX_MENU_ID = 'agy-hive-dock-ctx-menu';
+  const WATERMARK_ID = 'agy-hive-corner-watermark';
+  const HOME_STAGE_ID = 'agy-hive-home-stage';
+  const INLINE_ID = 'agy-hive-inline-cat';
+  const BUBBLE_ID = 'agy-hive-voice-subtitle';
+
+  const initObj = payload && typeof payload === 'object' ? payload : {};
+  if (window[KEY] && typeof window[KEY].update === 'function') {
+    if (window[KEY].owner === initObj.owner) {
+      return window[KEY].update(initObj);
+    }
+    try { window[KEY].destroy(); } catch {}
+  }
+
+  const ROLE_PALETTES = ${JSON.stringify(ROLE_PALETTES)};
+  const ROLE_CREST_SVGS = ${JSON.stringify(ROLE_CREST_SVGS)};
+  const HOME_ROLES = ${JSON.stringify(HOME_ROLES)};
+  const ACTION_LABELS = {
+    thinking: '思考中',
+    reading: '读代码中',
+    editing: '改文件中',
+    running: '跑终端中',
+    asking: '等你拍板',
+    ponder: '沉思推演',
+    idle: '待命休息',
+  };
+
+${overlaySnippet}
+  const overlayHelpers = window.__AGY_OVERLAY_HELPERS__ || window.__GEMINEKO_OVERLAY_HELPERS__ || createAgyOverlayHelpers();
+  window.__AGY_OVERLAY_HELPERS__ = overlayHelpers;
+
+${audioSnippet}
+  const audioHelpers = (window.__AGY_AUDIO_HELPERS__ || window.__GEMINEKO_AUDIO_HELPERS__ || createAgyAudioHelpers()).retain('agy-hive-companion');
+
+${dockGeoSnippet}
+  const dockGeo = createAgyDockGeometry();
+
+${voiceSnippet}
+${eggsSnippet}
+
+  const owner = String(initObj.owner || 'agy-tools');
+  let mediaOrigin = String(initObj.mediaOrigin || '');
+  let mediaToken = String(initObj.mediaToken || '');
+  let cfg = normalizeConfig(initObj.config);
+  let activity = normalizeActivity(initObj.activity);
+  let stopped = false;
+  let collapsed = false;
+  let sseSource = null;
+  let dragState = null;
+  let dragMoveRaf = 0;
+  let suppressNextClickUntil = 0;
+  let dockCtxMenuOpen = false;
+  let inlineClickCount = 0;
+  let inlineClickTimer = 0;
+  let menuTitleClickCount = 0;
+  let menuTitleClickAt = 0;
+  let bubbleTimer = 0;
+  let syncTimer = 0;
+
+  let askStageRef = null;
+  let askOptListRef = null;
+  let askLabelsSig = '';
+  let askRouletteTimer = 0;
+  let askHoveredIdx = -1;
+  let askLitIdx = 0;
+  let askOptCount = 2;
+
+  const docControllers = [];
+  let mutatingOwnDom = false;
+  let domObserver = null;
+
+  function normalizeConfig(raw) {
+    const c = raw && typeof raw === 'object' ? raw : {};
+    return {
+      enabled: c.enabled !== false,
+      focusMode: Boolean(c.focusMode),
+      roleMode: ['auto', 'neon', 'hydrogen', 'carbon', 'claude', 'gpt'].includes(c.roleMode) ? c.roleMode : 'auto',
+      characterSkin: ['default', 'crown', 'pajama', 'ultimate', 'custom'].includes(c.characterSkin) ? c.characterSkin : 'default',
+      customSkinDir: typeof c.customSkinDir === 'string' ? c.customSkinDir : '',
+      dockSide: c.dockSide === 'right' ? 'right' : 'left',
+      dockLocked: Boolean(c.dockLocked),
+      dockPosition: dockGeo.normalizeDockPosition(c.dockPosition),
+      widgetSlots: c.widgetSlots && typeof c.widgetSlots === 'object' ? { ...c.widgetSlots } : {},
+      voice: {
+        enabled: c.voice?.enabled !== false && c.voiceMuted !== true,
+        volume: Number.isFinite(Number(c.voiceVolume)) ? Math.max(0, Math.min(1, Number(c.voiceVolume) / 100)) : 0.75,
+        lastRole: c.roleMode && c.roleMode !== 'auto' ? c.roleMode : 'neon',
+      },
+      audio: {
+        voiceMuted: Boolean(c.voiceMuted),
+        sfxMuted: Boolean(c.sfxMuted),
+        sfxEnabled: c.sfxMuted !== true,
+      },
+      easterEggs: {
+        enabled: c.easterEggsEnabled !== false,
+        soundEnabled: c.sfxMuted !== true,
+        unlocked: Array.isArray(c.unlockedEggs) ? c.unlockedEggs : [],
+      },
+      updatedAt: Number(c.updatedAt || 1),
+    };
+  }
+
+  function normalizeActivity(raw) {
+    const a = raw && typeof raw === 'object' ? raw : {};
+    const role = ROLE_PALETTES[a.role] ? a.role : 'neon';
+    const actRaw = String(a.action || 'idle').toLowerCase();
+    const action = ['thinking', 'reading', 'editing', 'running', 'asking', 'idle', 'ponder'].includes(actRaw) ? actRaw : 'idle';
+    return {
+      active: Boolean(a.active),
+      role,
+      action,
+      actionLabel: String(a.actionLabel || ACTION_LABELS[action] || '待命休息'),
+      phase: String(a.phase || 'idle'),
+      phaseLabel: String(a.phaseLabel || (a.phase === 'executor' ? '执行模式' : a.phase === 'planner' ? '编排模式' : '待机中')),
+      model: String(a.model || 'gemini-4-neon'),
+      lastTool: String(a.lastTool || ''),
+    };
+  }
+
+  function sendHostAction(actionPayload) {
+    try {
+      if (typeof window.__agyToolsSend === 'function') {
+        window.__agyToolsSend(JSON.stringify({ ...actionPayload, owner }));
+      }
+    } catch {}
+  }
+
+  function resolveSlotRenderer(slotKey, fallbackRenderer) {
+    const rawId = String(cfg.widgetSlots?.[slotKey] || 'native').trim().toLowerCase();
+    if (!rawId || rawId === 'native') return 'native';
+    const table = {
+      'official-dock-classic': 'classic-dock',
+      'official-dock-mini-cat': 'mini-cat',
+      'official-ic-sprite-badge': 'sprite-badge',
+      'official-ic-minimal-avatar': 'minimal-avatar',
+      'official-wm-crest-sprite': 'crest-sprite',
+      'official-wm-heroic-live': 'heroic-live',
+      'official-wm-crest-only': 'crest-only',
+      'official-hs-five-cats': 'five-cats',
+      'official-hs-compact-roster': 'compact-roster',
+      'official-as-ponder-stage': 'ponder-stage',
+      'official-as-compact-bubble': 'compact-bubble',
+    };
+    return table[rawId] || fallbackRenderer;
+  }
+
+  function resolveActiveRole() {
+    if (cfg.roleMode && cfg.roleMode !== 'auto' && ROLE_PALETTES[cfg.roleMode]) {
+      return cfg.roleMode;
+    }
+    return ROLE_PALETTES[activity.role] ? activity.role : 'neon';
+  }
+
+  function resolveActiveAction() {
+    if (activity.active) return activity.action === 'ponder' ? 'thinking' : activity.action;
+    return 'idle';
+  }
+
+  function spriteUrlFor(role, action, opts = {}) {
+    if (!mediaOrigin) return '';
+    const r = ROLE_PALETTES[role] ? role : 'neon';
+    const act = ['thinking', 'reading', 'editing', 'running', 'asking', 'ponder', 'idle'].includes(action) ? action : 'thinking';
+    const qs = [];
+    if (mediaToken) qs.push('token=' + encodeURIComponent(mediaToken));
+    if (opts.pack) qs.push('pack=' + encodeURIComponent(opts.pack));
+    if (cfg.characterSkin && cfg.characterSkin !== 'default') {
+      qs.push('skin=' + encodeURIComponent(cfg.characterSkin));
+      if (cfg.characterSkin === 'custom' && cfg.updatedAt) {
+        qs.push('sv=' + encodeURIComponent(String(cfg.updatedAt)));
+      }
+    }
+    qs.push('v=2');
+    return mediaOrigin + '/hive-sprites/' + r + '-' + act + '.png?' + qs.join('&');
+  }
+
+  function bindSpriteImage(imgEl, url, fallbackRole) {
+    if (!imgEl) return;
+    imgEl.dataset.agyRole = fallbackRole || 'neon';
+    if (imgEl.dataset.agyErrBound !== '1') {
+      imgEl.dataset.agyErrBound = '1';
+      imgEl.addEventListener('error', () => {
+        if (imgEl.dataset.agyFb === '2') {
+          imgEl.style.display = 'none';
+          return;
+        }
+        if (imgEl.dataset.agyFb === '1') {
+          imgEl.dataset.agyFb = '2';
+          imgEl.style.display = 'none';
+          return;
+        }
+        imgEl.dataset.agyFb = '1';
+        const r = imgEl.dataset.agyRole || 'neon';
+        const fbUrl = spriteUrlFor(r, 'thinking');
+        if (fbUrl && fbUrl !== imgEl.src) {
+          imgEl.src = fbUrl;
+        } else {
+          imgEl.style.display = 'none';
+        }
+      });
+    }
+    if (!url) {
+      imgEl.style.display = 'none';
+      return;
+    }
+    if (imgEl.getAttribute('data-agy-src') !== url) {
+      imgEl.dataset.agyFb = '0';
+      imgEl.style.display = '';
+      imgEl.setAttribute('data-agy-src', url);
+      imgEl.src = url;
+    }
+  }
+
+  function isHostDarkTheme() {
+    const htmlCls = (document.documentElement.className || '') + ' ' + (document.body?.className || '');
+    if (/\\bdark\\b|vs-dark/i.test(htmlCls)) return true;
+    if (/\\blight\\b/i.test(htmlCls)) return false;
+    return true;
+  }
+
+  function showBubble(text, ttlMs = 3400, opts = {}) {
+    if (!text || !document.body) return;
+    ensureStyle();
+    let el = document.getElementById(BUBBLE_ID);
+    if (!el) {
+      el = document.createElement('div');
+      el.id = BUBBLE_ID;
+      el.setAttribute('data-agy-hive-own', '1');
+      document.body.appendChild(el);
+    }
+    const pal = ROLE_PALETTES[opts.role || resolveActiveRole()] || ROLE_PALETTES.neon;
+    el.style.setProperty('--agy-role-primary', pal.primary);
+    el.textContent = String(text);
+    const dock = document.getElementById(DOCK_ID);
+    const anchorRect = dock && dock.isConnected && !dock.classList.contains('is-hidden')
+      ? dock.getBoundingClientRect()
+      : { left: 24, top: window.innerHeight - 90, width: 120, height: 60, right: 144, bottom: window.innerHeight - 30 };
+    const pos = overlayHelpers.computeFloatingPosition({
+      anchorRect,
+      floatingRect: { width: Math.min(300, Math.max(160, el.offsetWidth || 220)), height: Math.max(36, el.offsetHeight || 42) },
+      viewport: { width: window.innerWidth || 1280, height: window.innerHeight || 800 },
+      preferredPlacement: 'top',
+      offset: 10,
+      padding: 12,
+    });
+    el.style.left = pos.left + 'px';
+    el.style.top = pos.top + 'px';
+    el.classList.add('is-open');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => {
+      if (el && el.isConnected) el.remove();
+    }, Math.max(1200, Number(ttlMs) || 3400));
+  }
+
+  function spawnHeart(x, y) {
+    if (!document.body) return;
+    const h = document.createElement('div');
+    h.className = 'agy-hive-heart';
+    h.setAttribute('data-agy-hive-own', '1');
+    h.textContent = '💖';
+    h.style.left = Math.round(x) + 'px';
+    h.style.top = Math.round(y) + 'px';
+    document.body.appendChild(h);
+    setTimeout(() => h.remove(), 880);
+  }
+
+  const voiceRuntime = createAgyVoiceRuntime({ mediaOrigin, mediaToken, config: cfg, showBubble }, audioHelpers);
+  const eggsRuntime = createAgyEasterEggsRuntime({
+    mediaOrigin,
+    mediaToken,
+    config: cfg,
+    showBubble,
+    onUnlockEgg: (eggId, unlocked) => {
+      cfg.easterEggs.unlocked = unlocked;
+      sendHostAction({ type: 'hive-egg-unlock', eggId, unlocked });
+    },
+  }, audioHelpers);
+
+  function ensureStyle() {
+    if (!document.head) return;
+    let st = document.getElementById(STYLE_ID);
+    if (st) return;
+    st = document.createElement('style');
+    st.id = STYLE_ID;
+    st.textContent = \`
+#\${DOCK_ID} {
+  position: fixed;
+  z-index: var(--agy-z-popover, ${OVERLAY_Z_TOKENS.popover});
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+#\${DOCK_ID}.is-hidden { display: none !important; }
+#\${DOCK_ID}.is-right { flex-direction: row-reverse; }
+#\${DOCK_ID}.is-dragging { opacity: 0.94; cursor: grabbing !important; }
+#\${DOCK_ID}[data-agy-dock-mode="mini-cat"] .agy-hive-dock-badge { display: none !important; }
+#\${DOCK_ID} .agy-hive-dock-cat {
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  transition: transform 0.18s cubic-bezier(.22,1.5,.4,1);
+}
+#\${DOCK_ID} .agy-hive-dock-cat:active { transform: scale(1.06, 0.90); cursor: grabbing; }
+#\${DOCK_ID} .agy-hive-dock-sprite {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  pointer-events: none;
+}
+#\${DOCK_ID}.is-right .agy-hive-dock-sprite { transform: scaleX(-1); }
+#\${DOCK_ID} .agy-hive-dock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(18, 19, 34, 0.88);
+  color: #f8fafc;
+  border: 1px solid rgba(167, 139, 250, 0.38);
+  box-shadow: 0 10px 26px rgba(10, 12, 24, 0.34);
+  font-size: 11.5px;
+  backdrop-filter: blur(12px);
+}
+#\${DOCK_ID}.is-collapsed .agy-hive-dock-badge-body { display: none; }
+#\${DOCK_ID} .agy-hive-dock-top { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+#\${DOCK_ID} .agy-hive-phase {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.25);
+  color: #ddd6fe;
+  font-size: 10px;
+}
+#\${DOCK_ID} .agy-hive-sub { font-size: 10.5px; color: #cbd5e1; margin-top: 2px; }
+#\${DOCK_ID} .agy-hive-dock-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  border-radius: 8px;
+  padding: 2px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+#\${SNAP_OVERLAY_ID} {
+  position: fixed;
+  inset: 0;
+  z-index: var(--agy-z-drawer, ${OVERLAY_Z_TOKENS.drawer});
+  pointer-events: none;
+  display: none;
+}
+#\${SNAP_OVERLAY_ID}.is-visible { display: block; }
+#\${SNAP_OVERLAY_ID} .agy-snap-grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to right, rgba(139, 92, 246, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(139, 92, 246, 0.14) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+#\${SNAP_OVERLAY_ID} .agy-snap-guide-v,
+#\${SNAP_OVERLAY_ID} .agy-snap-guide-h {
+  position: fixed;
+  display: none;
+  background: rgba(236, 72, 153, 0.78);
+}
+#\${SNAP_OVERLAY_ID} .agy-snap-guide-v.is-active { display: block; top: 0; bottom: 0; width: 1.5px; }
+#\${SNAP_OVERLAY_ID} .agy-snap-guide-h.is-active { display: block; left: 0; right: 0; height: 1.5px; }
+#\${SNAP_OVERLAY_ID} .agy-snap-hud {
+  position: fixed;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(18, 20, 38, 0.92);
+  color: #f8fafc;
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  font-size: 11px;
+}
+#\${DOCK_CTX_MENU_ID} {
+  position: fixed;
+  z-index: var(--agy-z-tooltip, ${OVERLAY_Z_TOKENS.tooltip});
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(20, 18, 36, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(167, 139, 250, 0.42);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+}
+#\${DOCK_CTX_MENU_ID}.is-open { display: flex; }
+#\${DOCK_CTX_MENU_ID} .agy-dock-menu-title {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #c4b5fd;
+  cursor: pointer;
+}
+#\${DOCK_CTX_MENU_ID} button {
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: inherit;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+#\${DOCK_CTX_MENU_ID} button:hover { background: rgba(139, 92, 246, 0.22); }
+#\${INLINE_ID} {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 6px;
+  padding: 1px 7px 1px 3px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(167, 139, 250, 0.34);
+  font-size: 11px;
+  font-weight: 700;
+  color: #e9d5ff;
+  vertical-align: middle;
+  cursor: pointer;
+}
+#\${INLINE_ID} img { width: 22px; height: 22px; object-fit: contain; }
+#\${INLINE_ID}[data-agy-inline-mode="minimal-avatar"] .agy-inline-label { display: none; }
+#\${WATERMARK_ID} {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 3;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.72;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+#\${WATERMARK_ID}:hover { opacity: 0.96; transform: translateY(-2px); }
+#\${WATERMARK_ID} .agy-wm-crest { color: var(--agy-role-primary, #a78bfa); opacity: 0.85; }
+#\${WATERMARK_ID} img.agy-wm-sprite { width: 88px; height: 88px; object-fit: contain; }
+#\${WATERMARK_ID}[data-agy-wm-mode="heroic-live"] img.agy-wm-sprite { width: 118px; height: 148px; }
+#\${WATERMARK_ID}[data-agy-wm-mode="crest-only"] img.agy-wm-sprite { display: none; }
+#\${WATERMARK_ID} .agy-wm-tag { font-size: 10px; font-weight: 800; color: #cbd5e1; letter-spacing: 0.05em; }
+#\${HOME_STAGE_ID} {
+  width: min(720px, calc(100% - 24px));
+  margin: 0 auto 12px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(20, 18, 38, 0.78);
+  border: 1px solid rgba(167, 139, 250, 0.36);
+  box-shadow: 0 12px 32px rgba(10, 12, 26, 0.32);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  user-select: none;
+}
+#\${HOME_STAGE_ID} .agy-home-stage-sub {
+  font-size: 12px;
+  font-weight: 800;
+  color: #ddd6fe;
+  cursor: pointer;
+}
+#\${HOME_STAGE_ID} .agy-home-cast {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#\${HOME_STAGE_ID} .agy-home-actor {
+  border: none;
+  background: transparent;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 10px;
+}
+#\${HOME_STAGE_ID} .agy-home-actor:hover { background: rgba(139, 92, 246, 0.18); }
+#\${HOME_STAGE_ID} .agy-home-actor img { width: 52px; height: 52px; object-fit: contain; }
+#\${HOME_STAGE_ID}[data-agy-hs-mode="compact-roster"] .agy-home-actor img { width: 38px; height: 38px; }
+#\${HOME_STAGE_ID} .agy-home-actor span { font-size: 10.5px; font-weight: 700; }
+.agy-ask-mascot-col {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.agy-ask-thought-bubble {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: rgba(20, 18, 38, 0.92);
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 800;
+}
+.agy-ask-opt-letter.is-lit { color: #f472b6; transform: scale(1.15); }
+.agy-ask-ponder-img { width: 80px; height: 80px; object-fit: contain; }
+[data-agy-as-mode="compact-bubble"] .agy-ask-ponder-img { width: 52px; height: 52px; }
+#\${BUBBLE_ID} {
+  position: fixed;
+  z-index: var(--agy-z-popover, ${OVERLAY_Z_TOKENS.popover});
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(18, 20, 38, 0.94);
+  color: #f8fafc;
+  border: 1.5px solid var(--agy-role-primary, #8b5cf6);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.agy-hive-heart {
+  position: fixed;
+  z-index: var(--agy-z-toast, ${OVERLAY_Z_TOKENS.toast});
+  font-size: 16px;
+  pointer-events: none;
+  animation: agyHeartFloat 0.85s ease-out forwards;
+}
+@keyframes agyHeartFloat {
+  0% { opacity: 1; transform: translateY(0) scale(0.8); }
+  100% { opacity: 0; transform: translateY(-32px) scale(1.2); }
+}
+html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-hidden="1"] *::after {
+  animation-play-state: paused !important;
+}
+    \`;
+    document.head.appendChild(st);
+  }
+
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 120 || r.height < 36) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+  }
+
+  function findComposerAnchor() {
+    const selectors = [
+      '#antigravity\\\\.agentSidePanelInputBox',
+      '[data-testid="agent-input-box"]',
+      '.surface-composer',
+      '.surface-composer-card',
+    ];
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (isElementVisible(el)) return el;
+    }
+    return null;
+  }
+
+  function hasBlockingNativeOverlay(box) {
+    const menus = document.querySelectorAll('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]');
+    for (const m of menus) {
+      if (!m || !m.isConnected || m.closest('[data-agy-hive-own="1"]')) continue;
+      const r = m.getBoundingClientRect();
+      if (r.width < 20 || r.height < 20) continue;
+      if (r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function ensureSnapOverlay() {
+    let overlay = document.getElementById(SNAP_OVERLAY_ID);
+    if (overlay) return overlay;
+    overlay = document.createElement('div');
+    overlay.id = SNAP_OVERLAY_ID;
+    overlay.setAttribute('data-agy-hive-own', '1');
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.innerHTML =
+      '<div class="agy-snap-grid"></div>' +
+      '<div class="agy-snap-guide-v"></div>' +
+      '<div class="agy-snap-guide-h"></div>' +
+      '<div class="agy-snap-hud"><span class="agy-snap-hud-state"></span><span class="agy-snap-hud-coords"></span></div>';
+    document.body?.appendChild(overlay);
+    return overlay;
+  }
+
+  function hideSnapOverlay() {
+    const ov = document.getElementById(SNAP_OVERLAY_ID);
+    if (!ov) return;
+    ov.classList.remove('is-visible');
+    ov.querySelector('.agy-snap-guide-v')?.classList.remove('is-active');
+    ov.querySelector('.agy-snap-guide-h')?.classList.remove('is-active');
+  }
+
+  function updateSnapOverlay(snapped, drag) {
+    const ov = ensureSnapOverlay();
+    ov.classList.add('is-visible');
+    const gv = ov.querySelector('.agy-snap-guide-v');
+    const gh = ov.querySelector('.agy-snap-guide-h');
+    if (gv) {
+      if (snapped.snappedX) {
+        gv.style.left = Math.round(snapped.snappedX.linePos) + 'px';
+        gv.classList.add('is-active');
+      } else {
+        gv.classList.remove('is-active');
+      }
+    }
+    if (gh) {
+      if (snapped.snappedY) {
+        gh.style.top = Math.round(snapped.snappedY.linePos) + 'px';
+        gh.classList.add('is-active');
+      } else {
+        gh.classList.remove('is-active');
+      }
+    }
+    const hud = ov.querySelector('.agy-snap-hud');
+    const st = ov.querySelector('.agy-snap-hud-state');
+    const co = ov.querySelector('.agy-snap-hud-coords');
+    if (hud && st && co) {
+      st.textContent = snapped.mode === 'free' ? '✨ 自由微调' : snapped.mode === 'guide' ? '🧲 参考线对齐' : '🧲 16px 网格';
+      co.textContent = 'X:' + snapped.left + ' Y:' + snapped.top;
+      hud.style.left = Math.max(8, Math.min((window.innerWidth || 1280) - 180, snapped.left)) + 'px';
+      hud.style.top = Math.max(8, snapped.top - 34) + 'px';
+    }
+  }
+
+  function closeDockContextMenu() {
+    dockCtxMenuOpen = false;
+    const menu = document.getElementById(DOCK_CTX_MENU_ID);
+    if (menu) menu.classList.remove('is-open');
+  }
+
+  function openDockContextMenu(clientX, clientY) {
+    ensureStyle();
+    let menu = document.getElementById(DOCK_CTX_MENU_ID);
+    if (!menu) {
+      menu = document.createElement('div');
+      menu.id = DOCK_CTX_MENU_ID;
+      menu.setAttribute('data-agy-hive-own', '1');
+      menu.addEventListener('click', (ev) => {
+        const titleEl = ev.target?.closest?.('.agy-dock-menu-title');
+        if (titleEl) {
+          ev.stopPropagation();
+          const now = Date.now();
+          if (now - menuTitleClickAt > 2000) menuTitleClickCount = 0;
+          menuTitleClickAt = now;
+          menuTitleClickCount += 1;
+          if (menuTitleClickCount >= 3) {
+            menuTitleClickCount = 0;
+            closeDockContextMenu();
+            eggsRuntime.triggerById('minibar-cyber-rave');
+          }
+          return;
+        }
+        const btn = ev.target?.closest?.('button[data-dock-act]');
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const act = btn.getAttribute('data-dock-act');
+        closeDockContextMenu();
+        if (act === 'toggle-lock') {
+          cfg.dockLocked = !cfg.dockLocked;
+          sendHostAction({ type: 'hive-dock-patch', patch: { hiveDockLocked: cfg.dockLocked } });
+          syncAllStages();
+        } else if (act === 'reset-pos') {
+          cfg.dockPosition = null;
+          cfg.dockLocked = false;
+          sendHostAction({ type: 'hive-dock-patch', patch: { hiveDockPosition: null, hiveDockLocked: false } });
+          syncAllStages();
+        } else if (act === 'flip-side') {
+          cfg.dockSide = cfg.dockSide === 'right' ? 'left' : 'right';
+          cfg.dockPosition = null;
+          sendHostAction({ type: 'hive-dock-patch', patch: { hiveDockSide: cfg.dockSide, hiveDockPosition: null } });
+          syncAllStages();
+        } else if (act === 'fortune') {
+          eggsRuntime.triggerById('ctx-dingdong-box');
+        } else if (act === 'open-hub') {
+          sendHostAction({ type: 'open-hub', tab: 'pets' });
+        }
+      });
+      document.body?.appendChild(menu);
+    }
+    menu.innerHTML =
+      '<div class="agy-dock-menu-title">🐾 星穹伴侣台快捷菜单</div>' +
+      '<button type="button" data-dock-act="toggle-lock">' + (cfg.dockLocked ? '🔓 解锁自由拖动' : '🔒 锁定当前位置') + '</button>' +
+      '<button type="button" data-dock-act="flip-side">⇄ 切换左右停靠</button>' +
+      '<button type="button" data-dock-act="reset-pos">↺ 归位默认位置</button>' +
+      '<button type="button" data-dock-act="fortune">🫛 叮咚鸡运势签（彩蛋）</button>' +
+      '<button type="button" data-dock-act="open-hub">⚙ 打开控制中心设置…</button>';
+    menu.classList.add('is-open');
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    menu.style.left = Math.max(8, Math.min(vw - 210, Math.round(clientX))) + 'px';
+    menu.style.top = Math.max(8, Math.min(vh - 180, Math.round(clientY))) + 'px';
+    dockCtxMenuOpen = true;
+  }
+
+  function updateActiveDragPosition() {
+    if (!dragState || !dragState.dragging) return;
+    const dock = document.getElementById(DOCK_ID);
+    if (!dock || !dock.isConnected) return;
+    const rawLeft = dragState.startDockLeft + (dragState.lastClientX - dragState.startClientX);
+    const rawTop = dragState.startDockTop + (dragState.lastClientY - dragState.startClientY);
+    const snapped = dockGeo.computeSnappedDockPosition({
+      rawLeft,
+      rawTop,
+      dockSize: { width: dragState.dockW, height: dragState.dockH },
+      viewport: { width: window.innerWidth || 1280, height: window.innerHeight || 800 },
+      composerRect: dragState.composerRect,
+      altKey: Boolean(dragState.altKey),
+    });
+    const nextIsRight = dockGeo.shouldDockFlipRight({
+      left: snapped.left,
+      dockWidth: dragState.dockW,
+      viewportWidth: window.innerWidth || 1280,
+      composerRect: dragState.composerRect,
+      currentIsRight: dragState.currentIsRight,
+    });
+    dragState.currentLeft = snapped.left;
+    dragState.currentTop = snapped.top;
+    dragState.lastSnapped = snapped;
+    dragState.currentIsRight = nextIsRight;
+    dock.style.left = snapped.left + 'px';
+    dock.style.top = snapped.top + 'px';
+    dock.classList.toggle('is-right', nextIsRight);
+    updateSnapOverlay(snapped, dragState);
+  }
+
+  function finishOrCancelDrag(commit) {
+    if (dragMoveRaf) {
+      cancelAnimationFrame(dragMoveRaf);
+      dragMoveRaf = 0;
+    }
+    const st = dragState;
+    dragState = null;
+    hideSnapOverlay();
+    const dock = document.getElementById(DOCK_ID);
+    if (dock) dock.classList.remove('is-dragging');
+    if (!st || !st.dragging) return;
+    suppressNextClickUntil = Date.now() + 250;
+    if (commit) {
+      const encoded = dockGeo.encodeDockPosition({
+        left: st.currentLeft,
+        top: st.currentTop,
+        dockSize: { width: st.dockW, height: st.dockH },
+        viewport: { width: window.innerWidth || 1280, height: window.innerHeight || 800 },
+        composerRect: st.composerRect,
+        snappedX: st.lastSnapped?.snappedX || null,
+        snappedY: st.lastSnapped?.snappedY || null,
+      });
+      cfg.dockPosition = encoded;
+      cfg.dockSide = st.currentIsRight ? 'right' : 'left';
+      sendHostAction({ type: 'hive-dock-patch', patch: { hiveDockPosition: encoded, hiveDockSide: cfg.dockSide } });
+      syncComposerDock();
+    } else if (dock) {
+      dock.style.left = st.startDockLeft + 'px';
+      dock.style.top = st.startDockTop + 'px';
+      dock.classList.toggle('is-right', st.startIsRight);
+    }
+  }
+
+  function ensureDock() {
+    ensureStyle();
+    let dock = document.getElementById(DOCK_ID);
+    if (dock) return dock;
+
+    dock = document.createElement('div');
+    dock.id = DOCK_ID;
+    dock.setAttribute('data-agy-hive-own', '1');
+    dock.innerHTML =
+      '<div class="agy-hive-dock-cat" title="点击摸头 · 拖拽可磁吸定位 · 右键打开菜单">' +
+        '<img class="agy-hive-dock-sprite" alt="companion" />' +
+      '</div>' +
+      '<div class="agy-hive-dock-badge">' +
+        '<div class="agy-hive-dock-badge-body">' +
+          '<div class="agy-hive-dock-top"><span class="agy-hive-phase">待机中</span><span class="agy-hive-action">待命休息</span></div>' +
+          '<div class="agy-hive-sub"><span class="agy-hive-model">gemini-4-neon</span> <span class="agy-hive-tool"></span></div>' +
+        '</div>' +
+        '<button type="button" class="agy-hive-dock-btn agy-hive-collapse-btn" title="折叠/展开">‹</button>' +
+      '</div>';
+
+    const catEl = dock.querySelector('.agy-hive-dock-cat');
+    const collapseBtn = dock.querySelector('.agy-hive-collapse-btn');
+
+    catEl.addEventListener('click', (e) => {
+      if (Date.now() < suppressNextClickUntil) return;
+      e.stopPropagation();
+      const role = resolveActiveRole();
+      spawnHeart(e.clientX - 8, e.clientY - 12);
+      voiceRuntime.playHeadpat(role, { isSpinosaurusActive: dock.classList.contains('agy-egg-spino-active') });
+      sendHostAction({ type: 'hive-headpat', role });
+    });
+
+    catEl.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      eggsRuntime.triggerById('dock-spinosaurus', dock);
+    });
+
+    collapseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      collapsed = !collapsed;
+      dock.classList.toggle('is-collapsed', collapsed);
+      collapseBtn.textContent = collapsed ? '›' : '‹';
+      syncComposerDock();
+    });
+
+    dock.addEventListener('pointerdown', (e) => {
+      if (stopped || e.button !== 0 || cfg.dockLocked) return;
+      if (e.target?.closest?.('button, a')) return;
+      closeDockContextMenu();
+      const dr = dock.getBoundingClientRect();
+      const anchor = findComposerAnchor();
+      const cr = anchor ? anchor.getBoundingClientRect() : null;
+      dragState = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        lastClientX: e.clientX,
+        lastClientY: e.clientY,
+        startDockLeft: Math.round(dr.left),
+        startDockTop: Math.round(dr.top),
+        startIsRight: dock.classList.contains('is-right'),
+        currentLeft: Math.round(dr.left),
+        currentTop: Math.round(dr.top),
+        currentIsRight: dock.classList.contains('is-right'),
+        dockW: Math.max(80, Math.ceil(dr.width || 180)),
+        dockH: Math.max(60, Math.ceil(dr.height || 76)),
+        composerRect: cr && cr.width >= 120 && cr.height >= 36
+          ? { left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom, width: cr.width, height: cr.height }
+          : null,
+        dragging: false,
+        lastSnapped: null,
+        altKey: Boolean(e.altKey),
+      };
+    });
+
+    dock.addEventListener('contextmenu', (e) => {
+      if (stopped) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.altKey) {
+        eggsRuntime.triggerById('ctx-dingdong-box', dock);
+        return;
+      }
+      openDockContextMenu(e.clientX, e.clientY);
+    });
+
+    document.body?.appendChild(dock);
+    return dock;
+  }
+
+  function syncComposerDock() {
+    const renderer = resolveSlotRenderer('composer-dock', 'classic-dock');
+    const oldDock = document.getElementById(DOCK_ID);
+    if (stopped || !cfg.enabled || cfg.focusMode || renderer === 'native') {
+      if (oldDock) oldDock.remove();
+      return;
+    }
+    const anchor = findComposerAnchor();
+    if (!anchor) {
+      if (oldDock) oldDock.classList.add('is-hidden');
+      return;
+    }
+    const dock = ensureDock();
+    dock.setAttribute('data-agy-dock-mode', renderer);
+    dock.classList.toggle('is-dark', isHostDarkTheme());
+
+    const role = resolveActiveRole();
+    const act = resolveActiveAction();
+    const img = dock.querySelector('img.agy-hive-dock-sprite');
+    bindSpriteImage(img, spriteUrlFor(role, act), role);
+
+    const phaseEl = dock.querySelector('.agy-hive-phase');
+    const actEl = dock.querySelector('.agy-hive-action');
+    const modelEl = dock.querySelector('.agy-hive-model');
+    const toolEl = dock.querySelector('.agy-hive-tool');
+    if (phaseEl) phaseEl.textContent = activity.phaseLabel || '待机中';
+    if (actEl) actEl.textContent = activity.actionLabel || ACTION_LABELS[act] || '思考中';
+    if (modelEl) modelEl.textContent = activity.model || 'gemini-4-neon';
+    if (toolEl) toolEl.textContent = activity.lastTool ? '· ' + activity.lastTool : '';
+
+    if (dragState && dragState.dragging) return;
+
+    const r = anchor.getBoundingClientRect();
+    const dr = dock.getBoundingClientRect();
+    const dw = Math.max(76, Math.ceil(dr.width || dock.offsetWidth || (renderer === 'mini-cat' ? 76 : 210)));
+    const dh = Math.max(60, Math.ceil(dr.height || dock.offsetHeight || 74));
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    const compRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+
+    const decoded = dockGeo.decodeDockPosition({
+      position: cfg.dockPosition,
+      side: cfg.dockSide,
+      dockSize: { width: dw, height: dh },
+      viewport: { width: vw, height: vh },
+      composerRect: compRect,
+      padding: 8,
+    });
+    if (!decoded) {
+      dock.classList.add('is-hidden');
+      return;
+    }
+
+    const box = { left: decoded.left, top: decoded.top, right: decoded.left + dw, bottom: decoded.top + dh };
+    if (hasBlockingNativeOverlay(box)) {
+      dock.classList.add('is-hidden');
+      return;
+    }
+
+    const isRight = decoded.isDefault
+      ? cfg.dockSide === 'right'
+      : dockGeo.shouldDockFlipRight({
+          left: decoded.left,
+          dockWidth: dw,
+          viewportWidth: vw,
+          composerRect: compRect,
+          currentIsRight: dock.classList.contains('is-right'),
+        });
+    dock.classList.toggle('is-right', isRight);
+    dock.style.left = decoded.left + 'px';
+    dock.style.top = decoded.top + 'px';
+    dock.classList.remove('is-hidden');
+  }
+
+  function syncInlineCat() {
+    const renderer = resolveSlotRenderer('inline-cat', 'sprite-badge');
+    const existing = document.getElementById(INLINE_ID);
+    if (stopped || !cfg.enabled || cfg.focusMode || renderer === 'native') {
+      if (existing) existing.remove();
+      return;
+    }
+    const target = document.querySelector('[data-testid="status-loading-spinner"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="inline-status-anchor"]');
+    if (!target) {
+      if (existing) existing.remove();
+      return;
+    }
+    ensureStyle();
+    let wrap = existing;
+    if (!wrap) {
+      wrap = document.createElement('span');
+      wrap.id = INLINE_ID;
+      wrap.setAttribute('data-agy-hive-own', '1');
+      wrap.innerHTML = '<img class="agy-inline-sprite" alt="inline-cat" /><span class="agy-inline-label"></span>';
+      wrap.addEventListener('click', (e) => {
+        e.stopPropagation();
+        clearTimeout(inlineClickTimer);
+        inlineClickCount += 1;
+        if (inlineClickCount >= 3) {
+          inlineClickCount = 0;
+          eggsRuntime.triggerById('meme-chubby-pop', wrap);
+        } else {
+          inlineClickTimer = setTimeout(() => { inlineClickCount = 0; }, 1200);
+        }
+      });
+    }
+    wrap.setAttribute('data-agy-inline-mode', renderer);
+    if (wrap.parentElement !== target) {
+      target.prepend(wrap);
+    }
+    const role = resolveActiveRole();
+    const act = resolveActiveAction();
+    bindSpriteImage(wrap.querySelector('img.agy-inline-sprite'), spriteUrlFor(role, act), role);
+    const labelEl = wrap.querySelector('.agy-inline-label');
+    if (labelEl) labelEl.textContent = ACTION_LABELS[act] || '思考中';
+  }
+
+  function syncCornerWatermark() {
+    const renderer = resolveSlotRenderer('corner-watermark', 'crest-sprite');
+    const existing = document.getElementById(WATERMARK_ID);
+    if (stopped || !cfg.enabled || cfg.focusMode || renderer === 'native') {
+      if (existing) existing.remove();
+      return;
+    }
+    const host = document.querySelector('[data-testid="conversation-view"]:not([data-has-browser-hole="true"])')
+      || document.querySelector('.agy-home:not([data-has-browser-hole="true"])')
+      || document.body;
+    if (!host) return;
+    ensureStyle();
+    let wm = existing;
+    if (!wm) {
+      wm = document.createElement('div');
+      wm.id = WATERMARK_ID;
+      wm.setAttribute('data-agy-hive-own', '1');
+      wm.innerHTML = '<div class="agy-wm-crest"></div><img class="agy-wm-sprite" alt="watermark" /><div class="agy-wm-tag"></div>';
+      wm.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        eggsRuntime.triggerById('watermark-maodie', wm);
+      });
+    }
+    if (wm.parentElement !== host) host.appendChild(wm);
+    wm.setAttribute('data-agy-wm-mode', renderer);
+    const role = resolveActiveRole();
+    const act = renderer === 'heroic-live' ? 'idle' : (resolveActiveAction() === 'idle' ? 'thinking' : resolveActiveAction());
+    const pal = ROLE_PALETTES[role] || ROLE_PALETTES.neon;
+    wm.style.setProperty('--agy-role-primary', pal.primary);
+    const crestEl = wm.querySelector('.agy-wm-crest');
+    if (crestEl && crestEl.getAttribute('data-role') !== role) {
+      crestEl.setAttribute('data-role', role);
+      crestEl.innerHTML = ROLE_CREST_SVGS[role] || ROLE_CREST_SVGS.neon;
+    }
+    const imgEl = wm.querySelector('img.agy-wm-sprite');
+    if (imgEl && renderer !== 'crest-only') {
+      bindSpriteImage(imgEl, spriteUrlFor(role, act, { pack: renderer === 'heroic-live' ? 'heroic' : '' }), role);
+    }
+    const tagEl = wm.querySelector('.agy-wm-tag');
+    if (tagEl && tagEl.textContent !== pal.crestTitle) {
+      tagEl.textContent = pal.crestTitle;
+    }
+  }
+
+  function syncHomeStage() {
+    const renderer = resolveSlotRenderer('home-stage', 'five-cats');
+    const existing = document.getElementById(HOME_STAGE_ID);
+    const homeHost = document.querySelector('.agy-home, [data-testid="home-greeting"]');
+    const inputBox = findComposerAnchor();
+    if (stopped || !cfg.enabled || cfg.focusMode || renderer === 'native' || (!homeHost && !inputBox)) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (!homeHost && document.querySelector('[data-testid="conversation-view"]')) {
+      if (existing) existing.remove();
+      return;
+    }
+    ensureStyle();
+    let stage = existing;
+    if (!stage) {
+      stage = document.createElement('div');
+      stage.id = HOME_STAGE_ID;
+      stage.setAttribute('data-agy-hive-own', '1');
+      stage.innerHTML =
+        '<div class="agy-home-stage-sub">✦ 5 位星穹伙伴已就位 · 点击互动 ✦</div>' +
+        '<div class="agy-home-cast">' +
+          HOME_ROLES.map((r) =>
+            '<button type="button" class="agy-home-actor" data-home-role="' + r.id + '" title="' + r.tip + '">' +
+              '<img alt="' + r.name + '" /><span>' + r.name + '</span>' +
+            '</button>'
+          ).join('') +
+        '</div>';
+      stage.addEventListener('dblclick', (e) => {
+        if (e.target?.closest?.('.agy-home-stage-sub')) {
+          e.stopPropagation();
+          eggsRuntime.triggerById('stage-mambo-choir', stage);
+        }
+      });
+      stage.addEventListener('click', (e) => {
+        const btn = e.target?.closest?.('[data-home-role]');
+        if (!btn) return;
+        e.stopPropagation();
+        const roleId = btn.getAttribute('data-home-role') || 'neon';
+        spawnHeart(e.clientX - 8, e.clientY - 12);
+        voiceRuntime.playHeadpat(roleId);
+        eggsRuntime.recordHomeStageHit(roleId);
+      });
+    }
+    stage.setAttribute('data-agy-hs-mode', renderer);
+    const targetParent = homeHost || inputBox?.parentElement || document.body;
+    if (targetParent && stage.parentElement !== targetParent) {
+      if (inputBox && inputBox.parentElement === targetParent) {
+        targetParent.insertBefore(stage, inputBox);
+      } else {
+        targetParent.appendChild(stage);
+      }
+    }
+    stage.querySelectorAll('.agy-home-actor').forEach((btn, idx) => {
+      const r = HOME_ROLES[idx];
+      if (!r) return;
+      const im = btn.querySelector('img');
+      bindSpriteImage(im, spriteUrlFor(r.id, 'thinking'), r.id);
+    });
+  }
+
+  function clearAskStage() {
+    if (askRouletteTimer) {
+      clearInterval(askRouletteTimer);
+      askRouletteTimer = 0;
+    }
+    if (askStageRef && askStageRef.isConnected) {
+      askStageRef.removeAttribute('data-agy-ask-stage');
+      askStageRef.removeAttribute('data-agy-as-mode');
+      askStageRef.querySelectorAll('.agy-ask-mascot-col').forEach((n) => n.remove());
+    }
+    askStageRef = null;
+    askOptListRef = null;
+    askLabelsSig = '';
+    askHoveredIdx = -1;
+  }
+
+  function syncAskStage() {
+    const renderer = resolveSlotRenderer('ask-stage', 'ponder-stage');
+    if (stopped || !cfg.enabled || cfg.focusMode || renderer === 'native') {
+      clearAskStage();
+      return;
+    }
+    const seed = document.querySelector('[data-testid="ask-question-option"], [data-testid="question-panel"], [role="radiogroup"]');
+    if (!seed) {
+      clearAskStage();
+      return;
+    }
+    const panel = seed.closest('[data-testid="question-panel"], form, section, [class*="card"]') || seed.parentElement || seed;
+    const opts = Array.from(panel.querySelectorAll('[data-testid="ask-question-option"], [role="radio"], button'))
+      .filter((el) => !el.closest('[data-agy-hive-own="1"]'))
+      .slice(0, 6);
+    const labels = opts.length >= 2 ? opts.map((el, i) => 'ABCDEF'[i] || String(i + 1)) : ['A', 'B'];
+    const labelsSig = labels.join('|');
+    askOptCount = labels.length;
+    ensureStyle();
+
+    let mascotCol = panel.querySelector('.agy-ask-mascot-col');
+    if (askStageRef !== panel || askLabelsSig !== labelsSig || !mascotCol) {
+      if (askStageRef && askStageRef !== panel) clearAskStage();
+      askStageRef = panel;
+      askOptListRef = panel;
+      askLabelsSig = labelsSig;
+      panel.setAttribute('data-agy-ask-stage', '1');
+      panel.setAttribute('data-agy-as-mode', renderer);
+
+      if (!mascotCol) {
+        mascotCol = document.createElement('div');
+        mascotCol.className = 'agy-ask-mascot-col';
+        mascotCol.setAttribute('data-agy-hive-own', '1');
+        mascotCol.innerHTML = '<div class="agy-ask-thought-bubble"></div><img class="agy-ask-ponder-img" alt="pondering" />';
+        mascotCol.addEventListener('click', (e) => {
+          e.stopPropagation();
+          eggsRuntime.triggerById('ask-claw-lottery', panel);
+        });
+        panel.prepend(mascotCol);
+      }
+      const bubble = mascotCol.querySelector('.agy-ask-thought-bubble');
+      if (bubble) {
+        bubble.textContent = '';
+        labels.forEach((lbl, idx) => {
+          const sp = document.createElement('span');
+          sp.className = 'agy-ask-opt-letter' + (idx === 0 ? ' is-lit' : '');
+          sp.textContent = lbl + '?';
+          bubble.appendChild(sp);
+        });
+      }
+      if (!askRouletteTimer) {
+        askRouletteTimer = setInterval(() => {
+          if (stopped || document.hidden || !askStageRef || !askStageRef.isConnected) return;
+          askLitIdx = (askLitIdx + 1) % Math.max(1, askOptCount);
+          const idx = askHoveredIdx >= 0 && askHoveredIdx < askOptCount ? askHoveredIdx : askLitIdx;
+          askStageRef.querySelectorAll('.agy-ask-opt-letter').forEach((el, i) => {
+            el.classList.toggle('is-lit', i === idx);
+          });
+        }, 950);
+      }
+    }
+    panel.setAttribute('data-agy-as-mode', renderer);
+    const role = resolveActiveRole();
+    bindSpriteImage(mascotCol.querySelector('img.agy-ask-ponder-img'), spriteUrlFor(role, 'ponder'), role);
+  }
+
+  function syncAllStages() {
+    if (stopped) return;
+    mutatingOwnDom = true;
+    try {
+      syncHomeStage();
+      syncComposerDock();
+      syncInlineCat();
+      syncCornerWatermark();
+      syncAskStage();
+    } finally {
+      try { domObserver?.takeRecords?.(); } catch {}
+      mutatingOwnDom = false;
+    }
+  }
+
+  function scheduleSync() {
+    if (stopped || syncTimer) return;
+    syncTimer = setTimeout(() => {
+      syncTimer = 0;
+      syncAllStages();
+    }, 80);
+  }
+
+  function connectSse() {
+    if (sseSource || typeof EventSource !== 'function' || !mediaOrigin || !mediaToken) return;
+    try {
+      const es = new EventSource(mediaOrigin + '/api/host-events?role=host&token=' + encodeURIComponent(mediaToken));
+      es.addEventListener('activity', (ev) => {
+        if (stopped) return;
+        try {
+          const parsed = JSON.parse(ev.data || '{}');
+          activity = normalizeActivity(parsed);
+          syncAllStages();
+        } catch {}
+      });
+      es.onerror = () => {};
+      sseSource = es;
+    } catch {}
+  }
+
+  function bindGlobalListeners() {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const opts = ctrl ? { signal: ctrl.signal, capture: true } : true;
+
+    window.addEventListener('pointerdown', (e) => {
+      if (!dockCtxMenuOpen) return;
+      const menu = document.getElementById(DOCK_CTX_MENU_ID);
+      if (!menu || !e.target?.closest?.('#' + DOCK_CTX_MENU_ID)) {
+        closeDockContextMenu();
+      }
+    }, opts);
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      dragState.lastClientX = e.clientX;
+      dragState.lastClientY = e.clientY;
+      dragState.altKey = Boolean(e.altKey);
+      if (!dragState.dragging) {
+        if (!dockGeo.hasExceededDragThreshold(dragState.startClientX, dragState.startClientY, e.clientX, e.clientY, 6)) {
+          return;
+        }
+        dragState.dragging = true;
+        document.getElementById(DOCK_ID)?.classList.add('is-dragging');
+      }
+      e.preventDefault();
+      if (!dragMoveRaf) {
+        dragMoveRaf = requestAnimationFrame(() => {
+          dragMoveRaf = 0;
+          updateActiveDragPosition();
+        });
+      }
+    }, opts);
+
+    window.addEventListener('pointerup', (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      if (dragState.dragging) updateActiveDragPosition();
+      finishOrCancelDrag(true);
+    }, opts);
+
+    window.addEventListener('pointercancel', (e) => {
+      if (dragState && e.pointerId === dragState.pointerId) finishOrCancelDrag(false);
+    }, opts);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (dockCtxMenuOpen) closeDockContextMenu();
+        if (dragState) finishOrCancelDrag(false);
+      } else if (e.key === 'Alt' && dragState) {
+        dragState.altKey = true;
+        if (dragState.dragging) updateActiveDragPosition();
+      }
+    }, opts);
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Alt' && dragState) {
+        dragState.altKey = false;
+        if (dragState.dragging) updateActiveDragPosition();
+      }
+    }, opts);
+
+    document.addEventListener('dblclick', (e) => {
+      if (stopped || !e.target?.closest) return;
+      if (e.target.closest('#agy-tools-timeline-rail, [data-testid="conversation-navigator"]')) {
+        eggsRuntime.triggerById('outline-liquid-cat', e.target.closest('#agy-tools-timeline-rail, [data-testid="conversation-navigator"]'));
+      } else if (e.target.closest('pre, .agy-code-sticky-bar')) {
+        eggsRuntime.triggerById('code-knead-stamp', e.target.closest('pre'));
+      }
+    }, opts);
+
+    document.addEventListener('visibilitychange', () => {
+      if (stopped) return;
+      document.documentElement.setAttribute('data-agy-hidden', document.hidden ? '1' : '0');
+      if (!document.hidden) syncAllStages();
+    }, ctrl ? { signal: ctrl.signal } : false);
+
+    window.addEventListener('resize', () => scheduleSync(), ctrl ? { signal: ctrl.signal } : false);
+
+    if (ctrl) docControllers.push(ctrl);
+
+    if (typeof MutationObserver === 'function' && document.body) {
+      domObserver = new MutationObserver((muts) => {
+        if (mutatingOwnDom || stopped) return;
+        const ownOnly = muts.every((m) => m.target?.closest?.('[data-agy-hive-own="1"]'));
+        if (!ownOnly) scheduleSync();
+      });
+      domObserver.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  function update(nextPayload) {
+    const p = nextPayload && typeof nextPayload === 'object' ? nextPayload : {};
+    if (typeof p.mediaOrigin === 'string') mediaOrigin = p.mediaOrigin;
+    if (typeof p.mediaToken === 'string') mediaToken = p.mediaToken;
+    if (p.config) cfg = normalizeConfig(p.config);
+    if (p.activity) activity = normalizeActivity(p.activity);
+    voiceRuntime.updateConfig(cfg);
+    eggsRuntime.updateConfig(cfg);
+    syncAllStages();
+    return status();
+  }
+
+  function setActivity(nextAct) {
+    activity = normalizeActivity(nextAct);
+    syncAllStages();
+    return status();
+  }
+
+  function triggerEgg(eggId) {
+    return eggsRuntime.triggerById(eggId);
+  }
+
+  function status() {
+    const dock = document.getElementById(DOCK_ID);
+    const wm = document.getElementById(WATERMARK_ID);
+    const inline = document.getElementById(INLINE_ID);
+    const home = document.getElementById(HOME_STAGE_ID);
+    const ask = document.querySelector('[data-agy-ask-stage="1"]');
+    const activeStages = [];
+    let domDockActive = false;
+    let domDockRect = null;
+    if (dock && dock.isConnected && !dock.classList.contains('is-hidden')) {
+      activeStages.push('composer-dock');
+      domDockActive = true;
+      const r = dock.getBoundingClientRect();
+      domDockRect = {
+        left: Math.round(r.left),
+        top: Math.round(r.top),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+        innerWidth: window.innerWidth || 1280,
+        innerHeight: window.innerHeight || 800,
+      };
+    }
+    if (inline && inline.isConnected) activeStages.push('inline-cat');
+    if (wm && wm.isConnected) activeStages.push('corner-watermark');
+    if (home && home.isConnected) activeStages.push('home-stage');
+    if (ask && ask.isConnected) activeStages.push('ask-stage');
+    return {
+      installed: !stopped,
+      owner,
+      activeStages,
+      domDockActive,
+      domDockRect,
+      activeRole: resolveActiveRole(),
+      activeAction: resolveActiveAction(),
+      unlockedEggs: eggsRuntime.getState().unlocked,
+    };
+  }
+
+  function destroy() {
+    stopped = true;
+    clearTimeout(syncTimer); syncTimer = 0;
+    clearTimeout(bubbleTimer); bubbleTimer = 0;
+    clearTimeout(inlineClickTimer); inlineClickTimer = 0;
+    if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
+    dragState = null;
+    clearAskStage();
+    for (const c of docControllers) {
+      try { c.abort(); } catch {}
+    }
+    docControllers.length = 0;
+    try { domObserver?.disconnect(); } catch {}
+    domObserver = null;
+    try { sseSource?.close(); } catch {}
+    sseSource = null;
+    voiceRuntime.destroy();
+    eggsRuntime.unmount();
+    audioHelpers.releaseOwner('agy-hive-companion');
+    [STYLE_ID, DOCK_ID, SNAP_OVERLAY_ID, DOCK_CTX_MENU_ID, WATERMARK_ID, HOME_STAGE_ID, INLINE_ID, BUBBLE_ID].forEach((id) => {
+      document.getElementById(id)?.remove();
+    });
+    document.querySelectorAll('[data-agy-hive-own="1"]').forEach((el) => el.remove());
+    document.documentElement.removeAttribute('data-agy-hidden');
+    if (window[KEY]?.owner === owner) {
+      delete window[KEY];
+    }
+    return { removed: true };
+  }
+
+  bindGlobalListeners();
+  connectSse();
+  syncAllStages();
+
+  const api = {
+    owner,
+    update,
+    setActivity,
+    triggerEgg,
+    headpat: (role) => voiceRuntime.playHeadpat(role || resolveActiveRole()),
+    status,
+    destroy,
+  };
+  window[KEY] = api;
+  return status();
+})`;
+}
+
+function buildHostCompanionBootstrapScript(initPayload = {}) {
+  return `(${buildHostCompanionFactorySource()})(${JSON.stringify(initPayload)})`;
+}
+
+module.exports = {
+  COMPANION_SLOT_IDS,
+  ROLE_CREST_SVGS,
+  HOME_ROLES,
+  buildHostCompanionFactorySource,
+  buildHostCompanionBootstrapScript,
+};

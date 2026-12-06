@@ -1,7 +1,15 @@
 const fs = require("node:fs");
 const { discover, Cdp } = require("../../../shared/host.cjs");
 const { installTheme } = require("../host/theme.cjs");
+const { buildHostCompanionBootstrapScript } = require("../host/companion-runtime.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
+
+const COMPANION_ACTIVE_SLOTS = ["composer-dock", "inline-cat", "corner-watermark", "home-stage", "ask-stage", "voice-pack"];
+function hasActiveCompanionSlot(settings) {
+  const slots = settings?.widgetSlots;
+  if (!slots || typeof slots !== "object") return false;
+  return COMPANION_ACTIVE_SLOTS.some((slot) => slots[slot] && slots[slot] !== "native");
+}
 
 class HostController {
   constructor(loader, onStatus, options = {}) {
@@ -15,12 +23,15 @@ class HostController {
     this.onHostAction = options.onHostAction || null;
     this.getPromptCards = typeof options.getPromptCards === "function" ? options.getPromptCards : () => [];
     this.getCyberLabs = typeof options.getCyberLabs === "function" ? options.getCyberLabs : () => null;
+    this.getHiveActivity = typeof options.getHiveActivity === "function" ? options.getHiveActivity : () => null;
     this.mediaServer = options.mediaServer || null;
     this.rotationTickScaleMs = options.rotationTickScaleMs || 60000;
     this.client = null;
     this.settings = { enabled: false };
-    this.status = { connected: false, applied: false, message: "等待连接 Antigravity" };
+    this.status = { connected: false, applied: false, message: "等待连接 Antigravity", domDockActive: false, domDockRect: null };
     this.signature = null;
+    this.companionSignature = null;
+    this.lastActivitySig = null;
     this.appliedWallpaperKey = null;
     this.appliedTranslationKey = null;
     this.appliedCssThemesKey = null;
@@ -398,6 +409,8 @@ class HostController {
           onEvent: (method, params) => this.handleCdpEvent(method, params),
         });
         this.signature = null;
+        this.companionSignature = null;
+        this.lastActivitySig = null;
         this.appliedWallpaperKey = null;
         this.appliedTranslationKey = null;
         this.appliedCssThemesKey = null;
@@ -410,7 +423,7 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,owner:window.__agyDreamSkinV2?.owner,videoEndedSeq:window.__agyDreamSkinV2?.status().videoEndedSeq||0,mediaFallbackKey:window.__agyDreamSkinV2?.status().mediaFallbackKey||null,loadedFontKey:window.__agyDreamSkinV2?.status().loadedFontKey||null,hostDark:!!window.__agyDreamSkinV2?.status().dark,composerRect:window.__agyDreamSkinV2?.status().composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()})"
+        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,videoEndedSeq:window.__agyDreamSkinV2?.status().videoEndedSeq||0,mediaFallbackKey:window.__agyDreamSkinV2?.status().mediaFallbackKey||null,loadedFontKey:window.__agyDreamSkinV2?.status().loadedFontKey||null,hostDark:!!window.__agyDreamSkinV2?.status().dark,composerRect:window.__agyDreamSkinV2?.status().composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
@@ -418,6 +431,7 @@ class HostController {
         (settings.widgetSlots && typeof settings.widgetSlots === "object" && Object.values(settings.widgetSlots).some((v) => v && v !== "native")) ||
         (typeof settings.activeThemePackId === "string" && settings.activeThemePackId.trim())
       );
+      const wantsCompanion = hasActiveCompanionSlot(settings);
       const hostModActive = Boolean(
         settings.enabled ||
         settings.greetingsEnabled ||
@@ -438,7 +452,12 @@ class HostController {
         if (current.themed && current.owner === this.owner) {
           await this.client.evaluate("window.__agyDreamSkinV2?.destroy()");
         }
+        if (current.companion?.installed && current.companion.owner === this.owner) {
+          await this.client.evaluate("window.__agyHiveCompanionV1?.destroy()");
+        }
         this.signature = null;
+        this.companionSignature = null;
+        this.lastActivitySig = null;
         this.appliedWallpaperKey = null;
         this.appliedTranslationKey = null;
         this.appliedCssThemesKey = null;
@@ -450,6 +469,8 @@ class HostController {
           applied: false,
           hostDark: current.hostDark,
           composerRect: current.composerRect || null,
+          domDockActive: false,
+          domDockRect: null,
           message:
             current.themed && current.owner !== this.owner
               ? "已连接 · 当前实例未启用，另一个改造实例正在运行"
@@ -528,6 +549,7 @@ class HostController {
         const base = useParamsOnly
           ? this.loader.paramsPayload(settings, loadOpts)
           : this.loader.payload(settings, loadOpts);
+        const companionCfg = base.hiveCompanion ? { ...base.hiveCompanion, enabled: wantsCompanion } : null;
         const payload = {
           ...base,
           wallpaperEnabled: Boolean(settings.enabled && settings.wallpaperEnabled !== false),
@@ -537,6 +559,7 @@ class HostController {
         };
         delete payload.mediaFile;
         delete payload.mediaSize;
+        delete payload.hiveCompanion;
         if (!current.themed) {
           this.chunkedMediaKeys.clear();
           this.pushedFontKeys.clear();
@@ -548,6 +571,7 @@ class HostController {
             await this.pushChunkedFont(fi.fontFile, fi.fontKey, fi.fontFaceFamily);
           }
         }
+        const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, companionCfg);
         this.signature = signature;
         this.appliedWallpaperKey = result.applied ? nextKey : null;
         this.appliedTranslationKey = result.applied ? nextTransKey : null;
@@ -558,22 +582,96 @@ class HostController {
           connected: true,
           ...result,
           composerRect: result.composerRect || current.composerRect || null,
+          domDockActive: Boolean(compRes?.domDockActive),
+          domDockRect: compRes?.domDockRect || null,
           hostDark: result.dark,
           message: result.applied ? "已应用到真实 Antigravity · 可随时关闭" : "宿主布局已变化，等待重新应用",
         });
-      } else if (JSON.stringify(current.composerRect || null) !== JSON.stringify(this.status.composerRect || null)) {
-        this.report({ composerRect: current.composerRect || null });
+      } else {
+        const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, null);
+        const nextCompRect = compRes ? (compRes.domDockRect || null) : (current.companion?.domDockRect || null);
+        const nextCompActive = compRes ? Boolean(compRes.domDockActive) : Boolean(current.companion?.domDockActive);
+        if (
+          JSON.stringify(current.composerRect || null) !== JSON.stringify(this.status.composerRect || null) ||
+          nextCompActive !== Boolean(this.status.domDockActive) ||
+          JSON.stringify(nextCompRect) !== JSON.stringify(this.status.domDockRect || null)
+        ) {
+          this.report({
+            composerRect: current.composerRect || null,
+            domDockActive: nextCompActive,
+            domDockRect: nextCompRect,
+          });
+        }
       }
     } catch (error) {
       this.client?.close();
       this.client = null;
       this.signature = null;
+      this.companionSignature = null;
+      this.lastActivitySig = null;
       this.appliedWallpaperKey = null;
       this.appliedTranslationKey = null;
       this.appliedCssThemesKey = null;
       this.appliedPromptSig = null;
       this.bindingRegistered = false;
-      this.report({ connected: false, applied: false, composerRect: null, message: "暂未接入：" + error.message });
+      this.report({ connected: false, applied: false, composerRect: null, domDockActive: false, domDockRect: null, message: "暂未接入：" + error.message });
+    }
+  }
+
+  async syncHostCompanion(current, settings, wantsCompanion, prebuiltCfg = null) {
+    if (!this.client || this.client.closed) return null;
+    if (!wantsCompanion) {
+      if (current?.companion?.installed && current.companion.owner === this.owner) {
+        await this.client.evaluate("window.__agyHiveCompanionV1?.destroy()");
+      }
+      this.companionSignature = null;
+      this.lastActivitySig = null;
+      return { domDockActive: false, domDockRect: null };
+    }
+    const baseCfg = prebuiltCfg || (this.loader.paramsPayload ? this.loader.paramsPayload(settings, {}).hiveCompanion : null);
+    const companionCfg = baseCfg ? { ...baseCfg, enabled: true } : { enabled: true, widgetSlots: settings.widgetSlots || {} };
+    const mediaOrigin = this.mediaServer?.port ? `http://127.0.0.1:${this.mediaServer.port}` : "";
+    const mediaToken = this.mediaServer?.token || "";
+    const compSig = JSON.stringify({ companionCfg, mediaOrigin, mediaToken });
+    const activity = this.getHiveActivity ? this.getHiveActivity() : null;
+    if (!current?.companion?.installed || compSig !== this.companionSignature) {
+      const script = buildHostCompanionBootstrapScript({
+        owner: this.owner,
+        mediaOrigin,
+        mediaToken,
+        config: companionCfg,
+        activity,
+      });
+      const res = await this.client.evaluate(script);
+      this.companionSignature = compSig;
+      this.lastActivitySig = activity ? JSON.stringify(activity) : null;
+      return res || current?.companion || { domDockActive: false, domDockRect: null };
+    }
+    if (activity) {
+      const actSig = JSON.stringify(activity);
+      if (actSig !== this.lastActivitySig) {
+        this.lastActivitySig = actSig;
+        return await this.client.evaluate(`window.__agyHiveCompanionV1?.setActivity(${actSig})`);
+      }
+    }
+    return current?.companion || null;
+  }
+
+  async triggerHiveEgg(eggId) {
+    if (!this.client || this.client.closed || !eggId) return false;
+    try {
+      return Boolean(await this.client.evaluate(`window.__agyHiveCompanionV1?.triggerEgg(${JSON.stringify(String(eggId))})`));
+    } catch {
+      return false;
+    }
+  }
+
+  async headpatHive(role = "") {
+    if (!this.client || this.client.closed) return null;
+    try {
+      return await this.client.evaluate(`window.__agyHiveCompanionV1?.headpat(${JSON.stringify(String(role || ""))})`);
+    } catch {
+      return null;
     }
   }
 
@@ -654,7 +752,8 @@ class HostController {
     try {
       if (this.client && !this.client.closed) {
         await this.client.evaluate(
-          "window.__agyDreamSkinV2?.owner===" + JSON.stringify(this.owner) + " ? window.__agyDreamSkinV2.destroy() : null"
+          "(window.__agyHiveCompanionV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyHiveCompanionV1.destroy() : null," +
+          "window.__agyDreamSkinV2?.owner===" + JSON.stringify(this.owner) + " ? window.__agyDreamSkinV2.destroy() : null)"
         );
       }
     } catch {}

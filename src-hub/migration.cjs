@@ -3,6 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { readJson, writeJson, bool } = require('../shared/storage.cjs');
 const { NATIVE_WIDGET_SLOTS, sanitizeWidgetSlots } = require('../Antigravity-Dream-Skin/src/domain/widget-store.cjs');
+const { ALLOWED_EASTER_EGG_IDS } = require('../Antigravity-Dream-Skin/src/host/easter-eggs-runtime.cjs');
 
 const DEFAULT_HUB_CONFIG = {
   skinEnabled: false,
@@ -75,6 +76,22 @@ function sanitizeHostProfile(input) {
   skin.activeThemePackId = typeof rawSkin.activeThemePackId === 'string' && /^[a-z0-9][a-z0-9-]{1,47}$/.test(rawSkin.activeThemePackId.trim().toLowerCase())
     ? rawSkin.activeThemePackId.trim().toLowerCase()
     : '';
+  skin.hiveRoleMode = ['auto', 'neon', 'hydrogen', 'carbon', 'claude', 'gpt'].includes(rawSkin.hiveRoleMode) ? rawSkin.hiveRoleMode : 'auto';
+  skin.hiveCharacterSkin = ['default', 'crown', 'pajama', 'ultimate', 'custom'].includes(rawSkin.hiveCharacterSkin) ? rawSkin.hiveCharacterSkin : 'default';
+  skin.hiveCustomSkinDir = typeof rawSkin.hiveCustomSkinDir === 'string' ? rawSkin.hiveCustomSkinDir.trim().slice(0, 512) : '';
+  skin.hiveDockSide = rawSkin.hiveDockSide === 'right' ? 'right' : 'left';
+  skin.hiveDockLocked = bool(rawSkin.hiveDockLocked, false);
+  skin.hiveDockPosition = rawSkin.hiveDockPosition && typeof rawSkin.hiveDockPosition === 'object' && !Array.isArray(rawSkin.hiveDockPosition) && ['composer', 'viewport'].includes(rawSkin.hiveDockPosition.anchor)
+    ? rawSkin.hiveDockPosition
+    : null;
+  skin.hiveVoiceVolume = Number.isFinite(Number(rawSkin.hiveVoiceVolume)) ? Math.max(0, Math.min(100, Math.round(Number(rawSkin.hiveVoiceVolume)))) : 75;
+  skin.hiveVoiceMuted = bool(rawSkin.hiveVoiceMuted, false);
+  skin.hiveSfxMuted = bool(rawSkin.hiveSfxMuted, false);
+  skin.hiveEasterEggsEnabled = bool(rawSkin.hiveEasterEggsEnabled, true);
+  skin.hiveUnlockedEggs = Array.isArray(rawSkin.hiveUnlockedEggs)
+    ? Array.from(new Set(rawSkin.hiveUnlockedEggs.map((x) => String(x || '').trim()).filter((id) => ALLOWED_EASTER_EGG_IDS.has(id))))
+    : [];
+  skin.hiveAutoAvoidCatOverlap = bool(rawSkin.hiveAutoAvoidCatOverlap, true);
 
   const labs = {};
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
@@ -165,6 +182,21 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
   skinPatch.activeThemePackId = (typeof curSkin.activeThemePackId === 'string' && curSkin.activeThemePackId.trim())
     ? curSkin.activeThemePackId.trim().toLowerCase()
     : (p.skin.activeThemePackId || '');
+  skinPatch.hiveRoleMode = p.skin.hiveRoleMode || 'auto';
+  skinPatch.hiveCharacterSkin = p.skin.hiveCharacterSkin || 'default';
+  skinPatch.hiveCustomSkinDir = p.skin.hiveCustomSkinDir || '';
+  skinPatch.hiveDockSide = p.skin.hiveDockSide || 'left';
+  skinPatch.hiveDockLocked = Boolean(p.skin.hiveDockLocked);
+  skinPatch.hiveDockPosition = p.skin.hiveDockPosition || null;
+  skinPatch.hiveVoiceVolume = p.skin.hiveVoiceVolume ?? 75;
+  skinPatch.hiveVoiceMuted = Boolean(p.skin.hiveVoiceMuted);
+  skinPatch.hiveSfxMuted = Boolean(p.skin.hiveSfxMuted);
+  skinPatch.hiveEasterEggsEnabled = p.skin.hiveEasterEggsEnabled !== false;
+  skinPatch.hiveUnlockedEggs = Array.from(new Set([
+    ...(Array.isArray(curSkin.hiveUnlockedEggs) ? curSkin.hiveUnlockedEggs : []),
+    ...(Array.isArray(p.skin.hiveUnlockedEggs) ? p.skin.hiveUnlockedEggs : []),
+  ]));
+  skinPatch.hiveAutoAvoidCatOverlap = p.skin.hiveAutoAvoidCatOverlap !== false;
 
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
     labsPatch[k] = Boolean(curLabs[k] || p.labs[k]);

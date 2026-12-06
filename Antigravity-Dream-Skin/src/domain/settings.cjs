@@ -3,9 +3,12 @@ const path = require("node:path");
 const { readJson, writeJson, finite, bool } = require("../../../shared/storage.cjs");
 const { FONT_PRESET_IDS, sanitizeFontName } = require("./font-catalog.cjs");
 const { NATIVE_WIDGET_SLOTS, sanitizeWidgetSlots } = require("./widget-store.cjs");
+const { ALLOWED_EASTER_EGG_IDS } = require("../host/easter-eggs-runtime.cjs");
 
 const TRANSLATION_LANG_IDS = ["off", "zh-CN", "neko-zh", "zh-TW", "ja", "ko"];
 const WALLPAPER_ATMOSPHERE_IDS = ["off", "starlight", "sakura", "snow", "mint"];
+const HIVE_ROLE_MODE_IDS = ["auto", "neon", "hydrogen", "carbon", "claude", "gpt"];
+const HIVE_CHARACTER_SKIN_IDS = ["default", "crown", "pajama", "ultimate", "custom"];
 
 const UI_PRESETS = {
   "dream-violet": {
@@ -691,6 +694,18 @@ const DEFAULT_SETTINGS = {
   willowSlimScrollbar: false,
   timelineRailEnabled: false,
   composerQuickBtnEnabled: false,
+  hiveRoleMode: "auto",
+  hiveCharacterSkin: "default",
+  hiveCustomSkinDir: "",
+  hiveDockSide: "left",
+  hiveDockLocked: false,
+  hiveDockPosition: null,
+  hiveVoiceVolume: 75,
+  hiveVoiceMuted: false,
+  hiveSfxMuted: false,
+  hiveEasterEggsEnabled: true,
+  hiveUnlockedEggs: [],
+  hiveAutoAvoidCatOverlap: true,
   protectEditor: true,
   protectTerminal: true,
 };
@@ -853,6 +868,30 @@ class DreamSkinSettings {
       willowSlimScrollbar: bool(v.willowSlimScrollbar, false),
       timelineRailEnabled: bool(v.timelineRailEnabled, false),
       composerQuickBtnEnabled: bool(v.composerQuickBtnEnabled, false),
+      hiveRoleMode: HIVE_ROLE_MODE_IDS.includes(v.hiveRoleMode) ? v.hiveRoleMode : "auto",
+      hiveCharacterSkin: HIVE_CHARACTER_SKIN_IDS.includes(v.hiveCharacterSkin) ? v.hiveCharacterSkin : "default",
+      hiveCustomSkinDir: typeof v.hiveCustomSkinDir === "string" ? v.hiveCustomSkinDir.trim().slice(0, 512) : "",
+      hiveDockSide: v.hiveDockSide === "right" ? "right" : "left",
+      hiveDockLocked: bool(v.hiveDockLocked, false),
+      hiveDockPosition: v.hiveDockPosition && typeof v.hiveDockPosition === "object" && !Array.isArray(v.hiveDockPosition) && ["composer", "viewport"].includes(v.hiveDockPosition.anchor)
+        ? {
+            anchor: v.hiveDockPosition.anchor,
+            offsetX: Math.round(finite(v.hiveDockPosition.offsetX, 0, -4000, 4000)),
+            offsetY: Math.round(finite(v.hiveDockPosition.offsetY, 0, -4000, 4000)),
+            edgeX: v.hiveDockPosition.edgeX === "right" ? "right" : "left",
+            edgeY: v.hiveDockPosition.edgeY === "top" ? "top" : "bottom",
+            marginX: Math.round(finite(v.hiveDockPosition.marginX, 0, 0, 4000)),
+            marginY: Math.round(finite(v.hiveDockPosition.marginY, 0, 0, 4000)),
+          }
+        : null,
+      hiveVoiceVolume: Math.round(finite(v.hiveVoiceVolume, 75, 0, 100)),
+      hiveVoiceMuted: bool(v.hiveVoiceMuted, false),
+      hiveSfxMuted: bool(v.hiveSfxMuted, false),
+      hiveEasterEggsEnabled: bool(v.hiveEasterEggsEnabled, true),
+      hiveUnlockedEggs: Array.isArray(v.hiveUnlockedEggs)
+        ? Array.from(new Set(v.hiveUnlockedEggs.map((x) => String(x || "").trim()).filter((id) => ALLOWED_EASTER_EGG_IDS.has(id))))
+        : [],
+      hiveAutoAvoidCatOverlap: bool(v.hiveAutoAvoidCatOverlap, true),
       protectEditor: true,
       protectTerminal: true,
     };
@@ -874,6 +913,8 @@ class DreamSkinSettings {
       customWallpapers: [...this.data.customWallpapers],
       greetingsList: [...this.data.greetingsList],
       activeCssThemes: [...this.data.activeCssThemes],
+      hiveUnlockedEggs: [...(this.data.hiveUnlockedEggs || [])],
+      hiveDockPosition: this.data.hiveDockPosition ? { ...this.data.hiveDockPosition } : null,
       widgetSlots: { ...(this.data.widgetSlots || NATIVE_WIDGET_SLOTS) },
       uiPalettes: {
         dark: { ...this.data.uiPalettes.dark },
@@ -890,5 +931,7 @@ module.exports = {
   DEFAULT_GREETINGS,
   TRANSLATION_LANG_IDS,
   WALLPAPER_ATMOSPHERE_IDS,
+  HIVE_ROLE_MODE_IDS,
+  HIVE_CHARACTER_SKIN_IDS,
   sanitizeHex,
 };

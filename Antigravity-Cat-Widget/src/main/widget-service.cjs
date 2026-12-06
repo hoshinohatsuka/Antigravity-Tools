@@ -2,6 +2,7 @@ const { BrowserWindow, screen, ipcMain, globalShortcut, powerMonitor, clipboard 
 const path = require("node:path");
 const os = require("node:os");
 const fs = require("node:fs");
+const { pathToFileURL } = require("node:url");
 const { SettingsManager } = require("../domain/settings.cjs");
 const { UsageLedger } = require("../domain/ledger.cjs");
 const { AgentActivityTracker } = require("../domain/activity-tracker.cjs");
@@ -12,6 +13,25 @@ const { HostQuotaAdapter } = require("../adapters/host-quota.cjs");
 const { ForegroundMonitor, hostPlacement, composerPlacement, characterPlacement, snapToEdges, clampRectToWorkArea, pickRoamDelayMs } = require("../domain/host-visibility.cjs");
 const { computeShyDodgePosition } = require("../../../shared/pet-choreographer.cjs");
 const { ContextMonitor, buildHighFidelityCompactPrompt } = require("../../../shared/context-monitor.cjs");
+
+const HIVE_SPRITES_DIR = path.resolve(__dirname, "../../../Antigravity-Dream-Skin/assets/gemineko-hive/sprites");
+function resolveHiveRoleFromPack(pack) {
+  if (typeof pack === "string" && pack.startsWith("hive-")) {
+    const role = pack.slice(5);
+    if (["neon", "hydrogen", "carbon", "claude", "gpt"].includes(role)) return role;
+  }
+  return null;
+}
+function resolveHiveCharacterSpriteUrl(pack, state) {
+  const role = resolveHiveRoleFromPack(pack);
+  if (!role || !fs.existsSync(HIVE_SPRITES_DIR)) return null;
+  const action = state === "thinking" ? "thinking" : state === "warning" ? "asking" : state === "pressed" || state === "happy" ? "editing" : "idle";
+  for (const cand of [`${role}-${action}.png`, `${role}-idle.png`, `${role}-thinking.png`]) {
+    const abs = path.join(HIVE_SPRITES_DIR, cand);
+    if (fs.existsSync(abs)) return pathToFileURL(abs).href;
+  }
+  return null;
+}
 
 function createCatWidgetService(options = {}) {
   const dataDir = options.dataDir || path.join(os.homedir(), ".antigravity-cat-widget");
@@ -46,6 +66,7 @@ function createCatWidgetService(options = {}) {
   let hostArea = null;
   let hostLayout = null;
   let hostComposerRect = null;
+  let hostDomDockState = { active: false, rect: null, autoAvoid: true };
   let facing = "left";
   let dockSide = "";
   let artShift = 0;
@@ -95,6 +116,8 @@ function createCatWidgetService(options = {}) {
       cosmetics,
       source,
       presets: audio.getPresetList(),
+      hiveCharacterSprite: resolveHiveCharacterSpriteUrl(settings.get("characterPack"), sm.currentState),
+      domDockAvoiding: Boolean(hostDomDockState.active && hostDomDockState.autoAvoid),
     };
   };
 
@@ -140,7 +163,7 @@ function createCatWidgetService(options = {}) {
     if (lock === "left" || lock === "right" || lock === "composer") {
       const size = displayScale || settings.get("scale");
       const pl = lock === "composer"
-        ? composerPlacement(area, size, { width: w, height: h }, hostComposerRect)
+        ? composerPlacement(area, size, { width: w, height: h }, hostComposerRect, { domDockActive: hostDomDockState.active, domDockRect: hostDomDockState.rect, autoAvoidDomDock: hostDomDockState.autoAvoid })
         : characterPlacement(area, size, { width: w, height: h }, lock === "left" ? area.x : area.x + area.width - size, area.y + area.height - h);
       artShift = pl.artShift;
       dockSide = lock;
@@ -168,7 +191,7 @@ function createCatWidgetService(options = {}) {
         const lock = settings.get("dockLock");
         if (lock === "left" || lock === "right" || lock === "composer") {
           const pl = lock === "composer"
-            ? composerPlacement(dispWork, displayScale, dim, hostComposerRect)
+            ? composerPlacement(dispWork, displayScale, dim, hostComposerRect, { domDockActive: hostDomDockState.active, domDockRect: hostDomDockState.rect, autoAvoidDomDock: hostDomDockState.autoAvoid })
             : characterPlacement(dispWork, displayScale, dim, lock === "left" ? dispWork.x : dispWork.x + dispWork.width - displayScale, dispWork.y + dispWork.height - dim.height);
           if (Math.abs(cur.x - pl.bounds.x) > 2 || Math.abs(cur.y - pl.bounds.y) > 2 || cur.width !== pl.bounds.width || cur.height !== pl.bounds.height) {
             win.setBounds(pl.bounds);
@@ -201,7 +224,8 @@ function createCatWidgetService(options = {}) {
       settings.get("hostOffsetY"),
       effectiveDock,
       dispWork,
-      effectiveDock === "composer" ? hostComposerRect : null
+      effectiveDock === "composer" ? hostComposerRect : null,
+      { domDockActive: hostDomDockState.active, domDockRect: hostDomDockState.rect, autoAvoidDomDock: hostDomDockState.autoAvoid }
     );
     if (!placement) {
       hostArea = null;
@@ -233,6 +257,7 @@ function createCatWidgetService(options = {}) {
       settings.get("hostOffsetY"),
       effectiveDock,
       effectiveDock === "composer" ? hostComposerRect : null,
+      effectiveDock === "composer" ? hostDomDockState : null,
       dispWork ? dispWork.height : 0,
     ]);
     const nativeTranslation = state.nativeFollowing && previousArea && hostLayout === nextLayout;
@@ -373,7 +398,7 @@ function createCatWidgetService(options = {}) {
       "bubblePage", "multiDayOn", "multiDayDays", "multiDayEndDate",
       "manualQuota", "manualPercent", "manualWeeklyPercent", "hostWindowOnly",
       "dockLock", "roamMinMinutes", "roamMaxMinutes",
-      "easterEggs", "contextAlertOn", "contextWarnPercent", "contextCritPercent",
+      "easterEggs", "characterPack", "headpatVoice", "contextAlertOn", "contextWarnPercent", "contextCritPercent",
       "compactPromptTemplate",
     ];
     const oldScale = settings.get("scale");
@@ -457,7 +482,7 @@ function createCatWidgetService(options = {}) {
     const b = { ...win.getBounds(), ...bounds(size) };
     const a = getClampedArea(b);
     const placement = s === "composer"
-      ? composerPlacement(a, size, b, hostComposerRect)
+      ? composerPlacement(a, size, b, hostComposerRect, { domDockActive: hostDomDockState.active, domDockRect: hostDomDockState.rect, autoAvoidDomDock: hostDomDockState.autoAvoid })
       : characterPlacement(a, size, b, s === "left" ? a.x : a.x + a.width - size, a.y + a.height - b.height);
     win.setBounds(placement.bounds);
     artShift = placement.artShift;
@@ -554,7 +579,15 @@ function createCatWidgetService(options = {}) {
     get: (e) => (trusted(e) ? snapshot() : null),
     settings: (e, v) => (trusted(e) ? apply(v) : null),
     copyCompact: (e) => (trusted(e) ? copyCompactPrompt() : false),
-    audio: (e, type) => (trusted(e) && ["press", "release"].includes(type) ? audio.acquireAudio(type) : null),
+    audio: (e, type) => {
+      if (!trusted(e)) return null;
+      if (type === "headpat") {
+        if (!settings.get("headpatVoice")) return null;
+        const role = resolveHiveRoleFromPack(settings.get("characterPack")) || "neon";
+        return audio.acquireHeadpatVoice(role);
+      }
+      return ["press", "release"].includes(type) ? audio.acquireAudio(type) : null;
+    },
     pointer: (e, payload) => {
       const action = typeof payload === "string" ? payload : payload?.action;
       const raw = payload?.point;
@@ -909,6 +942,31 @@ function createCatWidgetService(options = {}) {
       if (JSON.stringify(clean) === JSON.stringify(hostComposerRect)) return;
       hostComposerRect = clean;
       if (settings.get("dockLock") === "composer") {
+        hostLayout = null;
+        syncVisibility();
+        publish();
+      }
+    },
+    setHostDomDockState: (nextState) => {
+      const s = nextState && typeof nextState === "object" ? nextState : {};
+      const active = Boolean(s.active);
+      const autoAvoid = s.autoAvoid !== false;
+      const r = s.rect;
+      const cleanRect = r && ["left", "top", "width", "height"].every((k) => typeof r[k] === "number" && Number.isFinite(r[k]))
+        ? {
+            left: Math.round(r.left),
+            top: Math.round(r.top),
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+            innerWidth: typeof r.innerWidth === "number" && Number.isFinite(r.innerWidth) ? Math.round(r.innerWidth) : (hostComposerRect?.innerWidth || 1200),
+            innerHeight: typeof r.innerHeight === "number" && Number.isFinite(r.innerHeight) ? Math.round(r.innerHeight) : (hostComposerRect?.innerHeight || 800),
+          }
+        : null;
+      const next = { active, rect: cleanRect, autoAvoid };
+      if (JSON.stringify(next) === JSON.stringify(hostDomDockState)) return;
+      hostDomDockState = next;
+      const effectiveDock = settings.get("dockLock") || settings.get("hostDock");
+      if (effectiveDock === "composer") {
         hostLayout = null;
         syncVisibility();
         publish();

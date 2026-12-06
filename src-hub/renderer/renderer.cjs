@@ -1498,6 +1498,8 @@
       $('cat-sound').checked = Boolean(cs.sound);
       $('cat-volume').value = Math.round((cs.volume ?? 0.35) * 100);
       $('cat-vol-out').textContent = Math.round((cs.volume ?? 0.35) * 100) + '%';
+      if ($('cat-character-pack')) $('cat-character-pack').value = cs.characterPack || 'gemini-star-v1';
+      if ($('cat-headpat-voice')) $('cat-headpat-voice').checked = Boolean(cs.headpatVoice);
       const lock = cs.dockLock || '';
       $('cat-dock-left')?.setAttribute('aria-pressed', String(lock === 'left'));
       $('cat-dock-right')?.setAttribute('aria-pressed', String(lock === 'right'));
@@ -1527,6 +1529,7 @@
 
     // Tab 5: Hachimi
     $('pet-hachimi-enabled').checked = Boolean(data.hub.hachimiPetEnabled);
+    renderHiveCompanionPanel(data);
     if (data.hachimi?.settings) {
       const hs = data.hachimi.settings;
       $('hachimi-scheme').value = hs.scheme || 'astral';
@@ -2337,9 +2340,132 @@
     toast('已保存上下文设置');
   };
 
+  let lastEggsSig = '';
+  function renderHiveCompanionPanel(data) {
+    const s = data?.skin?.settings || {};
+    const act = data?.hiveActivity || {};
+    if ($('hive-activity-badge')) {
+      const roleTxt = act.roleLabel || 'Neon';
+      const actionTxt = act.actionLabel || '待命';
+      $('hive-activity-badge').textContent = act.active ? `${roleTxt} · ${actionTxt}` : `${roleTxt} · ${actionTxt}`;
+      $('hive-activity-badge').className = 'badge' + (act.active ? ' vid' : '');
+    }
+    if ($('hive-assets-note')) {
+      $('hive-assets-note').textContent = data?.skin?.hiveAssetsAvailable
+        ? '直接注入 Antigravity 对话区：输入栏 16px 磁吸挂件、行内小猫、角落水印、首页 5 角色舞台与提问沉思小猫。'
+        : '未检测到隔离立绘包，当前以优雅无崩溃降级模式运行（可使用矢量纹章与语音字幕）。';
+    }
+    if ($('hive-role-mode')) $('hive-role-mode').value = s.hiveRoleMode || 'auto';
+    if ($('hive-character-skin')) $('hive-character-skin').value = s.hiveCharacterSkin || 'default';
+    if ($('hive-custom-skin-label')) {
+      $('hive-custom-skin-label').textContent = s.hiveCustomSkinDir ? s.hiveCustomSkinDir : '未指定自定义目录';
+      $('hive-custom-skin-label').title = s.hiveCustomSkinDir || '';
+    }
+    if ($('hive-dock-side')) $('hive-dock-side').value = s.hiveDockSide || 'left';
+    if ($('hive-dock-locked')) $('hive-dock-locked').checked = Boolean(s.hiveDockLocked);
+    if ($('hive-auto-avoid-cat')) $('hive-auto-avoid-cat').checked = s.hiveAutoAvoidCatOverlap !== false;
+    if ($('hive-voice-mode')) $('hive-voice-mode').value = s.widgetSlots?.['voice-pack'] || 'native';
+    if ($('hive-voice-vol')) $('hive-voice-vol').value = s.hiveVoiceVolume ?? 75;
+    if ($('hive-voice-vol-out')) $('hive-voice-vol-out').textContent = (s.hiveVoiceVolume ?? 75) + '%';
+    if ($('hive-voice-muted')) $('hive-voice-muted').checked = Boolean(s.hiveVoiceMuted);
+    if ($('hive-sfx-muted')) $('hive-sfx-muted').checked = Boolean(s.hiveSfxMuted);
+    if ($('hive-eggs-enabled')) $('hive-eggs-enabled').checked = s.hiveEasterEggsEnabled !== false;
+
+    const eggsCatalog = Array.isArray(data?.easterEggCatalog) ? data.easterEggCatalog : [];
+    const unlockedSet = new Set(Array.isArray(s.hiveUnlockedEggs) ? s.hiveUnlockedEggs : []);
+    if ($('hive-eggs-progress')) {
+      $('hive-eggs-progress').textContent = `${unlockedSet.size} / ${eggsCatalog.length}`;
+      $('hive-eggs-progress').className = 'badge' + (unlockedSet.size > 0 ? ' gif' : '');
+    }
+    const grid = $('hive-eggs-grid');
+    if (grid) {
+      const nextSig = JSON.stringify({ ids: eggsCatalog.map((e) => e.id), unlocked: Array.from(unlockedSet).sort() });
+      if (nextSig !== lastEggsSig) {
+        lastEggsSig = nextSig;
+        grid.innerHTML = '';
+        for (const egg of eggsCatalog) {
+          const unlocked = unlockedSet.has(egg.id);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'egg-tile' + (unlocked ? ' unlocked' : '');
+          btn.dataset.eggId = egg.id;
+          btn.title = egg.hint || egg.gesture || egg.title;
+          const t = document.createElement('span');
+          t.className = 'egg-tile-title';
+          t.textContent = (unlocked ? '✨ ' : '🥚 ') + egg.title;
+          const h = document.createElement('span');
+          h.className = 'egg-tile-hint';
+          h.textContent = egg.gesture || egg.widget || '';
+          btn.append(t, h);
+          btn.onclick = async () => {
+            const res = await api.triggerHiveEgg(egg.id);
+            if (res) applyState(res);
+            toast(res?.triggeredOnHost ? `已触发宿主彩蛋：${egg.title}` : `已解锁彩蛋图鉴：${egg.title}`);
+          };
+          grid.append(btn);
+        }
+      }
+    }
+  }
+
   // Tab 5: Pets
   $('pet-cat-enabled').onchange = async (e) => applyState(await api.toggleCat(e.target.checked));
   $('pet-hachimi-enabled').onchange = async (e) => applyState(await api.toggleHachimi(e.target.checked));
+  if ($('cat-character-pack')) $('cat-character-pack').onchange = async (e) => applyState(await api.saveCat({ characterPack: e.target.value }));
+  if ($('cat-headpat-voice')) $('cat-headpat-voice').onchange = async (e) => applyState(await api.saveCat({ headpatVoice: e.target.checked }));
+
+  if ($('hive-companion-enable-all')) {
+    $('hive-companion-enable-all').onclick = async () => {
+      const res = await api.applyHiveCompanionPreset('enable-all');
+      if (res) applyState(res);
+      toast('已启用 5 大宿主内伴侣舞台与角色语音');
+    };
+  }
+  if ($('hive-companion-heroic')) {
+    $('hive-companion-heroic').onclick = async () => {
+      const res = await api.applyHiveCompanionPreset('heroic');
+      if (res) applyState(res);
+      toast('已切换角落水印为 2.5D 星穹飒影动态立绘');
+    };
+  }
+  if ($('hive-companion-native')) {
+    $('hive-companion-native').onclick = async () => {
+      const res = await api.applyHiveCompanionPreset('native');
+      if (res) applyState(res);
+      toast('伴侣槽位已全部退回原生无打扰');
+    };
+  }
+  if ($('hive-role-mode')) $('hive-role-mode').onchange = async (e) => applyState(await api.saveSkin({ hiveRoleMode: e.target.value }));
+  if ($('hive-character-skin')) $('hive-character-skin').onchange = async (e) => applyState(await api.saveSkin({ hiveCharacterSkin: e.target.value }));
+  if ($('hive-pick-skin-dir')) {
+    $('hive-pick-skin-dir').onclick = async () => {
+      const res = await api.pickHiveSkinDir();
+      if (res && !res.hiveSkinDirResult?.canceled) {
+        applyState(res);
+        toast(res.hiveSkinDirResult?.ok ? '已绑定自定义立绘皮肤目录' : ('目录无效：' + (res.hiveSkinDirResult?.error || '')));
+      }
+    };
+  }
+  if ($('hive-dock-side')) $('hive-dock-side').onchange = async (e) => applyState(await api.saveSkin({ hiveDockSide: e.target.value, hiveDockPosition: null }));
+  if ($('hive-dock-locked')) $('hive-dock-locked').onchange = async (e) => applyState(await api.saveSkin({ hiveDockLocked: e.target.checked }));
+  if ($('hive-reset-dock')) {
+    $('hive-reset-dock').onclick = async () => {
+      const res = await api.resetHiveDock();
+      if (res) applyState(res);
+      toast('宿主输入栏伴侣挂件已归位');
+    };
+  }
+  if ($('hive-auto-avoid-cat')) $('hive-auto-avoid-cat').onchange = async (e) => applyState(await api.saveSkin({ hiveAutoAvoidCatOverlap: e.target.checked }));
+  if ($('hive-voice-mode')) $('hive-voice-mode').onchange = async (e) => applyState(await api.setWidgetSlot('voice-pack', e.target.value));
+  if ($('hive-voice-vol')) {
+    $('hive-voice-vol').oninput = (e) => {
+      if ($('hive-voice-vol-out')) $('hive-voice-vol-out').textContent = e.target.value + '%';
+      saveSkinDebounced({ hiveVoiceVolume: Number(e.target.value) });
+    };
+  }
+  if ($('hive-voice-muted')) $('hive-voice-muted').onchange = async (e) => applyState(await api.saveSkin({ hiveVoiceMuted: e.target.checked }));
+  if ($('hive-sfx-muted')) $('hive-sfx-muted').onchange = async (e) => applyState(await api.saveSkin({ hiveSfxMuted: e.target.checked }));
+  if ($('hive-eggs-enabled')) $('hive-eggs-enabled').onchange = async (e) => applyState(await api.saveSkin({ hiveEasterEggsEnabled: e.target.checked }));
   $('cat-scale').oninput = async (e) => {
     $('cat-scale-out').textContent = e.target.value + 'px';
     applyState(await api.saveCat({ scale: Number(e.target.value) }));
