@@ -2,6 +2,14 @@
 
 ## 0.5.6 · 全设置页与注释深度汉化、壁纸工作区全透/0%无模糊、星语猫娘永久停靠与防任务栏遮挡、CDP 安全追加覆盖 / 2026-12-04
 
+### Gemineko Hive Epoch 1–5 融合能力集成（G-001 ~ G-016）
+
+- **Epoch 1 (G-001 ~ G-004)**：按 CC BY-NC-SA 4.0 隔离引入 5 角色立绘/三视图与音频素材；新增 17 槽位开放控件商店与社区便携主题双前缀口令（`AGY1:`/`GHIVE1:`、`AGYW1:`/`GWIDGET1:`，严格 CSS 与零 `:has()` 净空）；重构 `LoopbackMediaServer`（随机 Token + SSE + HTTP `206` Range）；补全 `neko-zh` 猫娘语翻译映射与叠加层级/动效 Token。
+- **Epoch 2 (G-005 ~ G-008)**：新增 5 角色实时活动追踪器（`HiveActivityMonitor`）；16px 自由拖拽磁吸 DOM 输入栏小猫挂件；4 大伴侣舞台与 2.5D 飒影立绘流水线（首页 5 角色迎宾、提问沉思气泡、角落立绘水印、行内活跃小猫）；`-6dB` 防炸麦双音轨音频池与 12 枚公开 + 1 枚隐藏彩蛋图鉴；双桌面宠与 DOM 挂件协同避让。
+- **Epoch 3 (G-009 ~ G-011)**：9 套模型选择器与 4 范式推理星等控件；轮次导航导轨、思考折叠卡与星钻图腾组件渲染；增量 JSONL + SQLite 配额/耗尽预测全息观测台与战报 PNG 导出；隐私演播室（实时隐藏邮箱/用户名与文件路径脱敏）、Light 光学水晶卡与星轨/视频开屏舞台。
+- **Epoch 4 (G-012 ~ G-013)**：新增零依赖 Stdio JSON-RPC `Theme Studio MCP` 服务端（11 个自然语言调色/17 槽位工具）与一键安装包/Skill 登记；新增强制弹窗征询确认、自动检测 Electron ASAR 完整性校验锁且绝不强杀宿主的 `app.asar` 主进程极薄引导与 `0ms` 防闪烁可选注入通道。
+- **Epoch 5 (G-014 ~ G-016)**：新增电脑端手机互联桥（`28016` 端口，**默认关闭零端口监听**，回环受限 6 位一次性配对码与 5 次防爆破锁定、恒定时间 256-bit Bearer Token、独立 16 路移动 SSE 池、`createReadStream` 异步流式 SHA-256 + 1024 FIFO 缓存、严格拦截 `.env`/`mcp_config.json`/SSH 密钥、Ed25519 公钥部署与 `AntigravityToolsDesktopBridge`）；新增应用内原子自更新器（后台轮询默认关闭、GitHub + CNB 镜像源回退、200MB 与符号链接护栏、失败自动回滚并保留 `~/.antigravity-tools/` 与隔离资产）；完成 `src-hub` 全量UI收口与伴随模式预览升级。
+
 - **全面设置页与说明注释翻译（保留专有名词）**：修正 `"Background"` 误译（改译 `"背景"`），补全通用、应用、外观、快捷键、配额（`Orchestrator`、`Five Hour Limit Remaining`、`Claude and GPT models`、动态刷新时长、多句提示）与内置浏览器等全部设置页面与辅助说明注释的四语翻译，同时保留 `Antigravity`、`Google Sans`、`Turbo`、`Gemini`、`Claude`、`GPT`、`Google AI Ultra` 等专有名词不翻译。
 - **工作区壁纸全透 & 尊重 `0%` 不透明度零模糊**：启用壁纸后主题色仅作用于左侧边栏与顶部栏，项目工作区画布保持完全透明、不再受裸 `form` 与背景层糊住；仅用户输入框与 AI 回复卡片应用磨砂玻璃，并将拾色器不透明度下限降至 `0%`（选择 `0%` 时完全透明且 `backdrop-filter: none` 绝不模糊壁纸）。
 - **修复「追加到末尾」与「覆盖原内容」失效**：为 `theme.cjs` 与 `HostController.insertPromptToHost` 增加精确选区、合成粘贴事件与 CDP `Input.dispatchKeyEvent` + `Input.insertText` 升级链路及写入后回读校验，确保向 Antigravity 富文本输入框追加/覆盖指令真实落框。

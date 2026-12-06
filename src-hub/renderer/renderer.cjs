@@ -1289,13 +1289,38 @@
       mockApp.style.color = '';
     }
 
-    // Companion dual pets preview
+    // Companion dual pets + 5-role dynamic sprite + live telemetry badge preview
     const catOn = data.hub?.catPetEnabled !== false;
     const hachimiOn = data.hub?.hachimiPetEnabled !== false;
     const catDock = data.cat?.settings?.dockLock || 'left';
+    const packStr = String(data.cat?.settings?.characterPack || 'gemini-star-v1');
+    const validHiveRoles = new Set(['neon', 'hydrogen', 'carbon', 'claude', 'gpt']);
+    let resolvedHiveRole = '';
+    if (packStr.startsWith('hive-')) {
+      const candidate = packStr.slice(5);
+      if (validHiveRoles.has(candidate)) resolvedHiveRole = candidate;
+    } else if (s.widgetSlots?.['composer-dock'] && s.widgetSlots['composer-dock'] !== 'native') {
+      if (validHiveRoles.has(s.hiveRoleMode)) resolvedHiveRole = s.hiveRoleMode;
+      else resolvedHiveRole = (data.hiveActivity?.role && validHiveRoles.has(data.hiveActivity.role)) ? data.hiveActivity.role : 'neon';
+    }
     if ($('mock-pet-cat')) {
       $('mock-pet-cat').hidden = !catOn;
       $('mock-pet-cat').dataset.dock = catDock;
+      const targetCatSrc = resolvedHiveRole
+        ? `../../Antigravity-Dream-Skin/assets/gemineko-hive/sprites/${resolvedHiveRole}-idle.png`
+        : '../../Antigravity-Cat-Widget/assets/character-packs/gemini-star-v1/frames/idle.png';
+      if ($('mock-pet-cat').dataset.roleSrc !== targetCatSrc) {
+        $('mock-pet-cat').dataset.roleSrc = targetCatSrc;
+        $('mock-pet-cat').src = targetCatSrc;
+      }
+    }
+    if ($('mock-tele-pill')) {
+      const roleTag = resolvedHiveRole ? resolvedHiveRole.toUpperCase() : 'STAR';
+      const teleTokens = data.telemetry?.today?.totalTokens > 0 ? formatK(data.telemetry.today.totalTokens) : '0';
+      const cachePct = data.telemetry?.today?.cacheHitPct ?? data.telemetry?.current?.cacheHitPct;
+      const deckOn = Boolean(s.widgetSlots?.['telemetry-deck'] && s.widgetSlots['telemetry-deck'] !== 'native');
+      const cacheLabel = cachePct !== null && cachePct !== undefined ? ` · 缓存 ${cachePct}%` : '';
+      $('mock-tele-pill').textContent = `${deckOn ? '◈ 全息观测台' : '✦ 伴随遥测'} · ${roleTag} · 今日 ${teleTokens}${cacheLabel}`;
     }
     if ($('mock-pet-hachimi-wrap')) {
       $('mock-pet-hachimi-wrap').hidden = !hachimiOn;
@@ -1641,6 +1666,7 @@
 
     renderPreview(data);
     renderEpoch4System(data);
+    renderEpoch5System(data);
   }
 
   function renderEpoch4System(data) {
@@ -1694,6 +1720,130 @@
             : '已通过完整性安全预检 · 修改前强制弹窗确认并保留 app.asar.bak。';
         }
       }
+    }
+  }
+
+  function renderEpoch5System(data) {
+    const mobile = data.epoch5?.mobile;
+    if (mobile) {
+      const bridge = mobile.bridge || {};
+      const relay = mobile.relay || {};
+      const devices = Array.isArray(mobile.devices) ? mobile.devices : [];
+      const pairCodes = Array.isArray(mobile.activePairCodes) ? mobile.activePairCodes : [];
+
+      if ($('mobile-status-badge')) {
+        if (!bridge.enabled) {
+          $('mobile-status-badge').textContent = '默认关闭';
+        } else if (bridge.mode === 'port-conflict') {
+          $('mobile-status-badge').textContent = '端口冲突';
+        } else if (bridge.active) {
+          $('mobile-status-badge').textContent = bridge.lanEnabled ? `局域网运行中 :${bridge.effectivePort}` : `本机回环 :${bridge.effectivePort}`;
+        } else {
+          $('mobile-status-badge').textContent = '启动中';
+        }
+      }
+      if ($('mobile-bridge-enabled')) $('mobile-bridge-enabled').checked = Boolean(bridge.enabled);
+      if ($('mobile-bridge-lan')) $('mobile-bridge-lan').checked = Boolean(bridge.lanEnabled);
+      if ($('mobile-bridge-port') && document.activeElement !== $('mobile-bridge-port')) {
+        $('mobile-bridge-port').value = bridge.port || 28016;
+      }
+      if ($('mobile-bridge-urls')) {
+        if (!bridge.enabled) {
+          $('mobile-bridge-urls').textContent = '默认关闭 · 零端口监听';
+        } else if (bridge.error) {
+          $('mobile-bridge-urls').textContent = bridge.error;
+        } else if (bridge.active) {
+          const urls = bridge.lanEnabled && bridge.lanUrls?.length
+            ? bridge.lanUrls.join(' · ')
+            : `http://127.0.0.1:${bridge.effectivePort}`;
+          $('mobile-bridge-urls').textContent = urls;
+        } else {
+          $('mobile-bridge-urls').textContent = '未监听';
+        }
+      }
+
+      const latestPair = pairCodes.length ? pairCodes[pairCodes.length - 1] : null;
+      if ($('mobile-pair-code')) {
+        $('mobile-pair-code').textContent = latestPair?.code || '------';
+      }
+      if ($('mobile-pair-expiry')) {
+        if (latestPair?.expiresAt) {
+          const remSec = Math.max(0, Math.round((latestPair.expiresAt - Date.now()) / 1000));
+          $('mobile-pair-expiry').textContent = `一次性配对码有效（剩余约 ${Math.floor(remSec / 60)}分${remSec % 60}秒 · 输错 5 次锁定）`;
+        } else {
+          $('mobile-pair-expiry').textContent = '点击右侧按钮签发一次性配对码（有效期 5 分钟，连续输错 5 次自动锁定）';
+        }
+      }
+
+      if ($('mobile-devices-summary')) {
+        $('mobile-devices-summary').textContent = `已配对设备 (${devices.length})`;
+      }
+      if ($('mobile-revoke-all-btn')) {
+        $('mobile-revoke-all-btn').disabled = devices.length === 0;
+      }
+      const listEl = $('mobile-devices-list');
+      if (listEl) {
+        listEl.innerHTML = '';
+        if (!devices.length) {
+          const empty = document.createElement('span');
+          empty.className = 'hint';
+          empty.textContent = '暂无已配对移动设备';
+          listEl.append(empty);
+        } else {
+          for (const dev of devices) {
+            const row = document.createElement('div');
+            row.className = 'mobile-device-row';
+            const meta = document.createElement('span');
+            meta.textContent = `${dev.deviceName || dev.deviceId} (${dev.role === 'admin' ? '管理员' : '成员'}) · ${dev.remoteAddress || 'loopback'}`;
+            const revBtn = document.createElement('button');
+            revBtn.type = 'button';
+            revBtn.className = 'btn-sm';
+            revBtn.textContent = '吊销';
+            revBtn.onclick = async () => {
+              const next = await api.revokeMobileDevice(dev.deviceId, false);
+              if (next) applyState(next);
+              toast(`已吊销设备：${dev.deviceName || dev.deviceId}`);
+            };
+            row.append(meta, revBtn);
+            listEl.append(row);
+          }
+        }
+      }
+
+      if ($('mobile-relay-host') && document.activeElement !== $('mobile-relay-host')) {
+        $('mobile-relay-host').value = relay.host || '';
+      }
+      if ($('mobile-relay-user') && document.activeElement !== $('mobile-relay-user')) {
+        $('mobile-relay-user').value = relay.username || 'ubuntu';
+      }
+      if ($('mobile-relay-port') && document.activeElement !== $('mobile-relay-port')) {
+        $('mobile-relay-port').value = relay.port || 22;
+      }
+      if ($('mobile-relay-remote-port') && document.activeElement !== $('mobile-relay-remote-port')) {
+        $('mobile-relay-remote-port').value = relay.remotePort || 28016;
+      }
+      if ($('mobile-relay-pubkey')) {
+        $('mobile-relay-pubkey').textContent = relay.publicKey || '尚未生成 Ed25519 密钥对（私钥仅保存在本机 0600 文件，绝不显示）';
+      }
+    }
+
+    const updater = data.epoch5?.updater;
+    if (updater) {
+      if ($('updater-status-badge')) {
+        const badgeLabels = {
+          idle: '手动触发',
+          checking: '检查中…',
+          'up-to-date': '已是最新',
+          'update-available': '有新版本',
+          done: '更新完成',
+          error: '检查异常',
+        };
+        $('updater-status-badge').textContent = badgeLabels[updater.state] || '手动触发';
+      }
+      if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.5.6'}`;
+      if ($('updater-latest-ver')) $('updater-latest-ver').textContent = updater.latestVersion ? `v${updater.latestVersion}` : '待检查';
+      if ($('updater-source-label')) $('updater-source-label').textContent = updater.sourceLabel || '—';
+      if ($('updater-message')) $('updater-message').textContent = updater.message || '';
     }
   }
 
@@ -2818,6 +2968,102 @@
       if (res) applyState(res);
       const r = res?.asarResult;
       toast(r?.ok ? '已完成 ASAR 无损剥离与还原' : (r?.host?.error || r?.startup?.error || '还原提示：未检测到目标 ASAR'));
+    };
+  }
+
+  if ($('mobile-bridge-enabled')) {
+    $('mobile-bridge-enabled').onchange = async (e) => {
+      const portVal = Number.parseInt($('mobile-bridge-port')?.value || '28016', 10);
+      const next = await api.saveMobileConfig({
+        bridgeEnabled: e.target.checked,
+        ...(Number.isFinite(portVal) ? { bridgePort: portVal } : {}),
+      });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已开启手机互联桥监听' : '已关闭手机互联桥监听');
+    };
+  }
+  if ($('mobile-bridge-lan')) {
+    $('mobile-bridge-lan').onchange = async (e) => {
+      const next = await api.saveMobileConfig({ lanEnabled: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已允许局域网访问移动桥' : '已收紧为仅本机回环 127.0.0.1');
+    };
+  }
+  if ($('mobile-port-apply-btn')) {
+    $('mobile-port-apply-btn').onclick = async () => {
+      const portVal = Number.parseInt($('mobile-bridge-port')?.value || '28016', 10);
+      if (!Number.isFinite(portVal) || portVal < 1024 || portVal > 65535) {
+        toast('端口须在 1024~65535 之间');
+        return;
+      }
+      const next = await api.saveMobileConfig({ bridgePort: portVal });
+      if (next) applyState(next);
+      toast(`已应用移动桥端口 ${portVal}`);
+    };
+  }
+  if ($('mobile-pair-start-btn')) {
+    $('mobile-pair-start-btn').onclick = async () => {
+      const res = await api.startMobilePair();
+      if (res) applyState(res);
+      const code = res?.mobilePairResult?.code;
+      toast(code ? `已签发一次性配对码：${code}` : '签发配对码失败');
+    };
+  }
+  if ($('mobile-revoke-all-btn')) {
+    $('mobile-revoke-all-btn').onclick = async () => {
+      const next = await api.revokeMobileDevice('', true);
+      if (next) applyState(next);
+      toast('已吊销全部已配对移动设备令牌');
+    };
+  }
+  if ($('mobile-relay-keygen-btn')) {
+    $('mobile-relay-keygen-btn').onclick = async () => {
+      const res = await api.generateMobileRelayKey(false);
+      if (res) applyState(res);
+      toast(res?.mobileRelayResult?.ok ? 'Ed25519 密钥对已就绪（私钥本地保存）' : (res?.mobileRelayResult?.error || '生成密钥失败'));
+    };
+  }
+  if ($('mobile-relay-save-btn')) {
+    $('mobile-relay-save-btn').onclick = async () => {
+      const res = await api.saveMobileRelay({
+        host: $('mobile-relay-host')?.value || '',
+        username: $('mobile-relay-user')?.value || 'ubuntu',
+        port: Number($('mobile-relay-port')?.value || 22),
+        remotePort: Number($('mobile-relay-remote-port')?.value || 28016),
+        enabled: Boolean(($('mobile-relay-host')?.value || '').trim()),
+      });
+      if (res) applyState(res);
+      toast(res?.mobileRelayResult?.ok ? 'SSH 中继配置已校验并保存' : (res?.mobileRelayResult?.error || '保存中继配置失败'));
+    };
+  }
+  if ($('mobile-relay-copy-cmd-btn')) {
+    $('mobile-relay-copy-cmd-btn').onclick = async () => {
+      const cmd = state?.epoch5?.mobile?.relay?.deployCommand || '';
+      if (!cmd) {
+        toast('请先生成 Ed25519 公钥后再复制部署指令');
+        return;
+      }
+      await api.copyText(cmd);
+      toast('已复制服务器端受限 SSH authorized_keys 部署指令');
+    };
+  }
+  if ($('updater-check-btn')) {
+    $('updater-check-btn').onclick = async () => {
+      const res = await api.checkSelfUpdate();
+      if (res) applyState(res);
+      const u = res?.updaterResult;
+      if (u?.ok) {
+        toast(u.hasUpdate ? `发现新版本 v${u.latestVersion}` : `当前已是最新版本 v${u.currentVersion}`);
+      } else {
+        toast(u?.error || '版本检查失败');
+      }
+    };
+  }
+  if ($('updater-copy-url-btn')) {
+    $('updater-copy-url-btn').onclick = async () => {
+      const url = state?.epoch5?.updater?.releaseUrl || 'https://github.com/hoshinohatsuka/Antigravity-Tools/releases';
+      await api.copyText(url);
+      toast('已复制 Release 发布页链接');
     };
   }
 

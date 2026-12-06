@@ -32,7 +32,7 @@
           <button type="button" data-hub-theme-btn="light" aria-pressed="false">☀ 晨光</button>
           <button type="button" data-hub-theme-btn="dark" aria-pressed="true">🌙 星月</button>
         </div>
-        <button type="button" id="nav-compact-toggle" class="btn-sm" aria-pressed="false" title="在精简高频视图与全部 11 项功能视图间切换">精简</button>
+        <button type="button" id="nav-compact-toggle" class="btn-sm" aria-pressed="false" title="在精简高频视图与全部 12 项功能视图间切换">精简</button>
       </div>
 
       <div class="nav-list" role="tablist">
@@ -852,6 +852,67 @@
             <button id="asar-restore-all-btn" type="button" class="btn-primary">一键无损还原 ASAR</button>
           </div>
         </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2>Epoch 5 · 电脑端手机互联桥与 SSH 反向中继 (G-014)</h2>
+            <span class="badge" id="mobile-status-badge">默认关闭</span>
+          </div>
+          <p class="hint">默认关闭、零端口监听；开启后仅暴露脱敏只读会话、异步流式资产与 6 位一次性配对码（5 次输错锁定），SSH 中继私钥绝不暴露至界面。</p>
+          <label class="toggle compact"><span>开启手机互联桥监听</span><input type="checkbox" id="mobile-bridge-enabled"></label>
+          <label class="toggle compact"><span>允许局域网接入（关闭时仅监听 127.0.0.1）</span><input type="checkbox" id="mobile-bridge-lan"></label>
+          <div class="row" style="margin-top:6px">
+            <label class="inline-num" style="white-space:nowrap">端口<input id="mobile-bridge-port" type="number" min="1024" max="65535" value="28016"></label>
+            <button id="mobile-port-apply-btn" type="button" class="btn-sm">应用端口</button>
+            <span class="hint" id="mobile-bridge-urls" style="margin:0;flex:1;word-break:break-all;overflow-wrap:anywhere">未启动监听</span>
+          </div>
+          <div class="divider"></div>
+          <div class="row-between">
+            <strong style="font-size:12px">6 位一次性配对码</strong>
+            <button id="mobile-pair-start-btn" type="button" class="btn-primary">生成配对码</button>
+          </div>
+          <div class="mobile-pair-box" id="mobile-pair-box">
+            <code class="mobile-pair-code" id="mobile-pair-code">------</code>
+            <span class="hint" id="mobile-pair-expiry" style="margin:0">点击右侧按钮签发一次性配对码（有效期 5 分钟，连续输错 5 次自动锁定）</span>
+          </div>
+          <div class="row-between" style="margin-top:8px">
+            <strong id="mobile-devices-summary" style="font-size:12px">已配对设备 (0)</strong>
+            <button id="mobile-revoke-all-btn" type="button" class="btn-sm">全部吊销</button>
+          </div>
+          <div id="mobile-devices-list" class="mobile-devices-list"></div>
+          <div class="divider"></div>
+          <strong style="font-size:12px;display:block;margin-bottom:6px">SSH 反向中继配置（Ed25519 公钥部署）</strong>
+          <div class="mobile-relay-grid">
+            <label class="sub-label">公网服务器<input id="mobile-relay-host" type="text" placeholder="relay.example.com"></label>
+            <label class="sub-label">SSH 用户<input id="mobile-relay-user" type="text" placeholder="ubuntu"></label>
+            <label class="sub-label">SSH 端口<input id="mobile-relay-port" type="number" min="1" max="65535" value="22"></label>
+            <label class="sub-label">远端转发端口<input id="mobile-relay-remote-port" type="number" min="1024" max="65535" value="28016"></label>
+          </div>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap">
+            <button id="mobile-relay-keygen-btn" type="button" class="btn-sm">生成 Ed25519 密钥</button>
+            <button id="mobile-relay-save-btn" type="button" class="btn-sm">保存中继参数</button>
+            <button id="mobile-relay-copy-cmd-btn" type="button" class="btn-sm">复制服务器部署指令</button>
+          </div>
+          <p class="hint" style="margin-top:6px">公钥 / 状态：<code id="mobile-relay-pubkey" style="word-break:break-all;overflow-wrap:anywhere">尚未生成 Ed25519 密钥对</code></p>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2>Epoch 5 · 应用内原子自更新器 (G-015)</h2>
+            <span class="badge" id="updater-status-badge">手动触发</span>
+          </div>
+          <p class="hint">后台轮询默认关闭；支持 GitHub Releases 与 CNB 镜像源回退，严格保留 <code>~/.antigravity-tools/</code> 用户数据与 <code>assets/gemineko-hive/</code> 隔离资产。</p>
+          <div class="tele-grid" style="margin-bottom:8px">
+            <div class="tele-cell"><span class="tele-label">当前版本</span><strong class="tele-value" id="updater-current-ver">v0.5.6</strong></div>
+            <div class="tele-cell"><span class="tele-label">远端版本</span><strong class="tele-value" id="updater-latest-ver">待检查</strong></div>
+            <div class="tele-cell"><span class="tele-label">检测来源</span><strong class="tele-value" id="updater-source-label">—</strong></div>
+          </div>
+          <p class="hint" id="updater-message">点击「检查最新版本」获取 Release 信息（仅只读查询，不会主动篡改 Git 源码仓库）。</p>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap">
+            <button id="updater-check-btn" type="button" class="btn-primary">检查最新版本</button>
+            <button id="updater-copy-url-btn" type="button" class="btn">复制发布页链接</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -922,6 +983,7 @@
           </div>
 
           <div class="mock-companion-pets" id="mock-companion-pets" hidden>
+            <div class="mock-tele-pill" id="mock-tele-pill">✦ 伴随遥测 · NEON · 今日 0</div>
             <img id="mock-pet-cat" class="mock-pet-cat" src="../../Antigravity-Cat-Widget/assets/character-packs/gemini-star-v1/frames/idle.png" alt="星语猫娘">
             <div class="mock-pet-hachimi-wrap" id="mock-pet-hachimi-wrap">
               <span class="mock-twin-badge" id="mock-twin-badge">✦ 双子星在线</span>

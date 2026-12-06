@@ -15,6 +15,9 @@ const DEFAULT_HUB_CONFIG = {
   lastHostProfile: null,
   hubTheme: 'dark',
   navCompact: false,
+  mobileBridgeEnabled: false,
+  mobileBridgeLan: false,
+  mobileBridgePort: 28016,
 };
 
 const HOST_PROFILE_SKIN_BOOL_KEYS = [
@@ -227,6 +230,10 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
 
 function sanitizeHubConfig(input = {}) {
   const tabs = new Set(['wallpaper', 'colors', 'widgets', 'bettergravity', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']);
+  const rawPort = Number.parseInt(String(input.mobileBridgePort ?? ''), 10);
+  const mobileBridgePort = Number.isFinite(rawPort) && rawPort >= 1024 && rawPort <= 65535
+    ? rawPort
+    : DEFAULT_HUB_CONFIG.mobileBridgePort;
   return {
     skinEnabled: bool(input.skinEnabled, DEFAULT_HUB_CONFIG.skinEnabled),
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),
@@ -237,6 +244,9 @@ function sanitizeHubConfig(input = {}) {
     lastHostProfile: sanitizeHostProfile(input.lastHostProfile),
     hubTheme: input.hubTheme === 'light' ? 'light' : 'dark',
     navCompact: bool(input.navCompact, DEFAULT_HUB_CONFIG.navCompact),
+    mobileBridgeEnabled: bool(input.mobileBridgeEnabled, DEFAULT_HUB_CONFIG.mobileBridgeEnabled),
+    mobileBridgeLan: bool(input.mobileBridgeLan, DEFAULT_HUB_CONFIG.mobileBridgeLan),
+    mobileBridgePort,
   };
 }
 

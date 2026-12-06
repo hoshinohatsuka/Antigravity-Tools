@@ -64,6 +64,10 @@ const {
   applyStartupAsarPatch,
   restoreStartupAsarPatch,
 } = require('../Antigravity-Dream-Skin/src/domain/startup-asar-patcher.cjs');
+const { createDesktopLiveService } = require('../shared/desktop-live.cjs');
+const { createMobileBridge } = require('../shared/mobile-bridge.cjs');
+const { createMobileConnectManager } = require('../shared/mobile-connect-manager.cjs');
+const { createSelfUpdaterService } = require('../shared/self-updater.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const customDataArg = process.argv.find((a) => a.startsWith('--data-dir='))?.slice(11) || '';
@@ -161,6 +165,46 @@ if (!app.requestSingleInstanceLock()) {
   let lastHubPushSig = '';
   let hubPushTimer = null;
   let cachedEpoch4State = null;
+  let cachedEpoch5State = null;
+
+  const desktopLive = createDesktopLiveService({
+    getAppDataDirs: () => contextMonitor.appDataDirs,
+    getLiveActivity: () => hiveActivityMonitor.snapshot,
+  });
+
+  let mobileConnectManager = null;
+  const mobileBridge = createMobileBridge({
+    skinSettings,
+    packManager: themePackManager,
+    widgetPackManager,
+    onSettingsUpdated: (next) => {
+      hostController?.update?.(next)?.catch?.(() => {});
+      refreshEpoch5Cache();
+      pushHubState(true);
+    },
+    getLiveActivity: () => hiveActivityMonitor.snapshot,
+    getQuotaOverview: () => telemetryAggregator?.getOverview?.()?.quota || null,
+    getPort: () => mobileConnectManager?.getEffectiveBridgePort?.() || 0,
+    isLanBound: () => mobileConnectManager?.isEffectiveLanBound?.() || false,
+    serverVersion: require('../package.json').version,
+    assetsDir: hiveAssetsDir,
+    storePath: path.join(paths.rootDir, 'mobile-bridge-state.json'),
+    desktopLive,
+  });
+
+  mobileConnectManager = createMobileConnectManager({
+    dataDir: paths.rootDir,
+    mobileBridge,
+    defaultBridgeEnabled: Boolean(hubCfg.mobileBridgeEnabled),
+    defaultLanEnabled: Boolean(hubCfg.mobileBridgeLan),
+    defaultBridgePort: hubCfg.mobileBridgePort || 28016,
+    getServerVersion: () => require('../package.json').version,
+  });
+
+  const selfUpdater = createSelfUpdaterService({
+    repoRoot: ROOT,
+    currentVersion: require('../package.json').version,
+  });
 
   function refreshEpoch4Cache({ checkProcess = false } = {}) {
     cachedEpoch4State = {
@@ -171,6 +215,14 @@ if (!app.requestSingleInstanceLock()) {
       },
     };
     return cachedEpoch4State;
+  }
+
+  function refreshEpoch5Cache() {
+    cachedEpoch5State = {
+      mobile: mobileConnectManager.getStatusSync(),
+      updater: selfUpdater.getStatus(),
+    };
+    return cachedEpoch5State;
   }
 
   function emitStardustDropNotice(drop) {
@@ -420,6 +472,7 @@ if (!app.requestSingleInstanceLock()) {
         savedAt: hubCfg.lastHostProfile?.savedAt || null,
       },
       epoch4: cachedEpoch4State || refreshEpoch4Cache({ checkProcess: false }),
+      epoch5: cachedEpoch5State || refreshEpoch5Cache(),
     };
   }
 
@@ -995,6 +1048,12 @@ if (!app.requestSingleInstanceLock()) {
           if (!launchStartupManager([])) openHub('system');
         },
       },
+      ...(mobileConnectManager.getBridgeSnapshot().active
+        ? [{
+            label: `📱 手机互联桥运行中 (:${mobileConnectManager.getEffectiveBridgePort()})`,
+            click: () => openHub('system'),
+          }]
+        : []),
       { type: 'separator' },
       {
         label: '🚪 退出 Antigravity-tools（并还原宿主）',
@@ -2056,6 +2115,98 @@ if (!app.requestSingleInstanceLock()) {
     };
   });
 
+  ipcMain.handle('tools:mobile-config', async (e, patch = {}) => {
+    if (!trustedHub(e)) return null;
+    const hubPatch = {};
+    if (typeof patch?.bridgeEnabled === 'boolean') hubPatch.mobileBridgeEnabled = patch.bridgeEnabled;
+    if (typeof patch?.lanEnabled === 'boolean') hubPatch.mobileBridgeLan = patch.lanEnabled;
+    if (patch?.bridgePort !== undefined) {
+      const parsedPort = Number.parseInt(String(patch.bridgePort), 10);
+      if (Number.isFinite(parsedPort) && parsedPort >= 1024 && parsedPort <= 65535) {
+        hubPatch.mobileBridgePort = parsedPort;
+      }
+    }
+    if (Object.keys(hubPatch).length > 0) {
+      hubCfg = updateHubConfig(hubPatch, paths.hubSettingsPath);
+    }
+    try {
+      const mobileRes = await mobileConnectManager.updateBridgeConfig({
+        bridgeEnabled: typeof patch?.bridgeEnabled === 'boolean' ? patch.bridgeEnabled : hubCfg.mobileBridgeEnabled,
+        lanEnabled: typeof patch?.lanEnabled === 'boolean' ? patch.lanEnabled : hubCfg.mobileBridgeLan,
+        bridgePort: hubCfg.mobileBridgePort,
+      });
+      refreshEpoch5Cache();
+      rebuildTrayMenu();
+      pushHubState(true);
+      return { ...buildFullSnapshot(), mobileResult: mobileRes };
+    } catch (err) {
+      refreshEpoch5Cache();
+      return { ...buildFullSnapshot(), mobileResult: { ok: false, error: err?.message || '更新移动桥配置失败' } };
+    }
+  });
+
+  ipcMain.handle('tools:mobile-pair-start', (e) => {
+    if (!trustedHub(e)) return null;
+    const pairEntry = mobileBridge.startPairing();
+    const bridgeSnap = mobileConnectManager.getBridgeSnapshot();
+    const port = bridgeSnap.effectivePort || hubCfg.mobileBridgePort || 28016;
+    const hosts = bridgeSnap.lanEnabled && bridgeSnap.lanIps?.length ? bridgeSnap.lanIps : ['127.0.0.1'];
+    const pairUri = `antigravity-bridge://pair?host=${encodeURIComponent(hosts[0])}&port=${port}&code=${pairEntry.code}`;
+    refreshEpoch5Cache();
+    pushHubState(true);
+    return { ...buildFullSnapshot(), mobilePairResult: { ok: true, ...pairEntry, pairUri } };
+  });
+
+  ipcMain.handle('tools:mobile-revoke-device', (e, deviceId = '', all = false) => {
+    if (!trustedHub(e)) return null;
+    const mobileRevokeResult = all
+      ? mobileBridge.revokeAllDevices()
+      : mobileBridge.revokeDevice(deviceId);
+    refreshEpoch5Cache();
+    pushHubState(true);
+    return { ...buildFullSnapshot(), mobileRevokeResult };
+  });
+
+  ipcMain.handle('tools:mobile-relay-save', async (e, patch = {}) => {
+    if (!trustedHub(e)) return null;
+    try {
+      const relayResult = await mobileConnectManager.updateRelayConfig(patch || {});
+      refreshEpoch5Cache();
+      pushHubState(true);
+      return { ...buildFullSnapshot(), mobileRelayResult: { ok: true, status: relayResult } };
+    } catch (err) {
+      refreshEpoch5Cache();
+      return { ...buildFullSnapshot(), mobileRelayResult: { ok: false, error: err?.message || '保存中继配置失败' } };
+    }
+  });
+
+  ipcMain.handle('tools:mobile-relay-keygen', async (e, force = false) => {
+    if (!trustedHub(e)) return null;
+    try {
+      const relayResult = await mobileConnectManager.generateRelayKeypair({ force: Boolean(force) });
+      refreshEpoch5Cache();
+      pushHubState(true);
+      return { ...buildFullSnapshot(), mobileRelayResult: { ok: true, generated: true, status: relayResult } };
+    } catch (err) {
+      refreshEpoch5Cache();
+      return { ...buildFullSnapshot(), mobileRelayResult: { ok: false, error: err?.message || '生成 SSH 密钥失败' } };
+    }
+  });
+
+  ipcMain.handle('tools:updater-check', async (e) => {
+    if (!trustedHub(e)) return null;
+    const updaterResult = await selfUpdater.checkForUpdates();
+    refreshEpoch5Cache();
+    pushHubState(true);
+    return { ...buildFullSnapshot(), updaterResult };
+  });
+
+  ipcMain.handle('tools:updater-status', (e) => {
+    if (!trustedHub(e)) return null;
+    refreshEpoch5Cache();
+    return { ...buildFullSnapshot(), updaterStatus: cachedEpoch5State.updater };
+  });
+
   ipcMain.handle('tools:host-detach', async (e) => (trustedHub(e) ? detachHostWithMemory() : null));
   ipcMain.handle('tools:host-restore', async (e) => (trustedHub(e) ? restoreHostFromMemory({ forceSkinEnabled: false }) : null));
 
@@ -2351,9 +2502,17 @@ if (!app.requestSingleInstanceLock()) {
     hostGuard.start();
     hiveActivityMonitor.on('change', (snap) => {
       mediaServer.broadcastSse('activity', snap, 'host');
+      mobileBridge.broadcast('activity', snap);
       pushHubState();
     });
     hiveActivityMonitor.start(2500);
+    if (hubCfg.mobileBridgeEnabled === true) {
+      mobileConnectManager.start().then(() => {
+        refreshEpoch5Cache();
+        rebuildTrayMenu();
+        pushHubState(true);
+      }).catch(() => {});
+    }
     hostController.start(skinSettings.getAll());
 
     if (!process.argv.includes('--background')) {
@@ -2376,8 +2535,10 @@ if (!app.requestSingleInstanceLock()) {
     try { pixelRtsService?.stop(); } catch {}
     try { codeGalaxyService?.stop(); } catch {}
     try { ballOverlayService?.stop(); } catch {}
+    try { mobileBridge.close(); } catch {}
     Promise.allSettled([
       hostController ? hostController.stop() : Promise.resolve(),
+      mobileConnectManager.close(),
       mediaServer.close(),
     ]).finally(() => {
       tray?.destroy();
