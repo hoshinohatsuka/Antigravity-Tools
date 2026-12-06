@@ -49,6 +49,21 @@ const { createBallOverlayService } = require('../src-labs/pet-parkour/ball-overl
 const { createCatWidgetService } = require('../Antigravity-Cat-Widget/src/main/widget-service.cjs');
 const { createHachimiPetService } = require('../Antigravity-Hachimi-Pet/plugin/app/electron/pet-service.cjs');
 const { syncHachimiPlugin } = require('../tools/sync-hachimi-plugin.cjs');
+const {
+  getThemeStudioMcpStatus,
+  installThemeStudioMcp,
+  uninstallThemeStudioMcp,
+} = require('../shared/theme-studio-mcp-installer.cjs');
+const {
+  getHostAsarStatus,
+  applyHostAsarPatch,
+  restoreHostAsarPatch,
+} = require('../Antigravity-Dream-Skin/src/domain/asar-patcher.cjs');
+const {
+  getStartupAsarStatus,
+  applyStartupAsarPatch,
+  restoreStartupAsarPatch,
+} = require('../Antigravity-Dream-Skin/src/domain/startup-asar-patcher.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const customDataArg = process.argv.find((a) => a.startsWith('--data-dir='))?.slice(11) || '';
@@ -84,6 +99,12 @@ if (!app.requestSingleInstanceLock()) {
     getTelemetryOverview: (p) => telemetryAggregator?.getOverview(p),
     getTelemetryDaily: (p) => telemetryAggregator?.getDaily(p),
     saveTelemetryQuota: (doc) => telemetryAggregator?.saveQuotaSnapshot(doc),
+    onThemeStudioReload: async () => {
+      const next = skinSettings.reloadFromDisk();
+      await hostController?.update?.(next);
+      pushHubState(true);
+      return { enabled: Boolean(next.enabled), activeThemePackId: next.activeThemePackId || '' };
+    },
     runtimeEndpointPath: path.join(paths.runtimeDir, 'runtime-endpoint.json'),
   });
   const widgetPackManager = createWidgetPackManager({
@@ -139,6 +160,18 @@ if (!app.requestSingleInstanceLock()) {
   let lastCompactedAwardSig = '';
   let lastHubPushSig = '';
   let hubPushTimer = null;
+  let cachedEpoch4State = null;
+
+  function refreshEpoch4Cache({ checkProcess = false } = {}) {
+    cachedEpoch4State = {
+      mcp: getThemeStudioMcpStatus({ suiteRoot: ROOT, dataDir: paths.rootDir }),
+      asar: {
+        host: getHostAsarStatus({ skipProcessCheck: !checkProcess }),
+        startup: getStartupAsarStatus({ skipProcessCheck: !checkProcess }),
+      },
+    };
+    return cachedEpoch4State;
+  }
 
   function emitStardustDropNotice(drop) {
     if (!drop || !drop.ok) return;
@@ -386,6 +419,7 @@ if (!app.requestSingleInstanceLock()) {
         rememberedCount: countActiveHostFeatures(hubCfg.lastHostProfile),
         savedAt: hubCfg.lastHostProfile?.savedAt || null,
       },
+      epoch4: cachedEpoch4State || refreshEpoch4Cache({ checkProcess: false }),
     };
   }
 
@@ -1938,6 +1972,88 @@ if (!app.requestSingleInstanceLock()) {
     } catch (err) {
       return { ok: false, error: err?.message || '同步失败', state: buildFullSnapshot() };
     }
+  });
+
+  ipcMain.handle('tools:mcp-status', (e) => {
+    if (!trustedHub(e)) return null;
+    refreshEpoch4Cache({ checkProcess: false });
+    return { ...buildFullSnapshot(), mcpStatus: cachedEpoch4State.mcp };
+  });
+
+  ipcMain.handle('tools:mcp-install', (e) => {
+    if (!trustedHub(e)) return null;
+    const mcpResult = installThemeStudioMcp({ suiteRoot: ROOT, dataDir: paths.rootDir });
+    refreshEpoch4Cache({ checkProcess: false });
+    pushHubState(true);
+    return { ...buildFullSnapshot(), mcpResult };
+  });
+
+  ipcMain.handle('tools:mcp-uninstall', (e) => {
+    if (!trustedHub(e)) return null;
+    const mcpResult = uninstallThemeStudioMcp({ suiteRoot: ROOT, dataDir: paths.rootDir });
+    refreshEpoch4Cache({ checkProcess: false });
+    pushHubState(true);
+    return { ...buildFullSnapshot(), mcpResult };
+  });
+
+  ipcMain.handle('tools:mcp-copy-snippet', (e) => {
+    if (!trustedHub(e)) return null;
+    const st = cachedEpoch4State?.mcp || getThemeStudioMcpStatus({ suiteRoot: ROOT, dataDir: paths.rootDir });
+    clipboard.writeText(st.snippet);
+    return { ok: true, snippet: st.snippet };
+  });
+
+  ipcMain.handle('tools:asar-status', (e) => {
+    if (!trustedHub(e)) return null;
+    refreshEpoch4Cache({ checkProcess: true });
+    return { ...buildFullSnapshot(), asarStatus: cachedEpoch4State.asar };
+  });
+
+  ipcMain.handle('tools:asar-apply', async (e, kind = 'host') => {
+    if (!trustedHub(e)) return null;
+    const targetKind = kind === 'startup' ? 'startup' : 'host';
+    const preStatus = targetKind === 'startup' ? getStartupAsarStatus() : getHostAsarStatus();
+    if (!preStatus.found) {
+      return { ...buildFullSnapshot(), asarResult: { ok: false, found: false, error: '未在本机检测到 Antigravity resources/app.asar，请继续使用纯 CDP 零侵入模式。' } };
+    }
+    if (preStatus.integrity?.blocked) {
+      return { ...buildFullSnapshot(), asarResult: { ok: false, blockedByIntegrityLock: true, integrity: preStatus.integrity, error: '检测到宿主启用了 Electron ASAR 完整性校验锁，已禁止改写 app.asar 以防启动闪退；请继续使用纯 CDP 模式。' } };
+    }
+    const label = targetKind === 'startup' ? '0ms 首帧开屏引导（dist/preload.js）' : '主进程极薄引导钩子（dist/main.js）';
+    const box = await dialog.showMessageBox(hubWin, {
+      type: 'warning',
+      title: '确认写入 Antigravity app.asar',
+      message: `即将把【${label}】写入宿主文件：\n${preStatus.asarPath}`,
+      detail: '风险提示：\n• 客户端升级会覆盖此改动；\n• 将自动创建不覆写的 app.asar.bak 并完整保留汉化等第三方补丁，绝不强杀宿主；\n• 若不想改动 Antigravity 本体，可随时点取消，继续使用纯 CDP 零侵入模式。',
+      buttons: ['取消（保持纯 CDP 模式）', '我已知晓风险，确认写入'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (box.response !== 1) {
+      return { ...buildFullSnapshot(), asarResult: { ok: false, canceled: true, error: '用户已取消写入，保持纯 CDP 模式' } };
+    }
+    const asarResult = targetKind === 'startup'
+      ? applyStartupAsarPatch({ confirmed: true })
+      : applyHostAsarPatch({ confirmed: true });
+    refreshEpoch4Cache({ checkProcess: false });
+    pushHubState(true);
+    return { ...buildFullSnapshot(), asarResult };
+  });
+
+  ipcMain.handle('tools:asar-restore', (e, kind = 'all') => {
+    if (!trustedHub(e)) return null;
+    const hostRes = (kind === 'host' || kind === 'all') ? restoreHostAsarPatch() : null;
+    const startupRes = (kind === 'startup' || kind === 'all') ? restoreStartupAsarPatch() : null;
+    refreshEpoch4Cache({ checkProcess: false });
+    pushHubState(true);
+    return {
+      ...buildFullSnapshot(),
+      asarResult: {
+        ok: (!hostRes || hostRes.ok) && (!startupRes || startupRes.ok),
+        host: hostRes,
+        startup: startupRes,
+      },
+    };
   });
 
   ipcMain.handle('tools:host-detach', async (e) => (trustedHub(e) ? detachHostWithMemory() : null));

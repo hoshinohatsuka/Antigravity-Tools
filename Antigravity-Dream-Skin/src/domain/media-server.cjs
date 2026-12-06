@@ -206,6 +206,7 @@ class LoopbackMediaServer {
     this.getTelemetryOverview = typeof options.getTelemetryOverview === 'function' ? options.getTelemetryOverview : null;
     this.getTelemetryDaily = typeof options.getTelemetryDaily === 'function' ? options.getTelemetryDaily : null;
     this.saveTelemetryQuota = typeof options.saveTelemetryQuota === 'function' ? options.saveTelemetryQuota : null;
+    this.onThemeStudioReload = typeof options.onThemeStudioReload === 'function' ? options.onThemeStudioReload : null;
     this.runtimeEndpointPath = options.runtimeEndpointPath ? path.resolve(options.runtimeEndpointPath) : '';
     this.maxHostSseClients = Math.max(1, Number(options.maxHostSseClients || 2));
     this.maxHubSseClients = Math.max(1, Number(options.maxHubSseClients || 1));
@@ -657,6 +658,35 @@ class LoopbackMediaServer {
             res.end(JSON.stringify({ ok: false, error: err?.message || 'Invalid JSON' }));
           }
         });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/theme-studio/reload') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        req.resume();
+        Promise.resolve(this.onThemeStudioReload ? this.onThemeStudioReload() : null)
+          .then((result) => {
+            this.broadcastSse('skin-updated', { ts: Date.now(), source: 'theme-studio-mcp' }, 'all');
+            res.writeHead(200, {
+              ...this._corsHeaders(req),
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+              'X-Content-Type-Options': 'nosniff',
+            });
+            res.end(JSON.stringify({ ok: true, reloadedAt: Date.now(), result: result || null }));
+          })
+          .catch((err) => {
+            res.writeHead(500, {
+              ...this._corsHeaders(req),
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            });
+            res.end(JSON.stringify({ ok: false, error: err?.message || 'Reload failed' }));
+          });
         return;
       }
 

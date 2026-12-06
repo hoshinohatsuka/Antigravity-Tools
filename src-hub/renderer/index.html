@@ -822,6 +822,36 @@
             <button id="sys-quit" class="btn-danger">全部退出 Antigravity-tools</button>
           </div>
         </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2>Epoch 4 · 对话式调色 Theme Studio MCP (G-012)</h2>
+            <span class="badge" id="mcp-status-badge">未注册</span>
+          </div>
+          <p class="hint">零依赖 Stdio JSON-RPC 服务（11 个工具），让 Antigravity Agent 通过自然语言安全定制 14 控件主题与 17 槽位并实时热预览。</p>
+          <p class="hint">配置文件：<code id="mcp-config-path" style="word-break:break-all;overflow-wrap:anywhere">~/.gemini/antigravity/mcp_config.json</code></p>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap">
+            <button id="mcp-install-btn" type="button" class="btn-primary">一键安装 MCP 与 Skill</button>
+            <button id="mcp-uninstall-btn" type="button" class="btn">卸载 MCP 配置</button>
+            <button id="mcp-copy-snippet-btn" type="button" class="btn">复制 JSON 片段</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2>Epoch 4 · 高级注入通道：app.asar 引导与 0ms 首帧 (G-013)</h2>
+            <span class="badge" id="asar-status-badge">纯 CDP 模式</span>
+          </div>
+          <p class="hint">默认保持纯 CDP 零侵入；启用或写入任何补丁前都会弹窗明确征询同意、检测 Electron 完整性锁并保留完整 .bak 与第三方补丁。</p>
+          <p class="hint">目标路径：<code id="asar-target-path" style="word-break:break-all;overflow-wrap:anywhere">未检测到本地 Antigravity app.asar</code></p>
+          <p class="hint" id="asar-integrity-note">点击「检测宿主与锁状态」可核验 Electron ASAR 完整性标记。</p>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap">
+            <button id="asar-refresh-btn" type="button" class="btn">检测宿主与锁状态</button>
+            <button id="asar-apply-host-btn" type="button" class="btn">注入主进程引导</button>
+            <button id="asar-apply-startup-btn" type="button" class="btn">注入 0ms 防闪烁</button>
+            <button id="asar-restore-all-btn" type="button" class="btn-primary">一键无损还原 ASAR</button>
+          </div>
+        </div>
       </div>
     </section>
 

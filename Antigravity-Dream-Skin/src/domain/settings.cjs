@@ -915,6 +915,11 @@ class DreamSkinSettings {
     return this.getAll();
   }
 
+  reloadFromDisk() {
+    this.data = this.sanitize(readJson(this.filePath, DEFAULT_SETTINGS));
+    return this.getAll();
+  }
+
   get(k) {
     return this.data[k];
   }

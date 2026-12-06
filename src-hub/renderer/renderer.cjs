@@ -1640,6 +1640,61 @@
     }
 
     renderPreview(data);
+    renderEpoch4System(data);
+  }
+
+  function renderEpoch4System(data) {
+    const mcp = data.epoch4?.mcp;
+    if (mcp) {
+      if ($('mcp-status-badge')) {
+        $('mcp-status-badge').textContent = mcp.registered && mcp.skillInstalled
+          ? '已注册 · Skill 就绪'
+          : mcp.registered
+            ? '已注册 MCP'
+            : '未注册';
+      }
+      if ($('mcp-config-path')) {
+        $('mcp-config-path').textContent = mcp.mcpConfigPath || '~/.gemini/antigravity/mcp_config.json';
+      }
+    }
+    const asar = data.asarStatus || data.epoch4?.asar;
+    if (asar) {
+      const host = asar.host || {};
+      const startup = asar.startup || {};
+      if ($('asar-status-badge')) {
+        if (!host.found) {
+          $('asar-status-badge').textContent = '纯 CDP（未发现 ASAR）';
+        } else if (host.integrity?.blocked) {
+          $('asar-status-badge').textContent = '完整性锁已拦截';
+        } else if (host.patched && startup.patched) {
+          $('asar-status-badge').textContent = '双补丁已激活';
+        } else if (host.patched) {
+          $('asar-status-badge').textContent = '主进程引导已激活';
+        } else if (startup.patched) {
+          $('asar-status-badge').textContent = '0ms 首帧已激活';
+        } else {
+          $('asar-status-badge').textContent = '纯 CDP 零侵入';
+        }
+      }
+      if ($('asar-target-path')) {
+        $('asar-target-path').textContent = host.found ? host.asarPath : '未检测到本地 Antigravity resources/app.asar';
+      }
+      if ($('asar-integrity-note')) {
+        if (!host.found) {
+          $('asar-integrity-note').textContent = '当前工作机未检测到本地 Antigravity 安装目录，将继续以纯 CDP 模式无损运行。';
+        } else if (host.integrity?.blocked) {
+          $('asar-integrity-note').textContent = '⚠ 检测到宿主开启了 Electron ASAR 完整性校验锁，直接写入将闪退，本工具已自动禁止写入。';
+        } else {
+          const thirdParty = [
+            host.hasLocalization ? '汉化补丁' : '',
+            host.hasMemeRenderer ? '表情包渲染' : '',
+          ].filter(Boolean).join('、');
+          $('asar-integrity-note').textContent = thirdParty
+            ? `已通过完整性安全预检 · 检测到第三方共存补丁：${thirdParty}（增量写入/还原均完整保留）`
+            : '已通过完整性安全预检 · 修改前强制弹窗确认并保留 app.asar.bak。';
+        }
+      }
+    }
   }
 
   function saveSkinDebounced(patch) {
@@ -2712,6 +2767,57 @@
       const res = await api.replayHiveStartup(style);
       if (res) applyState(res);
       toast(res?.startupReplayRes ? '已在宿主触发开屏演出重播' : '请先确保宿主窗口已连接');
+    };
+  }
+  if ($('mcp-install-btn')) {
+    $('mcp-install-btn').onclick = async () => {
+      const res = await api.installThemeStudioMcp();
+      if (res) applyState(res);
+      toast(res?.mcpResult?.ok ? '已安装 Theme Studio MCP 与 Skill（已保留现有配置备份）' : '安装 MCP 失败');
+    };
+  }
+  if ($('mcp-uninstall-btn')) {
+    $('mcp-uninstall-btn').onclick = async () => {
+      const res = await api.uninstallThemeStudioMcp();
+      if (res) applyState(res);
+      toast(res?.mcpResult?.ok ? '已安全卸载 Theme Studio MCP 与 Skill' : '卸载失败');
+    };
+  }
+  if ($('mcp-copy-snippet-btn')) {
+    $('mcp-copy-snippet-btn').onclick = async () => {
+      const res = await api.copyThemeStudioMcpSnippet();
+      toast(res?.ok ? '已复制 Theme Studio MCP 配置片段到剪贴板' : '复制配置片段失败');
+    };
+  }
+  if ($('asar-refresh-btn')) {
+    $('asar-refresh-btn').onclick = async () => {
+      const res = await api.getAsarPatchStatus();
+      if (res) applyState(res);
+      toast('已刷新 ASAR 状态与完整性锁检测');
+    };
+  }
+  if ($('asar-apply-host-btn')) {
+    $('asar-apply-host-btn').onclick = async () => {
+      const res = await api.applyAsarPatch('host');
+      if (res) applyState(res);
+      const r = res?.asarResult;
+      if (r && !r.canceled) toast(r.ok ? '已注入主进程极薄引导钩子' : (r.error || '注入失败'));
+    };
+  }
+  if ($('asar-apply-startup-btn')) {
+    $('asar-apply-startup-btn').onclick = async () => {
+      const res = await api.applyAsarPatch('startup');
+      if (res) applyState(res);
+      const r = res?.asarResult;
+      if (r && !r.canceled) toast(r.ok ? '已注入 0ms 首帧开屏补丁' : (r.error || '注入失败'));
+    };
+  }
+  if ($('asar-restore-all-btn')) {
+    $('asar-restore-all-btn').onclick = async () => {
+      const res = await api.restoreAsarPatch('all');
+      if (res) applyState(res);
+      const r = res?.asarResult;
+      toast(r?.ok ? '已完成 ASAR 无损剥离与还原' : (r?.host?.error || r?.startup?.error || '还原提示：未检测到目标 ASAR'));
     };
   }
 
