@@ -32,6 +32,7 @@ const { TRANSLATION_LANGS, buildPreviewStrings, buildTranslationPayload } = requ
 const { LoopbackMediaServer, validateCustomSkinDir } = require('../Antigravity-Dream-Skin/src/domain/media-server.cjs');
 const { PUBLIC_EASTER_EGG_CATALOG, ALLOWED_EASTER_EGG_IDS } = require('../Antigravity-Dream-Skin/src/host/easter-eggs-runtime.cjs');
 const { HiveActivityMonitor } = require('../shared/hive-activity-tracker.cjs');
+const { createTelemetryAggregator } = require('../shared/telemetry-aggregator.cjs');
 const { HostController } = require('../Antigravity-Dream-Skin/src/domain/host-controller.cjs');
 const { HostGuard } = require('../shared/host-guard.cjs');
 const { ContextMonitor, DEFAULT_COMPACT_TEMPLATE, buildHighFidelityCompactPrompt } = require('../shared/context-monitor.cjs');
@@ -74,10 +75,15 @@ if (!app.requestSingleInstanceLock()) {
   const hiveActivityMonitor = new HiveActivityMonitor({
     spritesDir: path.join(hiveAssetsDir, 'sprites'),
   });
+  let telemetryAggregator = null;
   const mediaServer = new LoopbackMediaServer({
     hiveAssetsDir,
     customSkinDir: skinSettings.get('hiveCustomSkinDir') || '',
+    startupVideoPath: skinSettings.get('hiveStartupVideoPath') || '',
     getActivity: () => hiveActivityMonitor.snapshot,
+    getTelemetryOverview: (p) => telemetryAggregator?.getOverview(p),
+    getTelemetryDaily: (p) => telemetryAggregator?.getDaily(p),
+    saveTelemetryQuota: (doc) => telemetryAggregator?.saveQuotaSnapshot(doc),
     runtimeEndpointPath: path.join(paths.runtimeDir, 'runtime-endpoint.json'),
   });
   const widgetPackManager = createWidgetPackManager({
@@ -112,6 +118,10 @@ if (!app.requestSingleInstanceLock()) {
   const stardustRpg = new StardustRpgManager(paths.stardustPath);
   const petChoreographer = new PetChoreographer();
   const contextMonitor = new ContextMonitor();
+  telemetryAggregator = createTelemetryAggregator({
+    appDataDirs: contextMonitor.appDataDirs,
+    quotaSnapshotPath: path.join(paths.rootDir, 'telemetry-quota-snapshot.json'),
+  });
   const hostGuard = new HostGuard({
     onEvent: () => {
       try { hostController.tick(); } catch {}
@@ -339,6 +349,7 @@ if (!app.requestSingleInstanceLock()) {
         hiveAssetsAvailable: fs.existsSync(path.join(hiveAssetsDir, 'sprites', 'neon-idle.png')),
       },
       hiveActivity: hiveActivityMonitor.snapshot,
+      telemetry: telemetryAggregator ? telemetryAggregator.getOverview({ conversationId: contextMonitor.snapshot?.conversationId || '' }) : null,
       easterEggCatalog: PUBLIC_EASTER_EGG_CATALOG,
       prompts: promptVault.list(),
       labs: cyberLabs.getAll(),
@@ -1125,6 +1136,9 @@ if (!app.requestSingleInstanceLock()) {
       willowSlimScrollbar: false,
       timelineRailEnabled: false,
       composerQuickBtnEnabled: false,
+      hivePrivacyMode: false,
+      hiveLightCrystalMode: 'off',
+      hiveStartupEnabled: false,
     });
     await syncSpatialServices();
     await hostController.update(nextSkin);
@@ -1215,6 +1229,7 @@ if (!app.requestSingleInstanceLock()) {
       'hiveRoleMode', 'hiveCharacterSkin', 'hiveCustomSkinDir', 'hiveDockSide',
       'hiveDockLocked', 'hiveDockPosition', 'hiveVoiceVolume', 'hiveVoiceMuted',
       'hiveSfxMuted', 'hiveEasterEggsEnabled', 'hiveUnlockedEggs', 'hiveAutoAvoidCatOverlap',
+      'hivePrivacyMode', 'hiveLightCrystalMode', 'hiveStartupEnabled', 'hiveStartupStyle', 'hiveStartupVideoPath',
     ];
     const clean = Object.fromEntries(Object.entries(partial || {}).filter(([k]) => allowedKeys.includes(k)));
     if ('hiveCustomSkinDir' in clean && clean.hiveCustomSkinDir) {
@@ -1244,6 +1259,9 @@ if (!app.requestSingleInstanceLock()) {
     const next = skinSettings.update(clean);
     if ('hiveCustomSkinDir' in clean) {
       mediaServer.setCustomSkinDir(next.hiveCustomSkinDir || '');
+    }
+    if ('hiveStartupVideoPath' in clean) {
+      mediaServer.setStartupVideoPath(next.hiveStartupVideoPath || '');
     }
     if ('hiveAutoAvoidCatOverlap' in clean) {
       catService?.setHostDomDockState?.({
@@ -1559,6 +1577,102 @@ if (!app.requestSingleInstanceLock()) {
     const next = skinSettings.update({ widgetSlots: slots });
     await hostController.update(next);
     mediaServer.broadcastSse('skin-updated', { companionPreset: mode });
+    rebuildTrayMenu();
+    pushHubState(true);
+    return buildFullSnapshot();
+  });
+
+  ipcMain.handle('tools:telemetry-overview', async (e, opts = {}) => {
+    if (!trustedHub(e)) return null;
+    const overview = telemetryAggregator.getOverview({
+      forceRefresh: Boolean(opts?.forceRefresh),
+      conversationId: contextMonitor.snapshot?.conversationId || '',
+    });
+    return { ...buildFullSnapshot(), telemetry: overview };
+  });
+
+  ipcMain.handle('tools:telemetry-toggle-deck', async (e, open) => {
+    if (!trustedHub(e)) return null;
+    const cur = skinSettings.getAll();
+    const slots = { ...(cur.widgetSlots || NATIVE_WIDGET_SLOTS) };
+    if (!slots['telemetry-deck'] || slots['telemetry-deck'] === 'native') {
+      slots['telemetry-deck'] = 'official-td-holo-cone';
+      const next = skinSettings.update({ widgetSlots: slots });
+      await hostController.update(next);
+    }
+    const deckRes = await hostController.toggleHostTelemetryDeck(open);
+    pushHubState(true);
+    return { ...buildFullSnapshot(), deckRes };
+  });
+
+  ipcMain.handle('tools:hive-pick-startup-video', async (e) => {
+    if (!trustedHub(e)) return null;
+    const out = await dialog.showOpenDialog(hubWin, {
+      properties: ['openFile'],
+      title: '选择自定义开屏动画视频 (MP4/WEBM/MOV)',
+      filters: [{ name: '视频文件', extensions: ['mp4', 'webm', 'mov', 'm4v'] }],
+    });
+    if (out.canceled || !out.filePaths?.length) {
+      return { ...buildFullSnapshot(), startupVideoResult: { ok: false, canceled: true } };
+    }
+    const check = mediaServer.setStartupVideoPath(out.filePaths[0]);
+    if (!check.ok) {
+      return { ...buildFullSnapshot(), startupVideoResult: check };
+    }
+    const next = skinSettings.update({
+      hiveStartupVideoPath: check.path,
+      hiveStartupStyle: 'custom-video',
+      hiveStartupEnabled: true,
+    });
+    await hostController.update(next);
+    mediaServer.broadcastSse('skin-updated', { startupVideoPath: check.path });
+    pushHubState(true);
+    return { ...buildFullSnapshot(), startupVideoResult: check };
+  });
+
+  ipcMain.handle('tools:hive-replay-startup', async (e, style) => {
+    if (!trustedHub(e)) return null;
+    const cur = skinSettings.getAll();
+    if (!cur.hiveStartupEnabled) {
+      const next = skinSettings.update({ hiveStartupEnabled: true });
+      await hostController.update(next);
+    }
+    const replayRes = await hostController.replayHiveStartup(style || cur.hiveStartupStyle || 'starlight-sketch');
+    pushHubState(true);
+    return { ...buildFullSnapshot(), startupReplayRes: replayRes };
+  });
+
+  ipcMain.handle('tools:hive-apply-epoch3-preset', async (e, mode = 'enable-controls') => {
+    if (!trustedHub(e)) return null;
+    const cur = skinSettings.getAll();
+    const slots = { ...(cur.widgetSlots || NATIVE_WIDGET_SLOTS) };
+    const patch = {};
+    if (mode === 'native') {
+      for (const k of ['model-selector', 'reasoning-control', 'turn-navigator', 'thinking-card', 'home-emblem', 'chrome-controls', 'telemetry-deck', 'startup-stage']) {
+        slots[k] = 'native';
+      }
+      patch.hivePrivacyMode = false;
+      patch.hiveLightCrystalMode = 'off';
+      patch.hiveStartupEnabled = false;
+    } else if (mode === 'enable-holo') {
+      slots['telemetry-deck'] = slots['telemetry-deck'] === 'native' ? 'official-td-holo-cone' : slots['telemetry-deck'];
+      slots['model-selector'] = slots['model-selector'] === 'native' ? 'official-ms-constellation-tree' : slots['model-selector'];
+      slots['reasoning-control'] = slots['reasoning-control'] === 'native' ? 'official-rc-constellation' : slots['reasoning-control'];
+      slots['turn-navigator'] = slots['turn-navigator'] === 'native' ? 'official-nav-prism-capsule' : slots['turn-navigator'];
+      slots['thinking-card'] = slots['thinking-card'] === 'native' ? 'official-tc-astral-ribbon' : slots['thinking-card'];
+      slots['home-emblem'] = slots['home-emblem'] === 'native' ? 'official-he-cat-crystal' : slots['home-emblem'];
+      slots['chrome-controls'] = slots['chrome-controls'] === 'native' ? 'official-cc-micro-crystal' : slots['chrome-controls'];
+    } else {
+      slots['model-selector'] = slots['model-selector'] === 'native' ? 'official-ms-constellation-tree' : slots['model-selector'];
+      slots['reasoning-control'] = slots['reasoning-control'] === 'native' ? 'official-rc-constellation' : slots['reasoning-control'];
+      slots['turn-navigator'] = slots['turn-navigator'] === 'native' ? 'official-nav-prism-capsule' : slots['turn-navigator'];
+      slots['thinking-card'] = slots['thinking-card'] === 'native' ? 'official-tc-astral-ribbon' : slots['thinking-card'];
+      slots['home-emblem'] = slots['home-emblem'] === 'native' ? 'official-he-cat-crystal' : slots['home-emblem'];
+    }
+    patch.widgetSlots = slots;
+    const next = skinSettings.update(patch);
+    await hostController.update(next);
+    mediaServer.broadcastSse('skin-updated', { epoch3Preset: mode });
     rebuildTrayMenu();
     pushHubState(true);
     return buildFullSnapshot();
@@ -1921,6 +2035,29 @@ if (!app.requestSingleInstanceLock()) {
           }
           if (action?.type === 'hive-headpat') {
             notifyHachimiBubble('看到你在摸宿主伙伴的小脑袋啦，也顺便摸摸我嘛喵 ✨', 'happy', 'hop');
+            return;
+          }
+          if (action?.type === 'hive-slot-change' && ALLOWED_WIDGET_SLOTS.has(action.slotId) && typeof action.packId === 'string') {
+            const cur = skinSettings.getAll();
+            const slots = { ...(cur.widgetSlots || NATIVE_WIDGET_SLOTS), [action.slotId]: action.packId };
+            const next = skinSettings.update({ widgetSlots: slots });
+            hostController.update(next).catch(() => {});
+            pushHubState(true);
+            return;
+          }
+          if (action?.type === 'hive-privacy-toggle') {
+            const next = skinSettings.update({ hivePrivacyMode: Boolean(action.enabled) });
+            hostController.update(next).catch(() => {});
+            pushHubState(true);
+            return;
+          }
+          if (action?.type === 'hive-open-hub-tab') {
+            openHub(action.tab || 'context');
+            return;
+          }
+          if (action?.type === 'hive-telemetry-sync-quota' && action.snapshot) {
+            telemetryAggregator?.saveQuotaSnapshot?.(action.snapshot);
+            pushHubState(true);
             return;
           }
           if (action?.type === 'export-chat') {

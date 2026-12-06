@@ -1127,6 +1127,74 @@
     }
 
     renderRtsHub(data);
+    renderHiveEpoch3Controls(data);
+  }
+
+  function formatForecastCell(fc) {
+    if (!fc || fc.remainingPct === null || fc.remainingPct === undefined) return '—';
+    const remPct = Math.round(fc.remainingPct);
+    if (fc.willExhaust && Number.isFinite(fc.etaToEmptyMs) && fc.etaToEmptyMs > 0) {
+      const totalMins = Math.max(1, Math.round(fc.etaToEmptyMs / 60000));
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      const etaLabel = h > 0 ? `${h}h${m}m` : `${m}m`;
+      return `余 ${remPct}% · 约 ${etaLabel} 耗尽`;
+    }
+    return `余 ${remPct}% · 充裕`;
+  }
+
+  function renderHiveEpoch3Controls(data) {
+    const s = data.skin?.settings || {};
+    if ($('hive-privacy-mode')) $('hive-privacy-mode').checked = Boolean(s.hivePrivacyMode);
+    const crystalMode = s.hiveLightCrystalMode || 'off';
+    document.querySelectorAll('[data-crystal-mode]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.crystalMode === crystalMode));
+    });
+    if ($('hive-startup-enabled')) $('hive-startup-enabled').checked = Boolean(s.hiveStartupEnabled);
+    const stSel = $('hive-startup-style');
+    if (stSel && document.activeElement !== stSel) {
+      stSel.value = s.hiveStartupStyle || 'starlight-sketch';
+    }
+    if ($('hive-startup-video-label')) {
+      const vp = String(s.hiveStartupVideoPath || '').trim();
+      $('hive-startup-video-label').textContent = vp ? (vp.split(/[\\/]/).pop() || vp) : '默认双生星轨星座';
+    }
+  }
+
+  function renderTelemetrySummary(data) {
+    const slots = data.skin?.settings?.widgetSlots || {};
+    const deckSel = $('tele-deck-renderer');
+    if (deckSel && document.activeElement !== deckSel) {
+      deckSel.value = slots['telemetry-deck'] || 'native';
+    }
+    const tele = data.telemetry || null;
+    const today = tele?.today || null;
+    const q = tele?.quota || null;
+    const hm = tele?.heatmap18w || null;
+    const roles = tele?.roles || null;
+    if ($('tele-today-tokens')) {
+      $('tele-today-tokens').textContent = today && today.totalTokens > 0 ? formatK(today.totalTokens) : '0';
+    }
+    if ($('tele-cache-hit')) {
+      const hitText = (today && today.turns > 0)
+        ? `${today.cacheHitPct ?? 0}%`
+        : (tele?.current?.sessionTurns > 0 ? `${tele.current.cacheHitPct ?? 0}%` : '—');
+      $('tele-cache-hit').textContent = hitText;
+    }
+    if ($('tele-5h-forecast')) {
+      $('tele-5h-forecast').textContent = formatForecastCell(q?.fiveHourForecast);
+    }
+    if ($('tele-weekly-forecast')) {
+      $('tele-weekly-forecast').textContent = formatForecastCell(q?.weeklyForecast);
+    }
+    if ($('tele-streak-days')) {
+      $('tele-streak-days').textContent = hm ? `${hm.currentStreakDays || 0} 天` : '0 天';
+    }
+    if ($('tele-mvp-role')) {
+      const mvpKey = roles?.mvpRole;
+      const mvpObj = mvpKey ? roles?.[mvpKey] : null;
+      $('tele-mvp-role').textContent = mvpObj?.label || mvpKey || '—';
+    }
   }
 
   function renderPreview(data) {
@@ -1474,6 +1542,7 @@
     $('hub-q5-reset').textContent = formatReset(qw.fiveHourResetAt);
     $('hub-qw').textContent = typeof qw.weekly === 'number' ? Math.round(qw.weekly) + '%' : '—';
     $('hub-qw-reset').textContent = formatReset(qw.weeklyResetAt);
+    renderTelemetrySummary(data);
 
     if (data.cat?.settings) {
       const cs = data.cat.settings;
@@ -2561,6 +2630,88 @@
       const next = await api.resetAllWidgets();
       if (next) applyState(next);
       toast('已将全部 17 个控件槽位退回原生');
+    };
+  }
+  if ($('widget-preset-e3-controls')) {
+    $('widget-preset-e3-controls').onclick = async () => {
+      const next = await api.applyHiveEpoch3Preset('enable-controls');
+      if (next) applyState(next);
+      toast('已启用 Epoch 3 控制矩阵预设');
+    };
+  }
+  if ($('widget-preset-e3-holo')) {
+    $('widget-preset-e3-holo').onclick = async () => {
+      const next = await api.applyHiveEpoch3Preset('enable-holo');
+      if (next) applyState(next);
+      toast('已启用 Epoch 3 全息面板与全套组件');
+    };
+  }
+  if ($('tele-deck-renderer')) {
+    $('tele-deck-renderer').onchange = async (e) => {
+      const next = await api.setWidgetSlot('telemetry-deck', e.target.value || 'native');
+      if (next) applyState(next);
+      toast(e.target.value === 'native' ? '已关闭全息遥测浮窗' : '已切换全息遥测面板形态');
+    };
+  }
+  if ($('tele-toggle-host-deck')) {
+    $('tele-toggle-host-deck').onclick = async () => {
+      const res = await api.toggleHostTelemetryDeck();
+      if (res) applyState(res);
+      toast(res?.deckRes?.open === false ? '已收起宿主全息遥测面板' : '已在宿主切换全息遥测面板');
+    };
+  }
+  if ($('tele-refresh-overview')) {
+    $('tele-refresh-overview').onclick = async () => {
+      const next = await api.getTelemetryOverview({ forceRefresh: true });
+      if (next) applyState(next);
+      toast('已刷新增量遥测统计');
+    };
+  }
+  if ($('hive-privacy-mode')) {
+    $('hive-privacy-mode').onchange = async (e) => {
+      const next = await api.saveSkin({ hivePrivacyMode: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已开启隐私演播室模式' : '已关闭隐私演播室模式');
+    };
+  }
+  document.querySelectorAll('[data-crystal-mode]').forEach((btn) => {
+    btn.onclick = async () => {
+      const mode = btn.dataset.crystalMode || 'off';
+      const next = await api.saveSkin({ hiveLightCrystalMode: mode });
+      if (next) applyState(next);
+      toast(mode === 'off' ? '已关闭光学水晶卡实验' : `已切换光学水晶卡：${mode}`);
+    };
+  });
+  if ($('hive-startup-enabled')) {
+    $('hive-startup-enabled').onchange = async (e) => {
+      const next = await api.saveSkin({ hiveStartupEnabled: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已启用宿主开屏星图/视频' : '已关闭宿主开屏演出');
+    };
+  }
+  if ($('hive-startup-style')) {
+    $('hive-startup-style').onchange = async (e) => {
+      const next = await api.saveSkin({ hiveStartupStyle: e.target.value });
+      if (next) applyState(next);
+      toast('已切换开屏样式');
+    };
+  }
+  if ($('hive-pick-startup-video')) {
+    $('hive-pick-startup-video').onclick = async () => {
+      const res = await api.pickHiveStartupVideo();
+      if (res) applyState(res);
+      const r = res?.startupVideoResult;
+      if (r && !r.canceled) {
+        toast(r.ok ? '已绑定自定义开屏视频并切换为视频开屏' : (r.error || '选择开屏视频失败'));
+      }
+    };
+  }
+  if ($('hive-replay-startup')) {
+    $('hive-replay-startup').onclick = async () => {
+      const style = $('hive-startup-style')?.value;
+      const res = await api.replayHiveStartup(style);
+      if (res) applyState(res);
+      toast(res?.startupReplayRes ? '已在宿主触发开屏演出重播' : '请先确保宿主窗口已连接');
     };
   }
 

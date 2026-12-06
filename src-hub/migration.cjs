@@ -30,6 +30,8 @@ const HOST_PROFILE_SKIN_BOOL_KEYS = [
   'willowSlimScrollbar',
   'timelineRailEnabled',
   'composerQuickBtnEnabled',
+  'hivePrivacyMode',
+  'hiveStartupEnabled',
 ];
 
 const HOST_PROFILE_LABS_BOOL_KEYS = [
@@ -92,6 +94,9 @@ function sanitizeHostProfile(input) {
     ? Array.from(new Set(rawSkin.hiveUnlockedEggs.map((x) => String(x || '').trim()).filter((id) => ALLOWED_EASTER_EGG_IDS.has(id))))
     : [];
   skin.hiveAutoAvoidCatOverlap = bool(rawSkin.hiveAutoAvoidCatOverlap, true);
+  skin.hiveLightCrystalMode = ['off', 'liquid', 'prism', 'depth'].includes(rawSkin.hiveLightCrystalMode) ? rawSkin.hiveLightCrystalMode : 'off';
+  skin.hiveStartupStyle = ['starlight-sketch', 'quick-flash', 'custom-video'].includes(rawSkin.hiveStartupStyle) ? rawSkin.hiveStartupStyle : 'starlight-sketch';
+  skin.hiveStartupVideoPath = typeof rawSkin.hiveStartupVideoPath === 'string' ? rawSkin.hiveStartupVideoPath.trim().slice(0, 512) : '';
 
   const labs = {};
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
@@ -137,6 +142,9 @@ function countActiveHostFeatures(profile) {
   if (p.skin.willowSlimScrollbar) count++;
   if (p.skin.timelineRailEnabled) count++;
   if (p.skin.composerQuickBtnEnabled) count++;
+  if (p.skin.hivePrivacyMode) count++;
+  if (p.skin.hiveLightCrystalMode && p.skin.hiveLightCrystalMode !== 'off') count++;
+  if (p.skin.hiveStartupEnabled) count++;
   if (p.labs.shaderEnabled) count++;
   if (p.labs.pixelRtsEnabled) count++;
   if (p.labs.petParkourEnabled) count++;
@@ -197,6 +205,11 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
     ...(Array.isArray(p.skin.hiveUnlockedEggs) ? p.skin.hiveUnlockedEggs : []),
   ]));
   skinPatch.hiveAutoAvoidCatOverlap = p.skin.hiveAutoAvoidCatOverlap !== false;
+  skinPatch.hiveLightCrystalMode = (curSkin.hiveLightCrystalMode && curSkin.hiveLightCrystalMode !== 'off')
+    ? curSkin.hiveLightCrystalMode
+    : (p.skin.hiveLightCrystalMode || 'off');
+  skinPatch.hiveStartupStyle = p.skin.hiveStartupStyle || 'starlight-sketch';
+  skinPatch.hiveStartupVideoPath = curSkin.hiveStartupVideoPath || p.skin.hiveStartupVideoPath || '';
 
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
     labsPatch[k] = Boolean(curLabs[k] || p.labs[k]);

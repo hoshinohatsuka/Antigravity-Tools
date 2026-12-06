@@ -7,6 +7,7 @@ const { buildTranslationPayload } = require("./i18n-catalog.cjs");
 const { CssThemeManager } = require("./css-themes.cjs");
 const { createWidgetPackManager, sanitizeWidgetSlots, compileActiveWidgetCss } = require("./widget-store.cjs");
 const { createThemePackManager } = require("./css-theme-store.cjs");
+const { normalizeTurnNavigatorRenderer } = require("../host/widget-renderers.cjs");
 
 const MAX_WALLPAPER_BYTES = 50 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
@@ -485,6 +486,7 @@ class DreamSkinThemeLoader {
       willowTopAccentLine: Boolean(settings.willowTopAccentLine),
       willowSlimScrollbar: Boolean(settings.willowSlimScrollbar),
       timelineRailEnabled: Boolean(settings.timelineRailEnabled),
+      turnNavigatorStyle: normalizeTurnNavigatorRenderer(widgetSlots["turn-navigator"]),
       composerQuickBtnEnabled: Boolean(settings.composerQuickBtnEnabled),
       welcomeCardsEnabled: Boolean(settings.welcomeCardsEnabled),
       shaderEnabled: Boolean(settings.shaderEnabled),
@@ -526,6 +528,25 @@ class DreamSkinThemeLoader {
         autoAvoidCatOverlap: settings.hiveAutoAvoidCatOverlap !== false,
         widgetSlots,
       },
+      hiveEpoch3: (() => {
+        const palDark = settings.uiPalettes?.dark || {};
+        const palLight = settings.uiPalettes?.light || {};
+        const hasZeroCardAlpha = (pal) =>
+          Number(pal.workspaceVeilAlpha ?? 0) === 0 &&
+          Number(pal.readingAlpha ?? 78) === 0 &&
+          Number(pal.composerAlpha ?? 72) === 0;
+        const zeroBlur = settings.outputMode !== "glass" && (hasZeroCardAlpha(palDark) || hasZeroCardAlpha(palLight));
+        return {
+          roleMode: ["auto", "neon", "hydrogen", "carbon", "claude", "gpt"].includes(settings.hiveRoleMode) ? settings.hiveRoleMode : "auto",
+          privacyMode: Boolean(settings.hivePrivacyMode),
+          lightCrystalMode: ["off", "liquid", "prism", "depth"].includes(settings.hiveLightCrystalMode) ? settings.hiveLightCrystalMode : "off",
+          startupEnabled: Boolean(settings.hiveStartupEnabled),
+          startupStyle: ["starlight-sketch", "quick-flash", "custom-video"].includes(settings.hiveStartupStyle) ? settings.hiveStartupStyle : "starlight-sketch",
+          startupVideoReady: Boolean(typeof settings.hiveStartupVideoPath === "string" && settings.hiveStartupVideoPath.trim()),
+          zeroBlur,
+          widgetSlots,
+        };
+      })(),
     };
     if (options.includeCssThemes === true && compiledThemes.key !== "none") {
       out.compiledCssThemes = compiledThemes.css;

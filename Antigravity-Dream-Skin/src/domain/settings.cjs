@@ -9,6 +9,8 @@ const TRANSLATION_LANG_IDS = ["off", "zh-CN", "neko-zh", "zh-TW", "ja", "ko"];
 const WALLPAPER_ATMOSPHERE_IDS = ["off", "starlight", "sakura", "snow", "mint"];
 const HIVE_ROLE_MODE_IDS = ["auto", "neon", "hydrogen", "carbon", "claude", "gpt"];
 const HIVE_CHARACTER_SKIN_IDS = ["default", "crown", "pajama", "ultimate", "custom"];
+const HIVE_CRYSTAL_MODE_IDS = ["off", "liquid", "prism", "depth"];
+const HIVE_STARTUP_STYLE_IDS = ["starlight-sketch", "quick-flash", "custom-video"];
 
 const UI_PRESETS = {
   "dream-violet": {
@@ -706,6 +708,11 @@ const DEFAULT_SETTINGS = {
   hiveEasterEggsEnabled: true,
   hiveUnlockedEggs: [],
   hiveAutoAvoidCatOverlap: true,
+  hivePrivacyMode: false,
+  hiveLightCrystalMode: "off",
+  hiveStartupEnabled: false,
+  hiveStartupStyle: "starlight-sketch",
+  hiveStartupVideoPath: "",
   protectEditor: true,
   protectTerminal: true,
 };
@@ -892,6 +899,11 @@ class DreamSkinSettings {
         ? Array.from(new Set(v.hiveUnlockedEggs.map((x) => String(x || "").trim()).filter((id) => ALLOWED_EASTER_EGG_IDS.has(id))))
         : [],
       hiveAutoAvoidCatOverlap: bool(v.hiveAutoAvoidCatOverlap, true),
+      hivePrivacyMode: bool(v.hivePrivacyMode, false),
+      hiveLightCrystalMode: HIVE_CRYSTAL_MODE_IDS.includes(v.hiveLightCrystalMode) ? v.hiveLightCrystalMode : "off",
+      hiveStartupEnabled: bool(v.hiveStartupEnabled, false),
+      hiveStartupStyle: HIVE_STARTUP_STYLE_IDS.includes(v.hiveStartupStyle) ? v.hiveStartupStyle : "starlight-sketch",
+      hiveStartupVideoPath: typeof v.hiveStartupVideoPath === "string" ? v.hiveStartupVideoPath.trim().slice(0, 512) : "",
       protectEditor: true,
       protectTerminal: true,
     };
@@ -933,5 +945,7 @@ module.exports = {
   WALLPAPER_ATMOSPHERE_IDS,
   HIVE_ROLE_MODE_IDS,
   HIVE_CHARACTER_SKIN_IDS,
+  HIVE_CRYSTAL_MODE_IDS,
+  HIVE_STARTUP_STYLE_IDS,
   sanitizeHex,
 };

@@ -211,10 +211,17 @@ async function installTheme(config){
  html.agy-font-active :is([role=dialog],[role=menu],[role=listbox],[role=tooltip],[role=popover]):not([data-agy-tools-ui]) *:not(.codicon,[class*="codicon"],.material-icons,[class*="material-symbols"],.fa,[class*="fa-"],svg,svg *,.monaco-editor,.monaco-editor *,.cm-editor,.cm-editor *,.xterm,.xterm *,.integrated-terminal,.integrated-terminal *,pre,pre *,code,code *,kbd,kbd *,samp,samp *) {font-family:var(--agy-global-font)!important;}
  html.agy-font-active.agy-font-code :is(.monaco-editor,.monaco-editor .view-lines,.monaco-editor .view-line,.cm-editor,.cm-editor *,.xterm,.xterm *,.integrated-terminal,.integrated-terminal *,pre,pre *,code,code *,kbd,kbd *,samp,samp *) {font-family:var(--agy-code-font,var(--agy-global-font))!important;}
  #agy-tools-timeline-rail {position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:2147482000;display:flex;flex-direction:column;gap:7px;padding:8px 5px;border-radius:999px;background:rgba(20,16,32,0.62);border:1px solid rgba(185,155,234,0.3);box-shadow:0 4px 14px rgba(10,8,20,0.22);backdrop-filter:blur(10px);}
+ #agy-tools-timeline-rail[data-agy-nav-style="prism-capsule"] {background:linear-gradient(180deg,rgba(30,27,75,0.78),rgba(15,23,42,0.72));border-color:rgba(56,189,248,0.48);box-shadow:0 6px 20px rgba(56,189,248,0.2);}
+ #agy-tools-timeline-rail[data-agy-nav-style="subtle-tint"] {background:rgba(30,24,48,0.34);border-color:rgba(167,139,250,0.22);box-shadow:none;}
+ #agy-tools-timeline-rail[data-agy-nav-style="minimal-line"] {background:transparent;border:0;box-shadow:none;backdrop-filter:none;gap:5px;padding:6px 4px;}
+ #agy-tools-timeline-rail[data-agy-nav-style="minimal-line"] .agy-rail-dot {width:12px;height:3px;border-radius:2px;}
  #agy-tools-timeline-rail .agy-rail-dot {width:8px;height:8px;padding:0;border:0;border-radius:999px;background:rgba(216,204,246,0.52);cursor:pointer;position:relative;transition:transform 120ms ease,background-color 120ms ease;}
  #agy-tools-timeline-rail .agy-rail-dot[data-role="user"] {background:var(--agy-ui-accent,var(--primary,#b99bea));}
  #agy-tools-timeline-rail .agy-rail-dot:hover {transform:scale(1.45);background:#fff;}
  html[data-agy-tools-theme="light"] #agy-tools-timeline-rail {background:rgba(255,253,250,0.90);border-color:rgba(124,58,237,0.22);box-shadow:0 4px 14px rgba(36,25,56,0.12);}
+ html[data-agy-tools-theme="light"] #agy-tools-timeline-rail[data-agy-nav-style="prism-capsule"] {background:linear-gradient(180deg,rgba(240,249,255,0.94),rgba(245,243,255,0.92));border-color:rgba(14,165,233,0.42);}
+ html[data-agy-tools-theme="light"] #agy-tools-timeline-rail[data-agy-nav-style="subtle-tint"] {background:rgba(255,255,255,0.55);border-color:rgba(124,58,237,0.16);box-shadow:none;}
+ html[data-agy-tools-theme="light"] #agy-tools-timeline-rail[data-agy-nav-style="minimal-line"] {background:transparent;border:0;box-shadow:none;}
  html[data-agy-tools-theme="light"] #agy-tools-timeline-rail .agy-rail-dot {background:rgba(68,54,99,0.34);}
  html[data-agy-tools-theme="light"] #agy-tools-timeline-rail .agy-rail-dot[data-role="user"] {background:var(--agy-ui-accent,var(--primary,#7c3aed));}
  html[data-agy-tools-theme="light"] #agy-tools-timeline-rail .agy-rail-dot:hover {background:#241938;}
@@ -1198,7 +1205,9 @@ async function installTheme(config){
   lastRailSig="";
  }
  function syncTimelineRail(scope){
-  if(!config.timelineRailEnabled){removeTimelineRail();return 0;}
+  const rawNav=String(config.turnNavigatorStyle||"").trim().toLowerCase();
+  const navStyle=(rawNav==="prism-capsule"||rawNav==="subtle-tint"||rawNav==="minimal-line")?rawNav:"native";
+  if(!config.timelineRailEnabled&&navStyle==="native"){removeTimelineRail();return 0;}
   const turns=collectTurnNodes(scope);
   const sig=turns.length+"|"+(turns[0]?.preview||"")+"|"+(turns[turns.length-1]?.preview||"");
   let rail=document.getElementById?document.getElementById("agy-tools-timeline-rail"):[...document.body.children].find(c=>c.id==="agy-tools-timeline-rail");
@@ -1209,6 +1218,8 @@ async function installTheme(config){
    rail.setAttribute("aria-label","对话时间线导轨");
    document.body.append(rail);
   }
+  const appliedStyle=navStyle==="native"?"subtle-tint":navStyle;
+  if(rail.getAttribute("data-agy-nav-style")!==appliedStyle)rail.setAttribute("data-agy-nav-style",appliedStyle);
   if(sig!==lastRailSig){
    lastRailSig=sig;
    const dots=[];

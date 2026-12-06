@@ -2,13 +2,31 @@ const fs = require("node:fs");
 const { discover, Cdp } = require("../../../shared/host.cjs");
 const { installTheme } = require("../host/theme.cjs");
 const { buildHostCompanionBootstrapScript } = require("../host/companion-runtime.cjs");
+const { buildHostModelReasoningBootstrapScript } = require("../host/model-reasoning-runtime.cjs");
+const { buildHostWidgetRenderersBootstrapScript } = require("../host/widget-renderers.cjs");
+const { buildHostTelemetryDeckBootstrapScript } = require("../host/telemetry-deck-runtime.cjs");
+const { buildHostPrivacyShowcaseBootstrapScript } = require("../host/privacy-showcase.cjs");
+const { buildHostLightCrystalBootstrapScript } = require("../host/light-crystal-labs.cjs");
+const { buildHostStartupBootstrapScript } = require("../host/startup-runtime.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
 
 const COMPANION_ACTIVE_SLOTS = ["composer-dock", "inline-cat", "corner-watermark", "home-stage", "ask-stage", "voice-pack"];
+const EPOCH3_ACTIVE_SLOTS = ["model-selector", "reasoning-control", "turn-navigator", "thinking-card", "home-emblem", "chrome-controls", "telemetry-deck", "startup-stage"];
 function hasActiveCompanionSlot(settings) {
   const slots = settings?.widgetSlots;
   if (!slots || typeof slots !== "object") return false;
   return COMPANION_ACTIVE_SLOTS.some((slot) => slots[slot] && slots[slot] !== "native");
+}
+function hasActiveEpoch3Slot(settings) {
+  const slots = settings?.widgetSlots;
+  if (slots && typeof slots === "object" && EPOCH3_ACTIVE_SLOTS.some((slot) => slots[slot] && slots[slot] !== "native")) {
+    return true;
+  }
+  return Boolean(
+    settings?.hivePrivacyMode ||
+    (settings?.hiveLightCrystalMode && settings.hiveLightCrystalMode !== "off") ||
+    settings?.hiveStartupEnabled
+  );
 }
 
 class HostController {
@@ -31,6 +49,7 @@ class HostController {
     this.status = { connected: false, applied: false, message: "等待连接 Antigravity", domDockActive: false, domDockRect: null };
     this.signature = null;
     this.companionSignature = null;
+    this.epoch3Signature = null;
     this.lastActivitySig = null;
     this.appliedWallpaperKey = null;
     this.appliedTranslationKey = null;
@@ -410,6 +429,7 @@ class HostController {
         });
         this.signature = null;
         this.companionSignature = null;
+        this.epoch3Signature = null;
         this.lastActivitySig = null;
         this.appliedWallpaperKey = null;
         this.appliedTranslationKey = null;
@@ -423,7 +443,7 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,videoEndedSeq:window.__agyDreamSkinV2?.status().videoEndedSeq||0,mediaFallbackKey:window.__agyDreamSkinV2?.status().mediaFallbackKey||null,loadedFontKey:window.__agyDreamSkinV2?.status().loadedFontKey||null,hostDark:!!window.__agyDreamSkinV2?.status().dark,composerRect:window.__agyDreamSkinV2?.status().composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()})"
+        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1},videoEndedSeq:window.__agyDreamSkinV2?.status().videoEndedSeq||0,mediaFallbackKey:window.__agyDreamSkinV2?.status().mediaFallbackKey||null,loadedFontKey:window.__agyDreamSkinV2?.status().loadedFontKey||null,hostDark:!!window.__agyDreamSkinV2?.status().dark,composerRect:window.__agyDreamSkinV2?.status().composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
@@ -432,6 +452,7 @@ class HostController {
         (typeof settings.activeThemePackId === "string" && settings.activeThemePackId.trim())
       );
       const wantsCompanion = hasActiveCompanionSlot(settings);
+      const wantsEpoch3 = hasActiveEpoch3Slot(settings);
       const hostModActive = Boolean(
         settings.enabled ||
         settings.greetingsEnabled ||
@@ -440,6 +461,7 @@ class HostController {
         (settings.translationEnabled && settings.translationLang && settings.translationLang !== "off") ||
         (Array.isArray(settings.activeCssThemes) && settings.activeCssThemes.length > 0) ||
         hasNonNativeWidget ||
+        wantsEpoch3 ||
         settings.willowMaxWidthEnabled ||
         settings.willowTopAccentLine ||
         settings.willowSlimScrollbar ||
@@ -455,8 +477,10 @@ class HostController {
         if (current.companion?.installed && current.companion.owner === this.owner) {
           await this.client.evaluate("window.__agyHiveCompanionV1?.destroy()");
         }
+        await this.destroyHostEpoch3Runtimes();
         this.signature = null;
         this.companionSignature = null;
+        this.epoch3Signature = null;
         this.lastActivitySig = null;
         this.appliedWallpaperKey = null;
         this.appliedTranslationKey = null;
@@ -550,6 +574,7 @@ class HostController {
           ? this.loader.paramsPayload(settings, loadOpts)
           : this.loader.payload(settings, loadOpts);
         const companionCfg = base.hiveCompanion ? { ...base.hiveCompanion, enabled: wantsCompanion } : null;
+        const epoch3Cfg = base.hiveEpoch3 ? { ...base.hiveEpoch3 } : null;
         const payload = {
           ...base,
           wallpaperEnabled: Boolean(settings.enabled && settings.wallpaperEnabled !== false),
@@ -560,6 +585,7 @@ class HostController {
         delete payload.mediaFile;
         delete payload.mediaSize;
         delete payload.hiveCompanion;
+        delete payload.hiveEpoch3;
         if (!current.themed) {
           this.chunkedMediaKeys.clear();
           this.pushedFontKeys.clear();
@@ -572,6 +598,7 @@ class HostController {
           }
         }
         const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, companionCfg);
+        await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, epoch3Cfg);
         this.signature = signature;
         this.appliedWallpaperKey = result.applied ? nextKey : null;
         this.appliedTranslationKey = result.applied ? nextTransKey : null;
@@ -589,6 +616,7 @@ class HostController {
         });
       } else {
         const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, null);
+        await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, null);
         const nextCompRect = compRes ? (compRes.domDockRect || null) : (current.companion?.domDockRect || null);
         const nextCompActive = compRes ? Boolean(compRes.domDockActive) : Boolean(current.companion?.domDockActive);
         if (
@@ -608,6 +636,7 @@ class HostController {
       this.client = null;
       this.signature = null;
       this.companionSignature = null;
+      this.epoch3Signature = null;
       this.lastActivitySig = null;
       this.appliedWallpaperKey = null;
       this.appliedTranslationKey = null;
@@ -670,6 +699,117 @@ class HostController {
     if (!this.client || this.client.closed) return null;
     try {
       return await this.client.evaluate(`window.__agyHiveCompanionV1?.headpat(${JSON.stringify(String(role || ""))})`);
+    } catch {
+      return null;
+    }
+  }
+
+  async destroyHostEpoch3Runtimes() {
+    if (!this.client || this.client.closed) return;
+    try {
+      const own = JSON.stringify(this.owner);
+      await this.client.evaluate(
+        `(["__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own})x.destroy?.();}))`
+      );
+    } catch {}
+  }
+
+  async syncHostEpoch3Runtimes(current, settings, wantsEpoch3, prebuiltCfg = null) {
+    if (!this.client || this.client.closed) return null;
+    if (!wantsEpoch3) {
+      await this.destroyHostEpoch3Runtimes();
+      this.epoch3Signature = null;
+      return { active: false };
+    }
+    const baseCfg = prebuiltCfg || (this.loader.paramsPayload ? this.loader.paramsPayload(settings, {}).hiveEpoch3 : null);
+    const cfg = baseCfg || {
+      roleMode: settings.hiveRoleMode || "auto",
+      privacyMode: Boolean(settings.hivePrivacyMode),
+      lightCrystalMode: settings.hiveLightCrystalMode || "off",
+      startupEnabled: Boolean(settings.hiveStartupEnabled),
+      startupStyle: settings.hiveStartupStyle || "starlight-sketch",
+      startupVideoReady: Boolean(settings.hiveStartupVideoPath),
+      zeroBlur: false,
+      widgetSlots: settings.widgetSlots || {},
+    };
+    const slots = cfg.widgetSlots || {};
+    const mediaOrigin = this.mediaServer?.port ? `http://127.0.0.1:${this.mediaServer.port}` : "";
+    const mediaToken = this.mediaServer?.token || "";
+    const wantMr = (slots["model-selector"] && slots["model-selector"] !== "native") || (slots["reasoning-control"] && slots["reasoning-control"] !== "native");
+    const wantWr = (slots["thinking-card"] && slots["thinking-card"] !== "native") || (slots["home-emblem"] && slots["home-emblem"] !== "native") || (slots["chrome-controls"] && slots["chrome-controls"] !== "native");
+    const wantTd = Boolean(slots["telemetry-deck"] && slots["telemetry-deck"] !== "native");
+    const wantPs = Boolean(cfg.privacyMode);
+    const wantLc = Boolean(cfg.lightCrystalMode && cfg.lightCrystalMode !== "off");
+    const wantSt = Boolean(cfg.startupEnabled || (slots["startup-stage"] && slots["startup-stage"] !== "native"));
+
+    const e3 = current?.epoch3 || {};
+    const missingAny =
+      (wantMr && !e3.mr) ||
+      (wantWr && !e3.wr) ||
+      (wantTd && !e3.td) ||
+      (wantPs && !e3.ps) ||
+      (wantLc && !e3.lc) ||
+      (wantSt && !e3.st);
+    const sig = JSON.stringify({ cfg, mediaOrigin, mediaToken });
+    if (!missingAny && sig === this.epoch3Signature) {
+      return { active: true };
+    }
+
+    const scripts = [];
+    const own = JSON.stringify(this.owner);
+    if (wantMr) {
+      scripts.push(buildHostModelReasoningBootstrapScript({ owner: this.owner, mediaOrigin, mediaToken, widgetSlots: slots }));
+    } else if (e3.mr) {
+      scripts.push(`(window.__agyModelReasoningV1?.owner===${own}?window.__agyModelReasoningV1.destroy():null)`);
+    }
+    if (wantWr) {
+      scripts.push(buildHostWidgetRenderersBootstrapScript({ owner: this.owner, mediaOrigin, mediaToken, zeroBlur: Boolean(cfg.zeroBlur), widgetSlots: slots }));
+    } else if (e3.wr) {
+      scripts.push(`(window.__agyWidgetRenderersV1?.owner===${own}?window.__agyWidgetRenderersV1.destroy():null)`);
+    }
+    if (wantTd) {
+      const overview = this.mediaServer?.getTelemetryOverview ? this.mediaServer.getTelemetryOverview({}) : null;
+      scripts.push(buildHostTelemetryDeckBootstrapScript({ owner: this.owner, mediaOrigin, mediaToken, role: cfg.roleMode === "auto" ? "neon" : cfg.roleMode, widgetSlots: slots, overview }));
+    } else if (e3.td) {
+      scripts.push(`(window.__agyTelemetryDeckV1?.owner===${own}?window.__agyTelemetryDeckV1.destroy():null)`);
+    }
+    if (wantPs) {
+      scripts.push(buildHostPrivacyShowcaseBootstrapScript({ owner: this.owner, enabled: true }));
+    } else if (e3.ps) {
+      scripts.push(`(window.__agyPrivacyShowcaseV1?.owner===${own}?window.__agyPrivacyShowcaseV1.destroy():null)`);
+    }
+    if (wantLc) {
+      scripts.push(buildHostLightCrystalBootstrapScript({ owner: this.owner, mode: cfg.lightCrystalMode, zeroBlur: Boolean(cfg.zeroBlur) }));
+    } else if (e3.lc) {
+      scripts.push(`(window.__agyLightCrystalV1?.owner===${own}?window.__agyLightCrystalV1.destroy():null)`);
+    }
+    if (wantSt) {
+      scripts.push(buildHostStartupBootstrapScript({ owner: this.owner, mediaOrigin, mediaToken, enabled: Boolean(cfg.startupEnabled), style: cfg.startupStyle, renderer: slots["startup-stage"], startupVideoReady: cfg.startupVideoReady, autoPlay: Boolean(cfg.startupEnabled) }));
+    } else if (e3.st) {
+      scripts.push(`(window.__agyStartupRuntimeV1?.owner===${own}?window.__agyStartupRuntimeV1.destroy():null)`);
+    }
+
+    if (scripts.length > 0) {
+      await this.client.evaluate(scripts.join(";\n"));
+    }
+    this.epoch3Signature = sig;
+    return { active: true };
+  }
+
+  async toggleHostTelemetryDeck(open) {
+    if (!this.client || this.client.closed) return null;
+    try {
+      const method = open === true ? "openPanel" : open === false ? "closePanel" : "togglePanel";
+      return await this.client.evaluate(`window.__agyTelemetryDeckV1?.${method}?.()`);
+    } catch {
+      return null;
+    }
+  }
+
+  async replayHiveStartup(style) {
+    if (!this.client || this.client.closed) return null;
+    try {
+      return await this.client.evaluate(`window.__agyStartupRuntimeV1?.play?.(${JSON.stringify({ manual: true, style: style || undefined })})`);
     } catch {
       return null;
     }
@@ -753,6 +893,12 @@ class HostController {
       if (this.client && !this.client.closed) {
         await this.client.evaluate(
           "(window.__agyHiveCompanionV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyHiveCompanionV1.destroy() : null," +
+          "window.__agyModelReasoningV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyModelReasoningV1.destroy() : null," +
+          "window.__agyWidgetRenderersV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyWidgetRenderersV1.destroy() : null," +
+          "window.__agyTelemetryDeckV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyTelemetryDeckV1.destroy() : null," +
+          "window.__agyPrivacyShowcaseV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyPrivacyShowcaseV1.destroy() : null," +
+          "window.__agyLightCrystalV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyLightCrystalV1.destroy() : null," +
+          "window.__agyStartupRuntimeV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyStartupRuntimeV1.destroy() : null," +
           "window.__agyDreamSkinV2?.owner===" + JSON.stringify(this.owner) + " ? window.__agyDreamSkinV2.destroy() : null)"
         );
       }

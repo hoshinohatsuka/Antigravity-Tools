@@ -85,6 +85,39 @@ const AUDIO_MIMES = Object.freeze({
   '.webm': 'audio/webm',
 });
 
+const VIDEO_MIMES = Object.freeze({
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.m4v': 'video/mp4',
+});
+
+function validateStartupVideoPath(rawPath) {
+  const trimmed = String(rawPath || '').trim().replace(/^["']+|["']+$/g, '');
+  if (!trimmed) return { ok: false, path: '', mime: '', error: '开屏视频路径为空' };
+  if (trimmed.startsWith('\\\\') || trimmed.startsWith('//')) {
+    return { ok: false, path: '', mime: '', error: '安全限制：拒绝 UNC 网络路径或设备路径' };
+  }
+  if (/[\0<>|?*]/.test(trimmed) || !path.isAbsolute(trimmed)) {
+    return { ok: false, path: '', mime: '', error: '开屏视频必须使用本机绝对路径' };
+  }
+  const normalized = path.normalize(trimmed);
+  const segs = normalized.split(/[\\/]+/).filter(Boolean);
+  if (segs.includes('..')) return { ok: false, path: '', mime: '', error: '禁止目录穿越路径' };
+  const ext = path.extname(normalized).toLowerCase();
+  const mime = VIDEO_MIMES[ext];
+  if (!mime) return { ok: false, path: '', mime: '', error: '仅支持 mp4 / webm / mov / m4v 视频文件' };
+  try {
+    if (!fs.existsSync(normalized)) return { ok: false, path: '', mime: '', error: '开屏视频文件不存在' };
+    const real = fs.realpathSync(normalized);
+    const st = fs.statSync(real);
+    if (!st.isFile()) return { ok: false, path: '', mime: '', error: '目标不是有效视频文件' };
+    return { ok: true, path: real, mime };
+  } catch (err) {
+    return { ok: false, path: '', mime: '', error: err?.message || '无法读取开屏视频文件' };
+  }
+}
+
 function isLoopbackHost(hostHeader) {
   const h = String(hostHeader || '').trim();
   return !h || /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(h);
@@ -166,7 +199,13 @@ class LoopbackMediaServer {
     this.hiveAssetsDir = options.hiveAssetsDir ? path.resolve(options.hiveAssetsDir) : '';
     this.customSkinDir = '';
     if (options.customSkinDir) this.setCustomSkinDir(options.customSkinDir);
+    this.startupVideoPath = '';
+    this.startupVideoMime = '';
+    if (options.startupVideoPath) this.setStartupVideoPath(options.startupVideoPath);
     this.getActivity = typeof options.getActivity === 'function' ? options.getActivity : null;
+    this.getTelemetryOverview = typeof options.getTelemetryOverview === 'function' ? options.getTelemetryOverview : null;
+    this.getTelemetryDaily = typeof options.getTelemetryDaily === 'function' ? options.getTelemetryDaily : null;
+    this.saveTelemetryQuota = typeof options.saveTelemetryQuota === 'function' ? options.saveTelemetryQuota : null;
     this.runtimeEndpointPath = options.runtimeEndpointPath ? path.resolve(options.runtimeEndpointPath) : '';
     this.maxHostSseClients = Math.max(1, Number(options.maxHostSseClients || 2));
     this.maxHubSseClients = Math.max(1, Number(options.maxHubSseClients || 1));
@@ -185,6 +224,18 @@ class LoopbackMediaServer {
     }
     const check = validateCustomSkinDir(rawDirPath);
     this.customSkinDir = check.ok ? check.path : '';
+    return check;
+  }
+
+  setStartupVideoPath(rawVideoPath) {
+    if (!rawVideoPath || !String(rawVideoPath).trim()) {
+      this.startupVideoPath = '';
+      this.startupVideoMime = '';
+      return { ok: true, path: '', mime: '' };
+    }
+    const check = validateStartupVideoPath(rawVideoPath);
+    this.startupVideoPath = check.ok ? check.path : '';
+    this.startupVideoMime = check.ok ? check.mime : '';
     return check;
   }
 
@@ -317,6 +368,8 @@ class LoopbackMediaServer {
     if (isLoopbackOrigin(origin)) {
       return {
         'Access-Control-Allow-Origin': String(origin).trim(),
+        'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Agy-Token',
         Vary: 'Origin',
       };
     }
@@ -539,16 +592,138 @@ class LoopbackMediaServer {
         res.end('Forbidden');
         return;
       }
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, { ...this._corsHeaders(req), 'Content-Length': '0' });
+        res.end();
+        return;
+      }
+
+      const url = new URL(req.url || '/', `http://127.0.0.1:${this.port || 80}`);
+
+      if (req.method === 'POST' && url.pathname === '/api/telemetry/quota-snapshot') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const MAX_JSON_BYTES = 64 * 1024;
+        const chunks = [];
+        let total = 0;
+        let aborted = false;
+        req.on('data', (chunk) => {
+          if (aborted) return;
+          total += chunk.length;
+          if (total > MAX_JSON_BYTES) {
+            aborted = true;
+            try { req.pause(); } catch {}
+            if (!res.headersSent) {
+              res.writeHead(413, {
+                ...this._corsHeaders(req),
+                'Content-Type': 'application/json; charset=utf-8',
+                Connection: 'close',
+              });
+              res.end(JSON.stringify({ ok: false, error: 'Payload Too Large' }), () => {
+                try { req.destroy(); } catch {}
+              });
+            }
+            return;
+          }
+          chunks.push(chunk);
+        });
+        req.on('end', () => {
+          if (aborted || res.writableEnded) return;
+          try {
+            const rawText = Buffer.concat(chunks).toString('utf8');
+            const parsed = rawText ? JSON.parse(rawText) : null;
+            const out = this.saveTelemetryQuota
+              ? this.saveTelemetryQuota(parsed)
+              : { ok: false, error: 'Telemetry store unavailable' };
+            if (out && out.ok) {
+              this.broadcastSse('telemetry-quota', { observedAtMs: Date.now() }, 'all');
+            }
+            res.writeHead(out && out.ok ? 200 : 400, {
+              ...this._corsHeaders(req),
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+              'X-Content-Type-Options': 'nosniff',
+            });
+            res.end(JSON.stringify(out || { ok: false }));
+          } catch (err) {
+            res.writeHead(400, {
+              ...this._corsHeaders(req),
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            });
+            res.end(JSON.stringify({ ok: false, error: err?.message || 'Invalid JSON' }));
+          }
+        });
+        return;
+      }
+
       if (!['GET', 'HEAD'].includes(req.method || '')) {
         res.writeHead(405, { 'Content-Type': 'text/plain' });
         res.end('Method Not Allowed');
         return;
       }
 
-      const url = new URL(req.url || '/', `http://127.0.0.1:${this.port || 80}`);
-
       if (req.method === 'GET' && url.pathname === '/api/host-events') {
         this._handleSse(req, res, url);
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/telemetry/overview') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const convId = url.searchParams.get('conversationId') || '';
+        const forceRefresh = url.searchParams.get('refresh') === '1';
+        const data = this.getTelemetryOverview
+          ? this.getTelemetryOverview({ conversationId: convId, forceRefresh })
+          : { ok: true, empty: true, current: { usedTokens: 0, contextPct: 0 }, quota: { synced: false, status: 'unsynced' }, today: { totalTokens: 0 }, roles: { items: [] }, heatmap18w: { weeks: [], days: [] }, daily30d: [], topSessions: [], velocity: { currentTokPerMin: 0, series: [] } };
+        res.writeHead(200, {
+          ...this._corsHeaders(req),
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(JSON.stringify(data));
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/telemetry/daily') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const days = Number(url.searchParams.get('days') || 30);
+        const data = this.getTelemetryDaily
+          ? this.getTelemetryDaily({ days })
+          : { ok: true, days: 30, summary: { totalTokens: 0 }, daily: [], items: [] };
+        res.writeHead(200, {
+          ...this._corsHeaders(req),
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(JSON.stringify(data));
+        return;
+      }
+
+      if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/startup/video') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        if (!this.startupVideoPath || !this.startupVideoMime) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        this._serveFile(req, res, this.startupVideoPath, this.startupVideoMime, this._corsHeaders(req));
         return;
       }
 

@@ -275,6 +275,10 @@
             <button id="widget-import-code-btn" type="button" class="btn-primary">导入并立即启用</button>
             <button id="widget-reset-all-btn" type="button" class="btn">全部退回原生</button>
           </div>
+          <div class="row" style="margin-top:6px">
+            <button id="widget-preset-e3-controls" type="button" class="btn">一键启用 E3 控制矩阵 (模型/思考/导航)</button>
+            <button id="widget-preset-e3-holo" type="button" class="btn">一键启用 E3 全息面板 (星云锥+全套组件)</button>
+          </div>
           <p class="hint" id="widget-share-note" style="margin-top:6px">所有外部/口令 CSS 与变量均经过白名单过滤，严格拦截 @import、javascript:、越界外链与 :has()。</p>
         </div>
 
@@ -541,6 +545,31 @@
             <label class="slider-row"><span>流光光晕强度 <output id="labs-composer-glow-out">70%</output></span><input id="labs-composer-glow-intensity" type="range" min="20" max="100" step="5" value="70"></label>
           </div>
         </div>
+        <div class="card">
+          <h3>Epoch 3 · 隐私护盾 · 光影水晶卡 · 开屏演出 (G-011)</h3>
+          <label class="switch-row"><span>隐私演播室模式（一键脱敏侧边栏与项目名称）</span><input id="hive-privacy-mode" type="checkbox"></label>
+          <p class="hint">自动跳过新建会话、设置与内置浏览器容器，不遮挡真实交互按键。</p>
+          <div style="margin-top:8px">
+            <span class="hint">光学水晶卡实验（当主壁纸透明度为 0% 时自动遵循零模糊底线）</span>
+            <div id="hive-crystal-mode-group" class="segmented" style="margin-top:4px;margin-bottom:6px">
+              <button type="button" data-crystal-mode="off" aria-pressed="true">关闭</button>
+              <button type="button" data-crystal-mode="liquid" aria-pressed="false">液态玻璃</button>
+              <button type="button" data-crystal-mode="prism" aria-pressed="false">高色散棱镜</button>
+              <button type="button" data-crystal-mode="depth" aria-pressed="false">景深立体</button>
+            </div>
+          </div>
+          <label class="switch-row"><span>宿主启动开屏星图 / 自定义视频</span><input id="hive-startup-enabled" type="checkbox"></label>
+          <label class="field-row"><span>开屏样式</span><select id="hive-startup-style">
+            <option value="starlight-sketch">星轨线稿星座 (472 星 + 双生立绘)</option>
+            <option value="quick-flash">极速星闪 (1.5s)</option>
+            <option value="custom-video">自定义 MP4 / WebM 视频 (206 流式 + 降级星座)</option>
+          </select></label>
+          <div class="row" style="margin-top:6px">
+            <button id="hive-pick-startup-video" type="button" class="btn">选择开屏视频</button>
+            <button id="hive-replay-startup" type="button" class="btn-primary">立即在宿主重播开屏</button>
+          </div>
+          <p class="hint" style="margin-top:4px">当前开屏媒体：<span id="hive-startup-video-label">默认双生星轨星座</span></p>
+        </div>
       </div>
 
       <!-- TAB 7: 上下文与配额 -->
@@ -579,6 +608,28 @@
           <div class="row" style="margin-top:6px">
             <button id="save-ctx-settings" class="btn-primary">保存预警与模板</button>
             <button id="hub-quota-refresh" class="btn">刷新宿主额度</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Epoch 3 · 全息战绩遥测面板与双池枯竭预测 (G-010)</h3>
+          <label class="field-row"><span>宿主遥测面板形态</span><select id="tele-deck-renderer">
+            <option value="native">原生 (关闭浮窗)</option>
+            <option value="official-td-holo-cone">星云半透明投影锥 (Holo Cone)</option>
+            <option value="official-td-holo-prism">极光棱镜矩阵 (Holo Prism)</option>
+            <option value="official-td-holo-nebula">星辰能量环流 (Holo Nebula)</option>
+            <option value="official-td-archive-console">档案战报终端 (Archive Console)</option>
+          </select></label>
+          <div class="tele-grid">
+            <div class="tele-cell"><span class="tele-label">今日消耗 Token</span><strong id="tele-today-tokens" class="tele-value">--</strong></div>
+            <div class="tele-cell"><span class="tele-label">缓存命中率</span><strong id="tele-cache-hit" class="tele-value">--</strong></div>
+            <div class="tele-cell"><span class="tele-label">5 小时池预测</span><strong id="tele-5h-forecast" class="tele-value">--</strong></div>
+            <div class="tele-cell"><span class="tele-label">每周配额池预测</span><strong id="tele-weekly-forecast" class="tele-value">--</strong></div>
+            <div class="tele-cell"><span class="tele-label">连续活跃天数</span><strong id="tele-streak-days" class="tele-value">--</strong></div>
+            <div class="tele-cell"><span class="tele-label">本场 MVP 角色</span><strong id="tele-mvp-role" class="tele-value">--</strong></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="tele-toggle-host-deck" type="button" class="btn-primary">唤起/切换宿主全息面板</button>
+            <button id="tele-refresh-overview" type="button" class="btn">刷新增量遥测统计</button>
           </div>
         </div>
       </div>
