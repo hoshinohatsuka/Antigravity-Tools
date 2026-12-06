@@ -218,8 +218,17 @@
       <div class="tab-panel" data-panel="bettergravity" hidden>
         <div class="card">
           <h2>✨ BetterGravity 生态增强中心</h2>
-          <p class="hint">源自 BetterGravity / Willow 设计规范 · 纯运行时无侵入 · 零修改 app.asar · 严格离线拦截外链。</p>
+          <p class="hint">源自 BetterGravity / Willow 设计规范 · 纯运行时无侵入 · 零修改 app.asar · 自动将 :has() 重写为高效属性标记。</p>
+          <label class="toggle compact" style="margin-top:8px"><span>🚀 低开销 / 流畅优先总开关（关闭重动效、降频 DOM 扫描）</span><input type="checkbox" id="bg-performance-guard"></label>
           <div id="bg-summary-badges" class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"></div>
+        </div>
+
+        <div class="card">
+          <h2>Catppuccin 56 色实时配色（4 套底色 × 14 种强调色）</h2>
+          <p class="hint">官方 Mocha / Macchiato / Frappé / Latte 四档底色与 14 色高亮实时注入，Latte 自动联动浅色面板。</p>
+          <label class="toggle compact"><span>启用 Catppuccin 56 色实时配色覆盖</span><input type="checkbox" id="catppuccin-accent-enabled"></label>
+          <div id="catppuccin-flavor-grid" class="flavor-pills" role="group" aria-label="Catppuccin 底色"></div>
+          <div id="catppuccin-accent-grid" class="swatch-grid" role="group" aria-label="Catppuccin 强调色"></div>
         </div>
 
         <div class="card">
@@ -240,6 +249,10 @@
           <label class="slider-row"><span>阅读区最大宽度 <output id="willow-maxwidth-out">920px</output></span><input id="willow-maxwidth-px" type="range" min="640" max="1800" step="20" value="920"></label>
           <label class="toggle compact"><span>窗口顶部极细主题流光线</span><input type="checkbox" id="willow-topline"></label>
           <label class="toggle compact"><span>细腻窄滚动条与选中高亮跟随</span><input type="checkbox" id="willow-scrollbar"></label>
+          <label class="toggle compact"><span>Willow OKLCh 工作区主题色（发送键与选中高亮）</span><input type="checkbox" id="willow-color-enabled"></label>
+          <div id="willow-color-grid" class="swatch-grid" role="group" aria-label="Willow 工作区色板"></div>
+          <label class="toggle compact" style="margin-top:6px"><span>Willow 首页柔和极光光晕</span><input type="checkbox" id="willow-home-glow"></label>
+          <label class="toggle compact"><span>AI 流式回复 610ms 渐显动效</span><input type="checkbox" id="willow-stream-reveal"></label>
         </div>
 
         <div class="card">
@@ -785,14 +798,48 @@
           </select>
           <label class="slider-row" style="margin-top:8px"><span>桌宠缩放 <output id="hachimi-scale-out">95%</output></span><input id="hachimi-scale" type="range" min="50" max="110" step="5" value="95"></label>
           <label class="slider-row"><span>透明度 <output id="hachimi-opacity-out">100%</output></span><input id="hachimi-opacity" type="range" min="40" max="100" step="10" value="100"></label>
+          <label class="slider-row"><span>头顶气泡缩放 <output id="hachimi-hud-scale-out">100%</output></span><input id="hachimi-hud-scale" type="range" min="60" max="150" step="5" value="100"></label>
+          <label class="slider-row"><span>头顶间距 <output id="hachimi-hud-gap-out">6px</output></span><input id="hachimi-hud-gap" type="range" min="0" max="64" step="2" value="6"></label>
+          <label class="toggle compact"><span>按当前模型自动切换配色</span><input type="checkbox" id="hachimi-auto-scheme"></label>
           <label class="toggle compact"><span>允许自由散步</span><input type="checkbox" id="hachimi-roam"></label>
           <label class="toggle compact"><span>开启音效</span><input type="checkbox" id="hachimi-sound"></label>
           <label class="toggle compact"><span>鼠标完全穿透（Alt+Shift+W）</span><input type="checkbox" id="hachimi-click-through"></label>
-          <div class="row" style="margin-top:8px">
+          <label class="toggle compact"><span>安全闸门：拦截命令并弹出桌宠审批</span><input type="checkbox" id="hachimi-safety-gate"></label>
+          <label class="toggle compact"><span>仅拦截高危命令（关闭则审批所有命令）</span><input type="checkbox" id="hachimi-intercept-risky"></label>
+          <label class="sub-label" style="margin-top:8px">桌宠窗口渲染壳</label>
+          <select id="hachimi-shell-mode">
+            <option value="electron">Electron 内置透明窗口（默认）</option>
+            <option value="webview2">Win32 WebView2 原生轻量壳 (HachimiPetShell.exe)</option>
+          </select>
+          <small id="hachimi-shell-note" class="hint" style="display:block;margin-top:4px"></small>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap">
             <button id="hachimi-reset" class="btn-sm">召唤回右下</button>
             <button id="hachimi-stats" class="btn-sm">消耗统计</button>
+            <button id="hachimi-hud-settings" class="btn-sm">头顶文字设置</button>
+            <button id="hachimi-reload" class="btn-sm">刷新界面</button>
             <button id="hachimi-sub-spawn" class="btn-sm">测试子代理</button>
             <button id="hachimi-sub-clear" class="btn-sm">清空子代理</button>
+          </div>
+          <div class="hachimi-preview-row">
+            <select id="hachimi-preview-expr" aria-label="预览表情">
+              <option value="happy">😊 开心 happy</option>
+              <option value="excited">🤩 兴奋 excited</option>
+              <option value="thinking">🤔 思考 thinking</option>
+              <option value="love">😍 比心 love</option>
+              <option value="wink">😉 眨眼 wink</option>
+              <option value="determined">😤 专注 determined</option>
+              <option value="flustered">😳 害羞 flustered</option>
+              <option value="surprised">😲 惊讶 surprised</option>
+            </select>
+            <select id="hachimi-preview-motion" aria-label="预览动作">
+              <option value="wave">👋 挥手 wave</option>
+              <option value="hop">🐰 轻跳 hop</option>
+              <option value="jump">⭐ 跃起 jump</option>
+              <option value="nod">🙂 点头 nod</option>
+              <option value="dance">💃 起舞 dance</option>
+              <option value="bow">🙇 鞠躬 bow</option>
+            </select>
+            <button id="hachimi-preview-btn" class="btn-sm">预览动作</button>
           </div>
           <div class="divider"></div>
           <div class="row-between">

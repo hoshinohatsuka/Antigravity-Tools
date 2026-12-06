@@ -68,6 +68,12 @@ const { createDesktopLiveService } = require('../shared/desktop-live.cjs');
 const { createMobileBridge } = require('../shared/mobile-bridge.cjs');
 const { createMobileConnectManager } = require('../shared/mobile-connect-manager.cjs');
 const { createSelfUpdaterService } = require('../shared/self-updater.cjs');
+const { readAccountProfile } = require('../shared/account-profile.cjs');
+const {
+  CATPPUCCIN_FLAVORS,
+  CATPPUCCIN_ACCENTS,
+  WILLOW_WORKSPACE_COLORS,
+} = require('../Antigravity-Dream-Skin/src/domain/bettergravity-presets.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const customDataArg = process.argv.find((a) => a.startsWith('--data-dir='))?.slice(11) || '';
@@ -185,6 +191,21 @@ if (!app.requestSingleInstanceLock()) {
   let cachedWidgetRegistryAt = 0;
   let cachedThemePackRegistry = null;
   let cachedThemePackRegistryAt = 0;
+  let cachedAccountProfile = null;
+  let cachedAccountProfileAt = 0;
+  function getCachedAccountProfile() {
+    const now = Date.now();
+    if (cachedAccountProfileAt && (now - cachedAccountProfileAt) < 60_000) {
+      return cachedAccountProfile;
+    }
+    try {
+      cachedAccountProfile = readAccountProfile();
+    } catch {
+      cachedAccountProfile = null;
+    }
+    cachedAccountProfileAt = now;
+    return cachedAccountProfile;
+  }
 
   const desktopLive = createDesktopLiveService({
     getAppDataDirs: () => contextMonitor.appDataDirs,
@@ -555,6 +576,12 @@ if (!app.requestSingleInstanceLock()) {
       })(),
       context: contextMonitor.snapshot,
       defaultCompactTemplate: DEFAULT_COMPACT_TEMPLATE,
+      accountProfile: getCachedAccountProfile(),
+      bettergravityPresets: {
+        catppuccinFlavors: CATPPUCCIN_FLAVORS,
+        catppuccinAccents: CATPPUCCIN_ACCENTS,
+        willowColors: WILLOW_WORKSPACE_COLORS,
+      },
       cat: catService ? catService.getSnapshot() : null,
       hachimi: hachimiService ? hachimiService.getState() : null,
       pluginStatus: checkHachimiPluginInstalled(),
@@ -697,7 +724,21 @@ if (!app.requestSingleInstanceLock()) {
       catEnabled: Boolean(catService?.isEnabled()),
       catSet: catSnap?.settings ? [catSnap.settings.characterPack, catSnap.settings.clickThrough, catSnap.settings.dockLock] : null,
       hachimiEnabled: Boolean(hachimiService?.isEnabled()),
-      hs: [hs.scheme, hs.roam, hs.soundOn, hachimiState?.clickThroughLocked],
+      hs: [
+        hs.scheme,
+        hs.roam,
+        hs.soundOn,
+        hs.scale,
+        hs.opacity,
+        hs.hudScale,
+        hs.hudGap,
+        hs.autoSchemeByModel,
+        hs.safetyGateEnabled,
+        hs.interceptRiskyOnly,
+        hachimiState?.shellMode,
+        hachimiState?.webview2Available,
+        hachimiState?.clickThroughLocked,
+      ],
       ctxLabel,
       actPhase: act.phase,
       promptIds: promptList.map((p) => p.id + ':' + p.title),
@@ -1111,6 +1152,25 @@ if (!app.requestSingleInstanceLock()) {
           },
           { label: '📍 召唤回右下角', click: () => hachimiService.sendCommand('resetPosition') },
           { label: '📊 模型消耗与缓存统计', click: () => hachimiService.sendCommand('openStats') },
+          { label: '🔤 头顶文字设置…', click: () => hachimiService.sendCommand('openHudSettings') },
+          {
+            label: '📏 桌宠大小',
+            submenu: [0.5, 0.65, 0.8, 0.95, 1.1].map((sc) => ({
+              label: `${Math.round(sc * 100)}%`,
+              type: 'radio',
+              checked: Math.abs(Number(hs.scale ?? 0.95) - sc) < 0.04,
+              click: () => hachimiService.updateSettings({ scale: sc }),
+            })),
+          },
+          {
+            label: '👻 桌宠透明度',
+            submenu: [1, 0.8, 0.6, 0.4].map((op) => ({
+              label: `${Math.round(op * 100)}%`,
+              type: 'radio',
+              checked: Math.abs(Number(hs.opacity ?? 1) - op) < 0.05,
+              click: () => hachimiService.updateSettings({ opacity: op }),
+            })),
+          },
           {
             label: '🎨 切换哈基米配色',
             submenu: schemes.map(([id, label]) => ({
@@ -1119,6 +1179,12 @@ if (!app.requestSingleInstanceLock()) {
               checked: hs.scheme === id || (id === 'astral' && hs.scheme === 'gemini'),
               click: () => hachimiService.updateSettings({ scheme: id, outfit: 'maid' }),
             })),
+          },
+          {
+            label: '🤖 按模型自动换色',
+            type: 'checkbox',
+            checked: Boolean(hs.autoSchemeByModel),
+            click: (item) => hachimiService.updateSettings({ autoSchemeByModel: item.checked }),
           },
           {
             label: '🚶 允许自由散步',
@@ -1138,6 +1204,19 @@ if (!app.requestSingleInstanceLock()) {
             checked: Boolean(hachimiState?.clickThroughLocked),
             click: (item) => hachimiService.setClickThroughLocked(item.checked),
           },
+          {
+            label: '🪶 使用 Win32 WebView2 轻量壳',
+            type: 'checkbox',
+            enabled: Boolean(hachimiState?.webview2Available),
+            checked: hachimiState?.shellMode === 'webview2',
+            click: (item) => {
+              const nextMode = item.checked ? 'webview2' : 'electron';
+              hubCfg = updateHubConfig({ hachimiShellMode: nextMode }, paths.hubSettingsPath);
+              hachimiService.setShellMode(nextMode);
+              pushHubState();
+            },
+          },
+          { label: '🔄 刷新桌宠界面', click: () => hachimiService.reloadOverlay() },
           { type: 'separator' },
           { label: '✨ 召唤测试子代理', click: () => hachimiService.spawnTestSubagent() },
           { label: '🧹 清空当前子代理', click: () => hachimiService.clearSubagents() },
@@ -1438,6 +1517,8 @@ if (!app.requestSingleInstanceLock()) {
       'fontScale', 'fontApplyToCode',
       'translationEnabled', 'translationLang', 'translationTranslateAttrs', 'translationCustomGlossary',
       'activeCssThemes', 'widgetSlots', 'activeThemePackId',
+      'performanceGuardEnabled', 'catppuccinAccentEnabled', 'catppuccinFlavor', 'catppuccinAccent',
+      'willowColorEnabled', 'willowWorkspaceColor', 'willowHomeGlowEnabled', 'willowStreamRevealEnabled',
       'willowMaxWidthEnabled', 'willowMaxWidthPx', 'willowTopAccentLine',
       'willowSlimScrollbar', 'timelineRailEnabled', 'composerQuickBtnEnabled',
       'composerDragEnabled', 'composerOffsetY',
@@ -2113,18 +2194,52 @@ if (!app.requestSingleInstanceLock()) {
     if (partial && 'clickThroughLocked' in partial) {
       hachimiService.setClickThroughLocked(Boolean(partial.clickThroughLocked));
     }
+    if (partial && 'shellMode' in partial) {
+      const nextMode = partial.shellMode === 'webview2' ? 'webview2' : 'electron';
+      hubCfg = updateHubConfig({ hachimiShellMode: nextMode }, paths.hubSettingsPath);
+      hachimiService.setShellMode(nextMode);
+    }
+    const allowedKeys = new Set([
+      'scheme',
+      'outfit',
+      'roam',
+      'scale',
+      'hudScale',
+      'hudGap',
+      'opacity',
+      'soundOn',
+      'autoSchemeByModel',
+      'safetyGateEnabled',
+      'interceptRiskyOnly',
+      'interceptAllCommands',
+    ]);
     const clean = Object.fromEntries(
-      Object.entries(partial || {}).filter(([k]) => ['scheme', 'outfit', 'roam', 'scale', 'opacity', 'soundOn'].includes(k))
+      Object.entries(partial || {}).filter(([k]) => allowedKeys.has(k))
     );
+    if ('safetyGateEnabled' in clean && !('interceptRiskyOnly' in clean) && !('interceptAllCommands' in clean)) {
+      const hsCur = hachimiService.getState()?.settings || {};
+      if (clean.safetyGateEnabled && !hsCur.interceptRiskyOnly && !hsCur.interceptAllCommands) {
+        clean.interceptRiskyOnly = true;
+      }
+    }
     if (Object.keys(clean).length) hachimiService.updateSettings(clean);
     rebuildTrayMenu();
     return buildFullSnapshot();
   });
   ipcMain.handle('tools:hachimi-command', (e, cmd) => {
     if (!trustedHub(e)) return null;
-    if (cmd === 'resetPosition' || cmd === 'openStats' || cmd === 'openHudSettings') hachimiService.sendCommand(cmd);
-    else if (cmd === 'spawnTestSubagent') hachimiService.spawnTestSubagent();
-    else if (cmd === 'clearSubagents') hachimiService.clearSubagents();
+    const type = typeof cmd === 'string' ? cmd : (cmd && typeof cmd === 'object' ? cmd.type : '');
+    if (type === 'resetPosition' || type === 'openStats' || type === 'openHudSettings') hachimiService.sendCommand(type);
+    else if (type === 'spawnTestSubagent') hachimiService.spawnTestSubagent();
+    else if (type === 'clearSubagents') hachimiService.clearSubagents();
+    else if (type === 'reloadOverlay') hachimiService.reloadOverlay();
+    else if (type === 'previewNotify' && cmd && typeof cmd === 'object') {
+      hachimiService.previewNotify({
+        expression: typeof cmd.expression === 'string' ? cmd.expression : 'happy',
+        motion: typeof cmd.motion === 'string' ? cmd.motion : 'wave',
+        message: typeof cmd.message === 'string' ? cmd.message : '主人，哈基米动作预览中喵~',
+      });
+    }
     return buildFullSnapshot();
   });
 
@@ -2559,6 +2674,7 @@ if (!app.requestSingleInstanceLock()) {
 
     hachimiService = createHachimiPetService({
       enabled: hubCfg.hachimiPetEnabled && !process.argv.includes('--no-pets'),
+      shellMode: hubCfg.hachimiShellMode,
       onStateChange: () => pushHubState(),
       onQuitRequested: () => {
         hubCfg = updateHubConfig({ hachimiPetEnabled: false }, paths.hubSettingsPath);

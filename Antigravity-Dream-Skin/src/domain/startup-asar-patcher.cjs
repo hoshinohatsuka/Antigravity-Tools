@@ -27,8 +27,13 @@ const STARTUP_ASAR_VERSION = '0.5.6';
 function buildZeroMsSplashBlock() {
   const fn = function __agyToolsSetup0msSplash() {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    try { if (window.top && window.top !== window) return; } catch { return; }
     const proto = String(window.location?.protocol || '').toLowerCase();
-    if (proto === 'plugin:' || proto === 'devtools:') return;
+    if (proto === 'plugin:' || proto === 'devtools:' || proto === 'data:' || proto === 'about:' || proto === 'blob:') return;
+    if (proto === 'http:' || proto === 'https:') {
+      const host = String(window.location?.hostname || '').toLowerCase();
+      if (host && host !== '127.0.0.1' && host !== 'localhost' && host !== '::1' && host !== '[::1]') return;
+    }
 
     let enabled = true;
     let startupEnabled = false;

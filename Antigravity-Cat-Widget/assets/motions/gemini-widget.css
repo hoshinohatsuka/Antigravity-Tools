@@ -21,6 +21,22 @@
 .agy-art[data-state="idle"] .agy-motion { animation: agy-breath 4.2s ease-in-out infinite; }
 .agy-art[data-state="thinking"] .agy-motion { animation: agy-ponder 3.2s ease-in-out infinite; }
 .agy-art[data-state="thinking"] .agy-effect--thinking { display: block; animation: agy-float 2s ease-in-out infinite; }
+.agy-art[data-state="thinking"] .agy-bubble__title > #title,
+.agy-art[data-state="thinking"] #status-badge {
+  color: transparent;
+  background-image: linear-gradient(90deg, #526cb2 0%, #526cb2 36%, #ec8ce5 50%, #526cb2 64%, #526cb2 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: agy-codex-shimmer 2.1s steps(48, end) infinite;
+}
+.agy-art[data-reduced-motion="true"] .agy-bubble__title > #title,
+.agy-art[data-reduced-motion="true"] #status-badge {
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+  background-image: none !important;
+}
 .agy-art[data-state="success"] .agy-motion { animation: agy-duang 720ms ease-out both; }
 .agy-art[data-state="success"] .agy-effect--sparkle { display: block; animation: agy-pop 720ms ease-out both; }
 .agy-art[data-state="warning"] .agy-motion,
@@ -89,3 +105,4 @@
 @keyframes agy-pop { 0% { transform: scale(.5); opacity: 0; } 28%,70% { transform: scale(1); opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
 @keyframes agy-heart { 0% { transform: translateY(0) scale(.8); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-12px) scale(1); opacity: 0; } }
 @keyframes agy-bubble-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes agy-codex-shimmer { from { background-position: 115% 0; } to { background-position: -115% 0; } }

@@ -1061,7 +1061,9 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     if (wm.parentElement !== host) host.appendChild(wm);
     wm.setAttribute('data-agy-wm-mode', renderer);
     const role = resolveActiveRole();
-    const act = renderer === 'heroic-live' ? 'idle' : (resolveActiveAction() === 'idle' ? 'thinking' : resolveActiveAction());
+    const rawAct = resolveActiveAction();
+    const HEROIC_ACTS = new Set(['idle', 'asking', 'editing', 'reading', 'running', 'thinking']);
+    const act = renderer === 'heroic-live' ? (HEROIC_ACTS.has(rawAct) ? rawAct : 'idle') : (rawAct === 'idle' ? 'thinking' : rawAct);
     const pal = ROLE_PALETTES[role] || ROLE_PALETTES.neon;
     wm.style.setProperty('--agy-role-primary', pal.primary);
     const crestEl = wm.querySelector('.agy-wm-crest');
@@ -1140,7 +1142,16 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     });
   }
 
+  let askOptListeners = [];
+  function detachAskOptListeners() {
+    while (askOptListeners.length) {
+      const item = askOptListeners.pop();
+      try { item.el.removeEventListener(item.type, item.fn); } catch {}
+    }
+  }
+
   function clearAskStage() {
+    detachAskOptListeners();
     if (askRouletteTimer) {
       clearInterval(askRouletteTimer);
       askRouletteTimer = 0;
@@ -1154,6 +1165,32 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     askOptListRef = null;
     askLabelsSig = '';
     askHoveredIdx = -1;
+  }
+
+  function bindAskOptionHover(opts, panel) {
+    detachAskOptListeners();
+    opts.forEach((optEl, idx) => {
+      if (!optEl || typeof optEl.addEventListener !== 'function') return;
+      const enterFn = () => {
+        askHoveredIdx = idx;
+        panel.querySelectorAll('.agy-ask-opt-letter').forEach((el, i) => {
+          el.classList.toggle('is-lit', i === idx);
+        });
+      };
+      const leaveFn = () => {
+        if (askHoveredIdx === idx) askHoveredIdx = -1;
+      };
+      optEl.addEventListener('mouseenter', enterFn);
+      optEl.addEventListener('focusin', enterFn);
+      optEl.addEventListener('mouseleave', leaveFn);
+      optEl.addEventListener('focusout', leaveFn);
+      askOptListeners.push(
+        { el: optEl, type: 'mouseenter', fn: enterFn },
+        { el: optEl, type: 'focusin', fn: enterFn },
+        { el: optEl, type: 'mouseleave', fn: leaveFn },
+        { el: optEl, type: 'focusout', fn: leaveFn }
+      );
+    });
   }
 
   function syncAskStage() {
@@ -1206,6 +1243,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
           bubble.appendChild(sp);
         });
       }
+      bindAskOptionHover(opts, panel);
       if (!askRouletteTimer) {
         askRouletteTimer = setInterval(() => {
           if (stopped || document.hidden || !askStageRef || !askStageRef.isConnected) return;

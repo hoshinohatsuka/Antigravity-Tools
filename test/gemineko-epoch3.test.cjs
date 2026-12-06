@@ -306,7 +306,7 @@ test('G-010: telemetry-aggregator incremental byte-offset read, 3s TTL cache, fo
     const jsonlPath = path.join(logDir, 'transcript.jsonl');
     const quotaPath = path.join(tmpRoot, 'telemetry-quota-snapshot.json');
 
-    const nowMs = Date.now();
+    const nowMs = new Date(2026, 5, 15, 14, 30, 0).getTime();
     const row1 = JSON.stringify({
       type: 'PLANNER_RESPONSE',
       model: 'gemini-4-neon',

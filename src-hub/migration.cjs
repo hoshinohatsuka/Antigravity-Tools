@@ -9,6 +9,7 @@ const DEFAULT_HUB_CONFIG = {
   skinEnabled: false,
   catPetEnabled: true,
   hachimiPetEnabled: true,
+  hachimiShellMode: 'electron',
   activeTab: 'wallpaper',
   autoOpenHubOnLaunch: true,
   hostDetached: false,
@@ -28,6 +29,11 @@ const HOST_PROFILE_SKIN_BOOL_KEYS = [
   'welcomeCardsEnabled',
   'fontEnabled',
   'translationEnabled',
+  'performanceGuardEnabled',
+  'catppuccinAccentEnabled',
+  'willowColorEnabled',
+  'willowHomeGlowEnabled',
+  'willowStreamRevealEnabled',
   'willowMaxWidthEnabled',
   'willowTopAccentLine',
   'willowSlimScrollbar',
@@ -81,6 +87,13 @@ function sanitizeHostProfile(input) {
   skin.activeThemePackId = typeof rawSkin.activeThemePackId === 'string' && /^[a-z0-9][a-z0-9-]{1,47}$/.test(rawSkin.activeThemePackId.trim().toLowerCase())
     ? rawSkin.activeThemePackId.trim().toLowerCase()
     : '';
+  skin.catppuccinFlavor = ['mocha', 'macchiato', 'frappe', 'latte'].includes(rawSkin.catppuccinFlavor) ? rawSkin.catppuccinFlavor : 'mocha';
+  skin.catppuccinAccent = ['rosewater', 'flamingo', 'pink', 'mauve', 'red', 'maroon', 'peach', 'yellow', 'green', 'teal', 'sky', 'sapphire', 'blue', 'lavender'].includes(rawSkin.catppuccinAccent)
+    ? rawSkin.catppuccinAccent
+    : 'peach';
+  skin.willowWorkspaceColor = ['green', 'blue', 'pink', 'yellow', 'orange', 'purple', 'lilac', 'coral', 'teal'].includes(rawSkin.willowWorkspaceColor)
+    ? rawSkin.willowWorkspaceColor
+    : 'blue';
   skin.hiveRoleMode = ['auto', 'neon', 'hydrogen', 'carbon', 'claude', 'gpt'].includes(rawSkin.hiveRoleMode) ? rawSkin.hiveRoleMode : 'auto';
   skin.hiveCharacterSkin = ['default', 'crown', 'pajama', 'ultimate', 'custom'].includes(rawSkin.hiveCharacterSkin) ? rawSkin.hiveCharacterSkin : 'default';
   skin.hiveCustomSkinDir = typeof rawSkin.hiveCustomSkinDir === 'string' ? rawSkin.hiveCustomSkinDir.trim().slice(0, 512) : '';
@@ -142,6 +155,10 @@ function countActiveHostFeatures(profile) {
     if (val && val !== 'native') count++;
   }
   if (p.skin.activeThemePackId) count++;
+  if (p.skin.catppuccinAccentEnabled) count++;
+  if (p.skin.willowColorEnabled) count++;
+  if (p.skin.willowHomeGlowEnabled) count++;
+  if (p.skin.willowStreamRevealEnabled) count++;
   if (p.skin.willowMaxWidthEnabled) count++;
   if (p.skin.willowTopAccentLine) count++;
   if (p.skin.willowSlimScrollbar) count++;
@@ -195,6 +212,9 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
   skinPatch.activeThemePackId = (typeof curSkin.activeThemePackId === 'string' && curSkin.activeThemePackId.trim())
     ? curSkin.activeThemePackId.trim().toLowerCase()
     : (p.skin.activeThemePackId || '');
+  skinPatch.catppuccinFlavor = p.skin.catppuccinFlavor || 'mocha';
+  skinPatch.catppuccinAccent = p.skin.catppuccinAccent || 'peach';
+  skinPatch.willowWorkspaceColor = p.skin.willowWorkspaceColor || 'blue';
   skinPatch.hiveRoleMode = p.skin.hiveRoleMode || 'auto';
   skinPatch.hiveCharacterSkin = p.skin.hiveCharacterSkin || 'default';
   skinPatch.hiveCustomSkinDir = p.skin.hiveCustomSkinDir || '';
@@ -242,6 +262,7 @@ function sanitizeHubConfig(input = {}) {
     skinEnabled: bool(input.skinEnabled, DEFAULT_HUB_CONFIG.skinEnabled),
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),
     hachimiPetEnabled: bool(input.hachimiPetEnabled, DEFAULT_HUB_CONFIG.hachimiPetEnabled),
+    hachimiShellMode: input.hachimiShellMode === 'webview2' ? 'webview2' : 'electron',
     activeTab: tabs.has(input.activeTab) ? input.activeTab : DEFAULT_HUB_CONFIG.activeTab,
     autoOpenHubOnLaunch: bool(input.autoOpenHubOnLaunch, DEFAULT_HUB_CONFIG.autoOpenHubOnLaunch),
     hostDetached: bool(input.hostDetached, DEFAULT_HUB_CONFIG.hostDetached),

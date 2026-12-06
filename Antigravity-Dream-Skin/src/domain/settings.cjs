@@ -4,6 +4,11 @@ const { readJson, writeJson, finite, bool } = require("../../../shared/storage.c
 const { FONT_PRESET_IDS, sanitizeFontName } = require("./font-catalog.cjs");
 const { NATIVE_WIDGET_SLOTS, sanitizeWidgetSlots } = require("./widget-store.cjs");
 const { ALLOWED_EASTER_EGG_IDS } = require("../host/easter-eggs-runtime.cjs");
+const {
+  CATPPUCCIN_FLAVOR_IDS,
+  CATPPUCCIN_ACCENT_IDS,
+  WILLOW_COLOR_IDS,
+} = require("./bettergravity-presets.cjs");
 
 const TRANSLATION_LANG_IDS = ["off", "zh-CN", "neko-zh", "zh-TW", "ja", "ko"];
 const WALLPAPER_ATMOSPHERE_IDS = ["off", "starlight", "sakura", "snow", "mint"];
@@ -690,6 +695,14 @@ const DEFAULT_SETTINGS = {
   activeCssThemes: [],
   widgetSlots: { ...NATIVE_WIDGET_SLOTS },
   activeThemePackId: "",
+  performanceGuardEnabled: false,
+  catppuccinAccentEnabled: false,
+  catppuccinFlavor: "mocha",
+  catppuccinAccent: "peach",
+  willowColorEnabled: false,
+  willowWorkspaceColor: "blue",
+  willowHomeGlowEnabled: false,
+  willowStreamRevealEnabled: false,
   willowMaxWidthEnabled: false,
   willowMaxWidthPx: 920,
   willowTopAccentLine: false,
@@ -871,6 +884,14 @@ class DreamSkinSettings {
       activeThemePackId: typeof v.activeThemePackId === "string" && /^[a-z0-9][a-z0-9-]{1,47}$/.test(v.activeThemePackId.trim().toLowerCase())
         ? v.activeThemePackId.trim().toLowerCase()
         : "",
+      performanceGuardEnabled: bool(v.performanceGuardEnabled, false),
+      catppuccinAccentEnabled: bool(v.catppuccinAccentEnabled, false),
+      catppuccinFlavor: CATPPUCCIN_FLAVOR_IDS.includes(v.catppuccinFlavor) ? v.catppuccinFlavor : "mocha",
+      catppuccinAccent: CATPPUCCIN_ACCENT_IDS.includes(v.catppuccinAccent) ? v.catppuccinAccent : "peach",
+      willowColorEnabled: bool(v.willowColorEnabled, false),
+      willowWorkspaceColor: WILLOW_COLOR_IDS.includes(v.willowWorkspaceColor) ? v.willowWorkspaceColor : "blue",
+      willowHomeGlowEnabled: bool(v.willowHomeGlowEnabled, false),
+      willowStreamRevealEnabled: bool(v.willowStreamRevealEnabled, false),
       willowMaxWidthEnabled: bool(v.willowMaxWidthEnabled, false),
       willowMaxWidthPx: Math.round(finite(v.willowMaxWidthPx, 920, 640, 1800)),
       willowTopAccentLine: bool(v.willowTopAccentLine, false),

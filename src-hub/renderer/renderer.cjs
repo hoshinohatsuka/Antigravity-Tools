@@ -1473,6 +1473,84 @@
     $('willow-maxwidth-out').textContent = (s.willowMaxWidthPx ?? 920) + 'px';
     $('willow-topline').checked = Boolean(s.willowTopAccentLine);
     $('willow-scrollbar').checked = Boolean(s.willowSlimScrollbar);
+    if ($('bg-performance-guard')) $('bg-performance-guard').checked = Boolean(s.performanceGuardEnabled);
+    if ($('catppuccin-accent-enabled')) $('catppuccin-accent-enabled').checked = Boolean(s.catppuccinAccentEnabled);
+    if ($('willow-color-enabled')) $('willow-color-enabled').checked = Boolean(s.willowColorEnabled);
+    if ($('willow-home-glow')) $('willow-home-glow').checked = Boolean(s.willowHomeGlowEnabled);
+    if ($('willow-stream-reveal')) $('willow-stream-reveal').checked = Boolean(s.willowStreamRevealEnabled);
+
+    const bgPresets = data.bettergravityPresets || {};
+    const flavors = bgPresets.catppuccinFlavors || {};
+    const accents = Array.isArray(bgPresets.catppuccinAccents) ? bgPresets.catppuccinAccents : [];
+    const willowColors = bgPresets.willowColors || {};
+    const activeFlavorId = flavors[s.catppuccinFlavor] ? s.catppuccinFlavor : 'mocha';
+    const activeAccentId = s.catppuccinAccent || 'peach';
+    const activeFlavorObj = flavors[activeFlavorId] || { colors: {} };
+
+    const flavorGrid = $('catppuccin-flavor-grid');
+    if (flavorGrid && Object.keys(flavors).length) {
+      flavorGrid.innerHTML = '';
+      for (const fl of Object.values(flavors)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'flavor-pill-btn';
+        btn.setAttribute('aria-pressed', String(fl.id === activeFlavorId));
+        btn.dataset.ctpFlavor = fl.id;
+        const dot = document.createElement('span');
+        dot.className = 'preset-swatch';
+        dot.style.width = '11px';
+        dot.style.height = '11px';
+        dot.style.background = fl.colors?.base || '#1e1e2e';
+        const lbl = document.createElement('span');
+        lbl.textContent = fl.name || fl.id;
+        btn.append(dot, lbl);
+        btn.onclick = async () => {
+          applyState(await api.saveSkin({ catppuccinAccentEnabled: true, catppuccinFlavor: fl.id }));
+          toast('已切换 Catppuccin 底色：' + (fl.label || fl.id));
+        };
+        flavorGrid.append(btn);
+      }
+    }
+
+    const accentGrid = $('catppuccin-accent-grid');
+    if (accentGrid && accents.length) {
+      accentGrid.innerHTML = '';
+      for (const acc of accents) {
+        const hex = activeFlavorObj.colors?.[acc.id] || '#fab387';
+        const dotBtn = document.createElement('button');
+        dotBtn.type = 'button';
+        dotBtn.className = 'swatch-dot';
+        dotBtn.style.background = hex;
+        dotBtn.setAttribute('aria-pressed', String(acc.id === activeAccentId && Boolean(s.catppuccinAccentEnabled)));
+        dotBtn.setAttribute('title', `${acc.label} (${hex})`);
+        dotBtn.setAttribute('aria-label', `${acc.label} ${hex}`);
+        dotBtn.onclick = async () => {
+          applyState(await api.saveSkin({ catppuccinAccentEnabled: true, catppuccinAccent: acc.id }));
+          toast('已切换 Catppuccin 强调色：' + acc.id);
+        };
+        accentGrid.append(dotBtn);
+      }
+    }
+
+    const willowGrid = $('willow-color-grid');
+    const activeWillowId = willowColors[s.willowWorkspaceColor] ? s.willowWorkspaceColor : 'blue';
+    if (willowGrid && Object.keys(willowColors).length) {
+      willowGrid.innerHTML = '';
+      for (const wc of Object.values(willowColors)) {
+        const dotBtn = document.createElement('button');
+        dotBtn.type = 'button';
+        dotBtn.className = 'swatch-dot';
+        dotBtn.style.background = wc.swatch || '#3b82f6';
+        dotBtn.setAttribute('aria-pressed', String(wc.id === activeWillowId && Boolean(s.willowColorEnabled)));
+        dotBtn.setAttribute('title', wc.label || wc.id);
+        dotBtn.setAttribute('aria-label', wc.label || wc.id);
+        dotBtn.onclick = async () => {
+          applyState(await api.saveSkin({ willowColorEnabled: true, willowWorkspaceColor: wc.id }));
+          toast('已切换 Willow 主题色：' + (wc.label || wc.id));
+        };
+        willowGrid.append(dotBtn);
+      }
+    }
 
     // Tab 2.5: BetterGravity synced summary & toggles
     if ($('bg-timeline-enabled')) $('bg-timeline-enabled').checked = Boolean(s.timelineRailEnabled);
@@ -1480,13 +1558,20 @@
     const bgBadges = $('bg-summary-badges');
     if (bgBadges) {
       const cssCount = (s.activeCssThemes || []).length;
-      const willowActive = Boolean(s.willowMaxWidthEnabled || s.willowTopAccentLine || s.willowSlimScrollbar);
+      const willowActive = Boolean(s.willowMaxWidthEnabled || s.willowTopAccentLine || s.willowSlimScrollbar || s.willowColorEnabled || s.willowHomeGlowEnabled || s.willowStreamRevealEnabled);
       bgBadges.innerHTML = '';
       const specs = [
         [`🎨 .css 主题已启用 ${cssCount} 个`, cssCount > 0 ? 'vid' : ''],
+        [`🍓 Catppuccin 56色：${s.catppuccinAccentEnabled ? `${activeFlavorId}/${activeAccentId}` : '未开启'}`, s.catppuccinAccentEnabled ? 'vid' : ''],
         [`📐 Willow 精修：${willowActive ? '已开启' : '未开启'}`, willowActive ? 'vid' : ''],
         [`⚡ 导轨/浮窗：${s.timelineRailEnabled || s.composerQuickBtnEnabled ? '运行中' : '未开启'}`, (s.timelineRailEnabled || s.composerQuickBtnEnabled) ? 'gif' : ''],
       ];
+      if (s.performanceGuardEnabled) {
+        specs.unshift(['🚀 低开销流畅模式', 'gif']);
+      }
+      if (data.accountProfile && (data.accountProfile.firstName || data.accountProfile.email)) {
+        specs.push([`👤 账号：${data.accountProfile.firstName || data.accountProfile.email}`, '']);
+      }
       for (const [label, cls] of specs) {
         const sp = document.createElement('span');
         sp.className = 'badge' + (cls ? ' ' + cls : '');
@@ -1642,9 +1727,31 @@
       $('hachimi-scale-out').textContent = Math.round((hs.scale ?? 0.95) * 100) + '%';
       $('hachimi-opacity').value = Math.round((hs.opacity ?? 1) * 100);
       $('hachimi-opacity-out').textContent = Math.round((hs.opacity ?? 1) * 100) + '%';
+      if ($('hachimi-hud-scale')) {
+        const hudPct = Math.round((hs.hudScale ?? 1) * 100);
+        $('hachimi-hud-scale').value = hudPct;
+        $('hachimi-hud-scale-out').textContent = hudPct + '%';
+      }
+      if ($('hachimi-hud-gap')) {
+        const gapPx = Math.round(hs.hudGap ?? 6);
+        $('hachimi-hud-gap').value = gapPx;
+        $('hachimi-hud-gap-out').textContent = gapPx + 'px';
+      }
+      if ($('hachimi-auto-scheme')) $('hachimi-auto-scheme').checked = Boolean(hs.autoSchemeByModel);
       $('hachimi-roam').checked = hs.roam === 'free';
       $('hachimi-sound').checked = hs.soundOn !== false;
       $('hachimi-click-through').checked = Boolean(data.hachimi.clickThroughLocked);
+      if ($('hachimi-safety-gate')) $('hachimi-safety-gate').checked = Boolean(hs.safetyGateEnabled);
+      if ($('hachimi-intercept-risky')) $('hachimi-intercept-risky').checked = hs.interceptRiskyOnly !== false;
+      if ($('hachimi-shell-mode')) $('hachimi-shell-mode').value = data.hachimi.shellMode === 'webview2' ? 'webview2' : 'electron';
+      if ($('hachimi-shell-note')) {
+        const avail = Boolean(data.hachimi.webview2Available);
+        const fb = data.hachimi.shellFallbackReason;
+        $('hachimi-shell-note').textContent = fb
+          || (avail
+            ? `已检测到 HachimiPetShell.exe · 当前运行：${data.hachimi.effectiveShellMode === 'webview2' ? 'Win32 WebView2 轻量壳' : 'Electron 窗口'}`
+            : '当前未检测到 HachimiPetShell.exe（将自动使用 Electron 透明窗口）');
+      }
     }
     $('plugin-status-text').textContent = data.pluginStatus?.installed
       ? `Antigravity 哈基米插件已安装 (v${data.pluginStatus.version})`
@@ -2140,6 +2247,36 @@
   };
   $('willow-topline').onchange = async (e) => applyState(await api.saveSkin({ willowTopAccentLine: e.target.checked }));
   $('willow-scrollbar').onchange = async (e) => applyState(await api.saveSkin({ willowSlimScrollbar: e.target.checked }));
+  if ($('bg-performance-guard')) {
+    $('bg-performance-guard').onchange = async (e) => {
+      applyState(await api.saveSkin({ performanceGuardEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启低开销流畅优先模式' : '已恢复标准视觉特效渲染');
+    };
+  }
+  if ($('catppuccin-accent-enabled')) {
+    $('catppuccin-accent-enabled').onchange = async (e) => {
+      applyState(await api.saveSkin({ catppuccinAccentEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启 Catppuccin 56 色实时配色' : '已关闭 Catppuccin 配色覆盖');
+    };
+  }
+  if ($('willow-color-enabled')) {
+    $('willow-color-enabled').onchange = async (e) => {
+      applyState(await api.saveSkin({ willowColorEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启 Willow OKLCh 主题色' : '已关闭 Willow 主题色');
+    };
+  }
+  if ($('willow-home-glow')) {
+    $('willow-home-glow').onchange = async (e) => {
+      applyState(await api.saveSkin({ willowHomeGlowEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启 Willow 首页极光光晕' : '已关闭首页极光光晕');
+    };
+  }
+  if ($('willow-stream-reveal')) {
+    $('willow-stream-reveal').onchange = async (e) => {
+      applyState(await api.saveSkin({ willowStreamRevealEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启流式回复 610ms 渐显动效' : '已关闭流式回复渐显动效');
+    };
+  }
 
   if ($('colors-jump-bg')) {
     $('colors-jump-bg').onclick = () => {
@@ -2801,10 +2938,47 @@
   $('hachimi-roam').onchange = async (e) => applyState(await api.saveHachimi({ roam: e.target.checked ? 'free' : 'off' }));
   $('hachimi-sound').onchange = async (e) => applyState(await api.saveHachimi({ soundOn: e.target.checked }));
   $('hachimi-click-through').onchange = async (e) => applyState(await api.saveHachimi({ clickThroughLocked: e.target.checked }));
+  if ($('hachimi-hud-scale')) {
+    $('hachimi-hud-scale').oninput = async (e) => {
+      $('hachimi-hud-scale-out').textContent = e.target.value + '%';
+      applyState(await api.saveHachimi({ hudScale: Number(e.target.value) / 100 }));
+    };
+  }
+  if ($('hachimi-hud-gap')) {
+    $('hachimi-hud-gap').oninput = async (e) => {
+      $('hachimi-hud-gap-out').textContent = e.target.value + 'px';
+      applyState(await api.saveHachimi({ hudGap: Number(e.target.value) }));
+    };
+  }
+  if ($('hachimi-auto-scheme')) {
+    $('hachimi-auto-scheme').onchange = async (e) => applyState(await api.saveHachimi({ autoSchemeByModel: e.target.checked }));
+  }
+  if ($('hachimi-safety-gate')) {
+    $('hachimi-safety-gate').onchange = async (e) => applyState(await api.saveHachimi({ safetyGateEnabled: e.target.checked }));
+  }
+  if ($('hachimi-intercept-risky')) {
+    $('hachimi-intercept-risky').onchange = async (e) => applyState(await api.saveHachimi({
+      interceptRiskyOnly: e.target.checked,
+      interceptAllCommands: !e.target.checked,
+    }));
+  }
+  if ($('hachimi-shell-mode')) {
+    $('hachimi-shell-mode').onchange = async (e) => applyState(await api.saveHachimi({ shellMode: e.target.value }));
+  }
   $('hachimi-reset').onclick = () => api.hachimiCommand('resetPosition');
   $('hachimi-stats').onclick = () => api.hachimiCommand('openStats');
+  if ($('hachimi-hud-settings')) $('hachimi-hud-settings').onclick = () => api.hachimiCommand('openHudSettings');
+  if ($('hachimi-reload')) $('hachimi-reload').onclick = () => api.hachimiCommand('reloadOverlay');
   $('hachimi-sub-spawn').onclick = () => api.hachimiCommand('spawnTestSubagent');
   $('hachimi-sub-clear').onclick = () => api.hachimiCommand('clearSubagents');
+  if ($('hachimi-preview-btn')) {
+    $('hachimi-preview-btn').onclick = async () => {
+      const expression = $('hachimi-preview-expr')?.value || 'happy';
+      const motion = $('hachimi-preview-motion')?.value || 'wave';
+      await api.hachimiCommand({ type: 'previewNotify', expression, motion, message: `表情：${expression} / 动作：${motion}` });
+      toast(`已发送哈基米动作预览 (${expression} / ${motion})`);
+    };
+  }
   $('sync-plugin-btn').onclick = async () => {
     const res = await api.syncPlugin();
     if (res?.state) applyState(res.state);

@@ -69,6 +69,22 @@
     :(phase==="thinking"?"正在专注协作本轮请求 · 本机实时计时":"当前阶段已持续 "+formatDurationVerbose(elapsed)+" · 本机零上报");
   }
  }
+ const blobSpriteCache=new Map();
+ function resolveBlobSprite(url,cb){
+  if(!url){cb("");return;}
+  if(blobSpriteCache.has(url)){cb(blobSpriteCache.get(url));return;}
+  if(typeof fetch!=="function"||typeof URL==="undefined"||typeof URL.createObjectURL!=="function"){cb(url);return;}
+  fetch(url).then((res)=>res.ok?res.blob():Promise.reject()).then((blob)=>{
+   const objUrl=URL.createObjectURL(blob);
+   blobSpriteCache.set(url,objUrl);
+   cb(objUrl);
+  }).catch(()=>cb(url));
+ }
+ window.addEventListener("beforeunload",()=>{
+  for(const objUrl of blobSpriteCache.values()){try{URL.revokeObjectURL(objUrl);}catch{}}
+  blobSpriteCache.clear();
+ });
+
  function renderCosmetics(){
   const cos=snapshot?.cosmetics||{};
   const auraEl=$("pet-aura-slot"),furnEl=$("pet-furniture-slot"),badgeEl=$("pet-badge-slot");
@@ -113,7 +129,13 @@
    if(hiveUrl){
     mascot.dataset.hivePack="true";
     if(idleImg.dataset.errBound!=="1"){idleImg.dataset.errBound="1";idleImg.addEventListener("error",()=>{if(idleImg.dataset.fallback==="1")return;idleImg.dataset.fallback="1";mascot.dataset.hivePack="false";idleImg.src=defaultSrc;});}
-    if(idleImg.getAttribute("data-hive-src")!==hiveUrl){idleImg.dataset.fallback="0";idleImg.setAttribute("data-hive-src",hiveUrl);idleImg.src=hiveUrl;}
+    if(idleImg.getAttribute("data-hive-src")!==hiveUrl){
+     idleImg.dataset.fallback="0";
+     idleImg.setAttribute("data-hive-src",hiveUrl);
+     resolveBlobSprite(hiveUrl,(resolvedSrc)=>{
+      if(idleImg.getAttribute("data-hive-src")===hiveUrl)idleImg.src=resolvedSrc||hiveUrl;
+     });
+    }
    }else{
     mascot.dataset.hivePack="false";
     if(idleImg.hasAttribute("data-hive-src")){idleImg.removeAttribute("data-hive-src");idleImg.src=defaultSrc;}

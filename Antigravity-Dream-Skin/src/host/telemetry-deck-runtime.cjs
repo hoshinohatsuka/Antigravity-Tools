@@ -698,7 +698,29 @@ ${quotaSnippet}
     pngBtn.onclick = () => {
       const url = exportBattleReportPng();
       const note = panel.querySelector('.agy-td-commentary');
-      if (note) note.textContent = url ? '✦ 战报 PNG 已生成 (' + Math.round(url.length / 1024) + ' KB)' : '战报生成失败';
+      if (!url) {
+        if (note) note.textContent = '战报生成失败';
+        return;
+      }
+      const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+      const filename = 'antigravity-battle-report-' + stamp + '.png';
+      let downloaded = false;
+      try {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        downloaded = true;
+      } catch {}
+      const kb = Math.round(url.length / 1024);
+      if (note) {
+        note.textContent = downloaded
+          ? '✦ 战报 PNG 已下载：' + filename + ' (' + kb + ' KB)'
+          : '✦ 战报 PNG 已生成 (' + kb + ' KB)';
+      }
     };
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';

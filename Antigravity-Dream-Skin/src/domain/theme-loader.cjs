@@ -8,6 +8,13 @@ const { CssThemeManager } = require("./css-themes.cjs");
 const { createWidgetPackManager, sanitizeWidgetSlots, compileActiveWidgetCss } = require("./widget-store.cjs");
 const { createThemePackManager } = require("./css-theme-store.cjs");
 const { normalizeTurnNavigatorRenderer } = require("../host/widget-renderers.cjs");
+const { readAccountProfile } = require("../../../shared/account-profile.cjs");
+const {
+  CATPPUCCIN_FLAVOR_IDS,
+  CATPPUCCIN_ACCENT_IDS,
+  WILLOW_COLOR_IDS,
+  buildCompiledBetterGravityPresetsCss,
+} = require("./bettergravity-presets.cjs");
 
 const MAX_WALLPAPER_BYTES = 50 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
@@ -102,9 +109,12 @@ class DreamSkinThemeLoader {
       disableNetwork: true,
     });
     this.wallpaperPackDir = path.join(this.rootDir, "assets/wallpapers/gemini-character-sheet-v1");
+    this.homeDir = options.homeDir || null;
     this._cache = null;
     this._customCache = new Map();
     this._dataUrlCache = new Map();
+    this._accountProfileCache = null;
+    this._accountProfileAt = 0;
     try {
       this.manifest = JSON.parse(fs.readFileSync(path.join(this.wallpaperPackDir, "manifest.json"), "utf8"));
     } catch {
@@ -450,8 +460,38 @@ class DreamSkinThemeLoader {
     const widgetCssKey = this.cssThemesKey(settings);
     let fallbackUser = "";
     try {
-      fallbackUser = os.userInfo().username || "";
+      const explicitHome = options.homeDir || this.homeDir;
+      let profile = null;
+      if (explicitHome) {
+        profile = readAccountProfile({ homeDir: explicitHome });
+      } else {
+        const now = Date.now();
+        if (!this._accountProfileAt || (now - this._accountProfileAt) >= 60_000) {
+          this._accountProfileCache = readAccountProfile();
+          this._accountProfileAt = now;
+        }
+        profile = this._accountProfileCache;
+      }
+      if (profile && (profile.firstName || profile.fullName)) {
+        fallbackUser = profile.firstName || profile.fullName;
+      }
     } catch {}
+    if (!fallbackUser) {
+      try {
+        fallbackUser = os.userInfo().username || "";
+      } catch {}
+    }
+    const catppuccinFlavor = CATPPUCCIN_FLAVOR_IDS.includes(settings.catppuccinFlavor) ? settings.catppuccinFlavor : "mocha";
+    const catppuccinAccent = CATPPUCCIN_ACCENT_IDS.includes(settings.catppuccinAccent) ? settings.catppuccinAccent : "peach";
+    const willowWorkspaceColor = WILLOW_COLOR_IDS.includes(settings.willowWorkspaceColor) ? settings.willowWorkspaceColor : "blue";
+    const compiledPresetsCss = buildCompiledBetterGravityPresetsCss({
+      catppuccinAccentEnabled: Boolean(settings.catppuccinAccentEnabled),
+      catppuccinFlavor,
+      catppuccinAccent,
+      willowColorEnabled: Boolean(settings.willowColorEnabled),
+      willowWorkspaceColor,
+      willowHomeGlowEnabled: Boolean(settings.willowHomeGlowEnabled),
+    });
     const out = {
       version: 3,
       wallpaperEnabled: settings.wallpaperEnabled !== false,
@@ -481,6 +521,15 @@ class DreamSkinThemeLoader {
       cssThemesKey: widgetCssKey,
       widgetSlots,
       activeThemePackId,
+      performanceGuardEnabled: Boolean(settings.performanceGuardEnabled),
+      catppuccinAccentEnabled: Boolean(settings.catppuccinAccentEnabled),
+      catppuccinFlavor,
+      catppuccinAccent,
+      willowColorEnabled: Boolean(settings.willowColorEnabled),
+      willowWorkspaceColor,
+      willowHomeGlowEnabled: Boolean(settings.willowHomeGlowEnabled),
+      willowStreamRevealEnabled: Boolean(settings.willowStreamRevealEnabled),
+      compiledPresetsCss,
       willowMaxWidthEnabled: Boolean(settings.willowMaxWidthEnabled),
       willowMaxWidthPx: Math.max(640, Math.min(1800, Math.round(Number(settings.willowMaxWidthPx || 920)))),
       willowTopAccentLine: Boolean(settings.willowTopAccentLine),
@@ -552,6 +601,7 @@ class DreamSkinThemeLoader {
     };
     if (options.includeCssThemes === true && compiledThemes.key !== "none") {
       out.compiledCssThemes = compiledThemes.css;
+      out.cssHasRules = Array.isArray(compiledThemes.hasRules) ? compiledThemes.hasRules : [];
     }
     if (options.includeCssThemes === true && (hasNonNativeWidget || activeThemePackId)) {
       const cssParts = [];

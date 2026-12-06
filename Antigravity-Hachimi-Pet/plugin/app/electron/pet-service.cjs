@@ -1,9 +1,39 @@
 const { BrowserWindow, dialog, globalShortcut, ipcMain, screen, shell } = require('electron');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { createBridgeServer, DEFAULT_PORT } = require('./bridge-server.cjs');
 
 const FORWARD_MOVES = process.platform !== 'win32';
+const APP_ROOT = path.resolve(__dirname, '..');
+
+function resolveShellExe() {
+  const candidates = [
+    path.join(APP_ROOT, 'shell-win32', 'HachimiPetShell.exe'),
+    path.join(APP_ROOT, 'shell-win32', 'bin', 'HachimiPetShell.exe'),
+    path.resolve(APP_ROOT, '..', '..', 'plugin', 'app', 'shell-win32', 'HachimiPetShell.exe'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return c;
+    } catch {}
+  }
+  return '';
+}
+
+function resolveTrayIcon() {
+  const candidates = [
+    path.join(APP_ROOT, 'dist', 'coopanion', 'whale', 'thumbs', 'astral.png'),
+    path.join(APP_ROOT, 'public', 'coopanion', 'whale', 'thumbs', 'astral.png'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return c;
+    } catch {}
+  }
+  return '';
+}
 
 function stopExistingBridge(port, timeoutMs = 800) {
   return new Promise((resolve) => {
@@ -21,10 +51,14 @@ function createHachimiPetService(options = {}) {
   const port = Number(options.port || DEFAULT_PORT);
   const onStateChange = options.onStateChange || (() => {});
   const onQuitRequested = options.onQuitRequested || (() => {});
+  const shellExeResolver = typeof options.resolveShellExe === 'function' ? options.resolveShellExe : resolveShellExe;
 
   let enabled = options.enabled !== false;
   let started = false;
   let mainWin = null;
+  let shellChild = null;
+  let shellMode = options.shellMode === 'webview2' ? 'webview2' : 'electron';
+  let shellFallbackReason = '';
   let bridge = null;
   let cursorTimer = null;
   let clickThroughLocked = false;
@@ -71,8 +105,37 @@ function createHachimiPetService(options = {}) {
   }
 
   function sendCommand(cmd) {
-    if (!mainWin || mainWin.isDestroyed()) return;
-    mainWin.webContents.send('petHost:command', typeof cmd === 'string' ? { type: cmd } : cmd);
+    const payload = typeof cmd === 'string' ? { type: cmd } : cmd;
+    if (!payload || typeof payload !== 'object') return;
+    if (mainWin && !mainWin.isDestroyed()) {
+      mainWin.webContents.send('petHost:command', payload);
+    }
+    try { bridge?.sendPetCommand?.(payload); } catch {}
+  }
+
+  function reloadOverlay() {
+    if (mainWin && !mainWin.isDestroyed()) {
+      try { mainWin.webContents.reloadIgnoringCache(); } catch {}
+    } else {
+      try { bridge?.sendPetCommand?.({ type: 'reload' }); } catch {}
+    }
+  }
+
+  function previewNotify(payload = {}) {
+    try {
+      bridge?.notifyPet?.(payload);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function killWebView2Shell() {
+    const child = shellChild;
+    shellChild = null;
+    if (child && !child.killed) {
+      try { child.kill(); } catch {}
+    }
   }
 
   function createOverlayWindow() {
@@ -165,6 +228,71 @@ function createHachimiPetService(options = {}) {
       mainWin = null;
       w.destroy();
     }
+  }
+
+  function spawnWebView2Shell() {
+    if (!enabled || shellChild) return true;
+    if (process.platform !== 'win32') {
+      shellFallbackReason = '非 Windows 平台，已自动回退到 Electron 窗口';
+      createOverlayWindow();
+      return false;
+    }
+    const exe = shellExeResolver();
+    if (!exe) {
+      shellFallbackReason = '未检测到 HachimiPetShell.exe，已自动回退到 Electron 窗口';
+      createOverlayWindow();
+      return false;
+    }
+    const shellArgs = [
+      `--port=${port}`,
+      `--url=http://127.0.0.1:${port}/`,
+      `--owner-pid=${process.pid}`,
+    ];
+    const iconPath = resolveTrayIcon();
+    if (iconPath) shellArgs.push(`--icon=${iconPath}`);
+    try {
+      const child = spawn(exe, shellArgs, {
+        cwd: path.dirname(exe),
+        stdio: 'ignore',
+        windowsHide: false,
+      });
+      shellChild = child;
+      shellFallbackReason = '';
+      child.on('error', (err) => {
+        if (shellChild === child) shellChild = null;
+        shellFallbackReason = `WebView2 壳启动失败(${err?.message || 'error'})，已回退到 Electron 窗口`;
+        if (enabled && shellMode === 'webview2' && (!mainWin || mainWin.isDestroyed())) {
+          createOverlayWindow();
+        }
+        notify();
+      });
+      child.on('exit', () => {
+        if (shellChild === child) shellChild = null;
+      });
+      return true;
+    } catch (err) {
+      shellChild = null;
+      shellFallbackReason = `WebView2 壳启动失败(${err?.message || 'error'})，已回退到 Electron 窗口`;
+      createOverlayWindow();
+      return false;
+    }
+  }
+
+  function mountOverlay() {
+    if (!enabled) return;
+    if (shellMode === 'webview2') {
+      destroyOverlayWindow();
+      spawnWebView2Shell();
+    } else {
+      killWebView2Shell();
+      shellFallbackReason = '';
+      createOverlayWindow();
+    }
+  }
+
+  function unmountOverlay() {
+    killWebView2Shell();
+    destroyOverlayWindow();
   }
 
   async function start() {
@@ -265,7 +393,7 @@ function createHachimiPetService(options = {}) {
       });
     } catch {}
 
-    if (enabled) createOverlayWindow();
+    if (enabled) mountOverlay();
     notify();
   }
 
@@ -273,8 +401,21 @@ function createHachimiPetService(options = {}) {
     const val = Boolean(next);
     if (enabled === val) return getState();
     enabled = val;
-    if (enabled) createOverlayWindow();
-    else destroyOverlayWindow();
+    if (enabled) mountOverlay();
+    else unmountOverlay();
+    notify();
+    return getState();
+  }
+
+  function setShellMode(nextMode) {
+    const normalized = nextMode === 'webview2' ? 'webview2' : 'electron';
+    if (shellMode === normalized) return getState();
+    shellMode = normalized;
+    shellFallbackReason = '';
+    if (enabled && started) {
+      unmountOverlay();
+      mountOverlay();
+    }
     notify();
     return getState();
   }
@@ -298,17 +439,31 @@ function createHachimiPetService(options = {}) {
   }
 
   function getState() {
+    const webview2Available = Boolean(process.platform === 'win32' && shellExeResolver());
+    const effectiveShellMode = shellMode === 'webview2' && shellChild && !shellChild.killed
+      ? 'webview2'
+      : 'electron';
     return {
       enabled,
       port,
       clickThroughLocked,
+      shellMode,
+      effectiveShellMode,
+      webview2Available,
+      shellFallbackReason,
       settings: bridge?.getSettings?.() || {
         scheme: 'astral',
         outfit: 'maid',
         roam: 'free',
         scale: 0.95,
+        hudScale: 1,
+        hudGap: 6,
         opacity: 1,
         soundOn: true,
+        autoSchemeByModel: false,
+        safetyGateEnabled: false,
+        interceptRiskyOnly: true,
+        interceptAllCommands: false,
       },
     };
   }
@@ -317,7 +472,7 @@ function createHachimiPetService(options = {}) {
     screen.removeListener('display-metrics-changed', updateBounds);
     screen.removeListener('display-added', updateBounds);
     screen.removeListener('display-removed', updateBounds);
-    destroyOverlayWindow();
+    unmountOverlay();
     try { bridge?.close?.(); } catch {}
     bridge = null;
   }
@@ -326,14 +481,17 @@ function createHachimiPetService(options = {}) {
     start,
     stop,
     setEnabled,
+    setShellMode,
     isEnabled: () => enabled,
     getState,
     updateSettings,
     sendCommand,
+    reloadOverlay,
+    previewNotify,
     setClickThroughLocked,
     spawnTestSubagent: () => bridge?.spawnTestSubagent?.(),
     clearSubagents: () => bridge?.clearSubagents?.(),
   };
 }
 
-module.exports = { createHachimiPetService };
+module.exports = { createHachimiPetService, resolveShellExe };

@@ -2104,6 +2104,8 @@ function createBridgeServer({ port = DEFAULT_PORT, suiteConfigPath, onShowPanel,
     },
     spawnTestSubagent: (payload) => subagentTracker?.spawnTestSubagent(payload),
     clearSubagents: () => subagentTracker?.clearAll(activeConversationId),
+    sendPetCommand: (cmd) => broadcast('pet:command', typeof cmd === 'string' ? { type: cmd } : (cmd || {})),
+    notifyPet: (payload) => handleMcpNotify(payload || {}),
     getSuiteState: () => readSuiteState(),
     performSuiteAction: (body) => performSuiteAction(body),
   };

@@ -14,6 +14,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { rewriteHasCss } = require("./css-has-rewriter.cjs");
 
 const THEME_ENTRY_FILES = ["theme.css", "index.css"];
 const MAX_CSS_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -388,7 +389,7 @@ class CssThemeManager {
   compileActiveThemes(activeIds = []) {
     const ids = Array.isArray(activeIds) ? activeIds : [];
     if (!ids.length) {
-      return { key: "none", css: "", activeCount: 0, warnings: [], errors: [] };
+      return { key: "none", css: "", hasRules: [], hasRewrittenCount: 0, activeCount: 0, warnings: [], errors: [] };
     }
     const byId = new Map(this._scanInternal().map((item) => [item.id, item]));
     const chunks = [];
@@ -410,9 +411,19 @@ class CssThemeManager {
       }
     }
 
-    const css = chunks.join("\n\n");
+    const rawCss = chunks.join("\n\n");
+    const rewritten = rawCss ? rewriteHasCss(rawCss) : { css: "", hasRules: [], rewrittenCount: 0 };
+    const css = rewritten.css;
     const key = css ? crypto.createHash("sha256").update(css).digest("hex").slice(0, 16) : "none";
-    return { key, css, activeCount, warnings, errors };
+    return {
+      key,
+      css,
+      hasRules: rewritten.hasRules,
+      hasRewrittenCount: rewritten.rewrittenCount,
+      activeCount,
+      warnings,
+      errors,
+    };
   }
 
   importThemeFile(srcFilePath) {
