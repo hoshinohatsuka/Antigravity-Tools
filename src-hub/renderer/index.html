@@ -543,6 +543,13 @@
               <button type="button" data-glow-style="prism" aria-pressed="false">全息棱镜</button>
             </div>
             <label class="slider-row"><span>流光光晕强度 <output id="labs-composer-glow-out">70%</output></span><input id="labs-composer-glow-intensity" type="range" min="20" max="100" step="5" value="70"></label>
+            <div class="divider"></div>
+            <label class="toggle compact"><span>↕ 允许按住输入框底栏空白处上下拖动（流光同步跟随） <small class="badge vid">GPU 无卡顿</small></span><input type="checkbox" id="composer-drag-enabled" checked></label>
+            <div class="row-between" style="margin-top:4px">
+              <span class="hint" id="composer-drag-offset-label" style="margin:0">当前位置：底部原生 (0px)</span>
+              <button id="composer-drag-reset" type="button" class="btn-sm">↺ 归位到底部</button>
+            </div>
+            <p class="hint" style="margin:4px 0 0">在 Antigravity 输入框底栏「模型选择」与「LocalPermissions / Turbo」中间的空白区域按住即可上下拖动，炫彩流光会同步跟随；双击空白处可一键归位。</p>
           </div>
         </div>
         <div class="card">

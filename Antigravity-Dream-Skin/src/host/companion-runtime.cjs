@@ -1242,7 +1242,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     syncTimer = setTimeout(() => {
       syncTimer = 0;
       syncAllStages();
-    }, 80);
+    }, 260);
   }
 
   function connectSse() {
@@ -1338,13 +1338,17 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     }, ctrl ? { signal: ctrl.signal } : false);
 
     window.addEventListener('resize', () => scheduleSync(), ctrl ? { signal: ctrl.signal } : false);
+    window.addEventListener('agy-composer-moved', () => {
+      if (!stopped) syncComposerDock();
+    }, ctrl ? { signal: ctrl.signal } : false);
 
     if (ctrl) docControllers.push(ctrl);
 
     if (typeof MutationObserver === 'function' && document.body) {
+      const IGNORE_SEL = '[data-agy-hive-own="1"],[data-agy-tools-ui="1"],#agy-dream-wallpaper-v2,[data-agy-mr-own="1"],[data-agy-td-own="1"],[data-agy-ps-own="1"]';
       domObserver = new MutationObserver((muts) => {
         if (mutatingOwnDom || stopped) return;
-        const ownOnly = muts.every((m) => m.target?.closest?.('[data-agy-hive-own="1"]'));
+        const ownOnly = muts.every((m) => m.target?.closest?.(IGNORE_SEL));
         if (!ownOnly) scheduleSync();
       });
       domObserver.observe(document.body, { childList: true, subtree: true });

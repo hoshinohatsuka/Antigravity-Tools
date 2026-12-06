@@ -100,6 +100,8 @@ function sanitizeHostProfile(input) {
   skin.hiveLightCrystalMode = ['off', 'liquid', 'prism', 'depth'].includes(rawSkin.hiveLightCrystalMode) ? rawSkin.hiveLightCrystalMode : 'off';
   skin.hiveStartupStyle = ['starlight-sketch', 'quick-flash', 'custom-video'].includes(rawSkin.hiveStartupStyle) ? rawSkin.hiveStartupStyle : 'starlight-sketch';
   skin.hiveStartupVideoPath = typeof rawSkin.hiveStartupVideoPath === 'string' ? rawSkin.hiveStartupVideoPath.trim().slice(0, 512) : '';
+  skin.composerDragEnabled = bool(rawSkin.composerDragEnabled, true);
+  skin.composerOffsetY = Number.isFinite(Number(rawSkin.composerOffsetY)) ? Math.max(0, Math.min(1200, Math.round(Number(rawSkin.composerOffsetY)))) : 0;
 
   const labs = {};
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
@@ -213,6 +215,8 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
     : (p.skin.hiveLightCrystalMode || 'off');
   skinPatch.hiveStartupStyle = p.skin.hiveStartupStyle || 'starlight-sketch';
   skinPatch.hiveStartupVideoPath = curSkin.hiveStartupVideoPath || p.skin.hiveStartupVideoPath || '';
+  skinPatch.composerDragEnabled = p.skin.composerDragEnabled !== false;
+  skinPatch.composerOffsetY = curSkin.composerOffsetY || p.skin.composerOffsetY || 0;
 
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
     labsPatch[k] = Boolean(curLabs[k] || p.labs[k]);

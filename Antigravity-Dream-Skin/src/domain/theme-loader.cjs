@@ -498,6 +498,8 @@ class DreamSkinThemeLoader {
       composerGlowEnabled: Boolean(settings.composerGlowEnabled),
       composerGlowStyle: ["google", "gemini", "prism"].includes(settings.composerGlowStyle) ? settings.composerGlowStyle : "google",
       composerGlowIntensity: Math.max(20, Math.min(100, Math.round(Number(settings.composerGlowIntensity ?? 70)))),
+      composerDragEnabled: settings.composerDragEnabled !== false,
+      composerOffsetY: Math.round(Math.max(0, Math.min(1200, Number(settings.composerOffsetY) || 0))),
       greetingsEnabled: Boolean(settings.greetingsEnabled),
       greetingsOrder: settings.greetingsOrder === "sequential" ? "sequential" : "random",
       greetingsList: Array.isArray(settings.greetingsList) ? settings.greetingsList : [],

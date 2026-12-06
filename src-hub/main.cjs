@@ -123,6 +123,7 @@ if (!app.requestSingleInstanceLock()) {
     builtinDir: path.join(ROOT, 'Antigravity-Dream-Skin', 'assets', 'css-themes'),
     userDir: paths.themesDir,
     onChange: () => {
+      cachedCssThemesList = null;
       try { hostController?.tick(); } catch {}
       pushHubState();
     },
@@ -163,9 +164,27 @@ if (!app.requestSingleInstanceLock()) {
   let selectedRtsDistrict = '';
   let lastCompactedAwardSig = '';
   let lastHubPushSig = '';
+  let lastTraySig = '';
   let hubPushTimer = null;
   let cachedEpoch4State = null;
   let cachedEpoch5State = null;
+  let cachedDefaultRtsGraph = null;
+  let cachedFontPresets = null;
+  let cachedHiveAssetsAvailable = null;
+  let cachedStartupManagerAvailable = null;
+  let cachedStartupManagerCheckedAt = 0;
+  let cachedPluginStatus = null;
+  let cachedPluginCheckedAt = 0;
+  let cachedTranslationKey = '';
+  let cachedTranslationStats = { entryCount: 0, patternCount: 0, customCount: 0 };
+  let cachedTranslationPreview = null;
+  const cachedWallpaperMeta = new Map();
+  let cachedCssThemesList = null;
+  let cachedCssThemesAt = 0;
+  let cachedWidgetRegistry = null;
+  let cachedWidgetRegistryAt = 0;
+  let cachedThemePackRegistry = null;
+  let cachedThemePackRegistryAt = 0;
 
   const desktopLive = createDesktopLiveService({
     getAppDataDirs: () => contextMonitor.appDataDirs,
@@ -327,15 +346,96 @@ if (!app.requestSingleInstanceLock()) {
     return candidates.find((p) => fs.existsSync(p)) || '';
   }
 
-  function checkHachimiPluginInstalled() {
+  function checkHachimiPluginInstalled(force = false) {
+    const now = Date.now();
+    if (!force && cachedPluginStatus && now - cachedPluginCheckedAt < 5000) {
+      return cachedPluginStatus;
+    }
+    cachedPluginCheckedAt = now;
     const pluginJson = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'hachimi-pet', 'plugin.json');
-    if (!fs.existsSync(pluginJson)) return { installed: false, version: null };
+    if (!fs.existsSync(pluginJson)) {
+      cachedPluginStatus = { installed: false, version: null };
+      return cachedPluginStatus;
+    }
     try {
       const data = JSON.parse(fs.readFileSync(pluginJson, 'utf8'));
-      return { installed: true, version: data.version || 'unknown' };
+      cachedPluginStatus = { installed: true, version: data.version || 'unknown' };
     } catch {
-      return { installed: true, version: 'unknown' };
+      cachedPluginStatus = { installed: true, version: 'unknown' };
     }
+    return cachedPluginStatus;
+  }
+
+  function getCachedStartupManagerAvailable() {
+    const now = Date.now();
+    if (cachedStartupManagerAvailable === null || now - cachedStartupManagerCheckedAt > 15000) {
+      cachedStartupManagerCheckedAt = now;
+      cachedStartupManagerAvailable = Boolean(findStartupManagerExe());
+    }
+    return cachedStartupManagerAvailable;
+  }
+
+  function getCachedWallpaperInfo(p) {
+    const now = Date.now();
+    const hit = cachedWallpaperMeta.get(p);
+    if (hit && now - hit.at < 5000) return hit.info;
+    const info = loader.inspectLocalMedia(p);
+    cachedWallpaperMeta.set(p, { at: now, info });
+    return info;
+  }
+
+  function getCachedTranslationSummary(s) {
+    const lang = s.translationLang && s.translationLang !== 'off' ? s.translationLang : 'zh-CN';
+    const previewLang = s.translationEnabled ? s.translationLang : 'off';
+    const glossary = s.translationCustomGlossary || '';
+    const key = `${lang}|${previewLang}|${glossary}`;
+    if (key !== cachedTranslationKey || !cachedTranslationPreview) {
+      cachedTranslationKey = key;
+      const transStatsPayload = buildTranslationPayload(lang, glossary);
+      cachedTranslationStats = transStatsPayload
+        ? {
+            entryCount: transStatsPayload.entryCount,
+            patternCount: transStatsPayload.patternCount,
+            customCount: transStatsPayload.customCount,
+          }
+        : { entryCount: 0, patternCount: 0, customCount: 0 };
+      cachedTranslationPreview = buildPreviewStrings(previewLang, glossary);
+    }
+    return { stats: cachedTranslationStats, preview: cachedTranslationPreview };
+  }
+
+  function getCachedCssThemes(force = false) {
+    const now = Date.now();
+    if (force || !cachedCssThemesList || now - cachedCssThemesAt > 2000) {
+      cachedCssThemesAt = now;
+      cachedCssThemesList = cssThemeManager.listThemes();
+    }
+    return cachedCssThemesList;
+  }
+
+  function getCachedWidgetRegistry(force = false) {
+    const now = Date.now();
+    if (force || !cachedWidgetRegistry || now - cachedWidgetRegistryAt > 2000) {
+      cachedWidgetRegistryAt = now;
+      cachedWidgetRegistry = widgetPackManager.listAllSync();
+    }
+    return cachedWidgetRegistry;
+  }
+
+  function getCachedThemePackRegistry(force = false) {
+    const now = Date.now();
+    if (force || !cachedThemePackRegistry || now - cachedThemePackRegistryAt > 2000) {
+      cachedThemePackRegistryAt = now;
+      cachedThemePackRegistry = themePackManager.listAllSync();
+    }
+    return cachedThemePackRegistry;
+  }
+
+  function getDefaultRtsGraph(force = false) {
+    if (force || !cachedDefaultRtsGraph) {
+      cachedDefaultRtsGraph = scanWorkspaceGraph(ROOT);
+    }
+    return cachedDefaultRtsGraph;
   }
 
   function buildFullSnapshot() {
@@ -366,7 +466,7 @@ if (!app.requestSingleInstanceLock()) {
     const wallpapers = [
       { id: 'builtin', label: '内置默认壁纸（星梦设定集）', exists: !wallpaperError, builtin: true, mediaType: 'image', mime: 'image/png' },
       ...(s.customWallpapers || []).map((p) => {
-        const info = loader.inspectLocalMedia(p);
+        const info = getCachedWallpaperInfo(p);
         return {
           id: p,
           label: path.basename(p),
@@ -380,15 +480,18 @@ if (!app.requestSingleInstanceLock()) {
       }),
     ];
 
-    const transStatsPayload = buildTranslationPayload(
-      s.translationLang && s.translationLang !== 'off' ? s.translationLang : 'zh-CN',
-      s.translationCustomGlossary || ''
-    );
+    const transSummary = getCachedTranslationSummary(s);
     const activeFont = resolveFontConfig(s, { suiteRoot: ROOT });
-    const fontPresets = listFontPresets(ROOT).map((item) => ({
-      ...item,
-      previewUrl: item.bundledPath ? pathToFileURL(item.bundledPath).href : null,
-    }));
+    if (!cachedFontPresets) {
+      cachedFontPresets = listFontPresets(ROOT).map((item) => ({
+        ...item,
+        previewUrl: item.bundledPath ? pathToFileURL(item.bundledPath).href : null,
+      }));
+    }
+    const fontPresets = cachedFontPresets;
+    if (cachedHiveAssetsAvailable === null) {
+      cachedHiveAssetsAvailable = fs.existsSync(path.join(hiveAssetsDir, 'sprites', 'neon-idle.png'));
+    }
 
     return {
       version: require('../package.json').version,
@@ -415,23 +518,14 @@ if (!app.requestSingleInstanceLock()) {
           previewUrl: activeFont.fontFile ? pathToFileURL(activeFont.fontFile).href : null,
         },
         translationLangs: TRANSLATION_LANGS,
-        translationStats: transStatsPayload
-          ? {
-              entryCount: transStatsPayload.entryCount,
-              patternCount: transStatsPayload.patternCount,
-              customCount: transStatsPayload.customCount,
-            }
-          : { entryCount: 0, patternCount: 0, customCount: 0 },
-        translationPreview: buildPreviewStrings(
-          s.translationEnabled ? s.translationLang : 'off',
-          s.translationCustomGlossary || ''
-        ),
-        cssThemes: cssThemeManager.listThemes(),
+        translationStats: transSummary.stats,
+        translationPreview: transSummary.preview,
+        cssThemes: getCachedCssThemes(),
         themesDir: paths.themesDir,
         widgetCatalog: WIDGET_SLOT_CATALOG,
-        widgetRegistry: widgetPackManager.listAllSync(),
-        themePackRegistry: themePackManager.listAllSync(),
-        hiveAssetsAvailable: fs.existsSync(path.join(hiveAssetsDir, 'sprites', 'neon-idle.png')),
+        widgetRegistry: getCachedWidgetRegistry(),
+        themePackRegistry: getCachedThemePackRegistry(),
+        hiveAssetsAvailable: cachedHiveAssetsAvailable,
       },
       hiveActivity: hiveActivityMonitor.snapshot,
       telemetry: telemetryAggregator ? telemetryAggregator.getOverview({ conversationId: contextMonitor.snapshot?.conversationId || '' }) : null,
@@ -450,7 +544,7 @@ if (!app.requestSingleInstanceLock()) {
             selectedDistrict: selectedRtsDistrict || '',
           };
         }
-        const g = scanWorkspaceGraph(ROOT);
+        const g = getDefaultRtsGraph();
         return {
           workspaceDir: ROOT,
           workspaceName: g.workspaceName,
@@ -464,7 +558,7 @@ if (!app.requestSingleInstanceLock()) {
       cat: catService ? catService.getSnapshot() : null,
       hachimi: hachimiService ? hachimiService.getState() : null,
       pluginStatus: checkHachimiPluginInstalled(),
-      startupManagerAvailable: Boolean(findStartupManagerExe()),
+      startupManagerAvailable: getCachedStartupManagerAvailable(),
       hostMemory: {
         detached: Boolean(hubCfg.hostDetached),
         hasProfile: Boolean(hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)),
@@ -477,23 +571,25 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   function pushHubStateNow() {
-    const snap = buildFullSnapshot();
-    const sigObj = {
-      ...snap,
-      skin: snap.skin ? { ...snap.skin, status: snap.skin.status ? { ...snap.skin.status, composerRect: undefined, domDockRect: undefined } : snap.skin.status } : snap.skin,
-      hiveActivity: snap.hiveActivity ? { ...snap.hiveActivity, updatedAt: undefined, ageMs: undefined, thinkingDurationMs: undefined } : snap.hiveActivity,
-      context: snap.context ? { ...snap.context, updatedAt: undefined } : null,
-      cat: snap.cat && snap.cat.agentActivity
-        ? { ...snap.cat, agentActivity: { ...snap.cat.agentActivity, phaseElapsedMs: undefined, todayThinkingMs: undefined } }
-        : snap.cat,
-    };
-    const sig = JSON.stringify(sigObj);
-    if (sig === lastHubPushSig) return;
-    lastHubPushSig = sig;
-    if (hubWin && !hubWin.isDestroyed()) {
-      hubWin.webContents.send('tools:state', snap);
+    const winVisible = Boolean(hubWin && !hubWin.isDestroyed() && (typeof hubWin.isVisible !== 'function' || hubWin.isVisible()));
+    if (winVisible) {
+      const snap = buildFullSnapshot();
+      const sigObj = {
+        ...snap,
+        skin: snap.skin ? { ...snap.skin, status: snap.skin.status ? { ...snap.skin.status, composerRect: undefined, domDockRect: undefined } : snap.skin.status } : snap.skin,
+        hiveActivity: snap.hiveActivity ? { ...snap.hiveActivity, updatedAt: undefined, ageMs: undefined, thinkingDurationMs: undefined } : snap.hiveActivity,
+        context: snap.context ? { ...snap.context, updatedAt: undefined } : null,
+        cat: snap.cat && snap.cat.agentActivity
+          ? { ...snap.cat, agentActivity: { ...snap.cat.agentActivity, phaseElapsedMs: undefined, todayThinkingMs: undefined } }
+          : snap.cat,
+      };
+      const sig = JSON.stringify(sigObj);
+      if (sig !== lastHubPushSig) {
+        lastHubPushSig = sig;
+        hubWin.webContents.send('tools:state', snap);
+      }
     }
-    rebuildTrayMenu();
+    rebuildTrayMenu(false);
   }
 
   function pushHubState(force = false) {
@@ -508,7 +604,7 @@ if (!app.requestSingleInstanceLock()) {
     hubPushTimer = setTimeout(() => {
       hubPushTimer = null;
       pushHubStateNow();
-    }, 60);
+    }, 250);
     hubPushTimer.unref?.();
   }
 
@@ -519,7 +615,7 @@ if (!app.requestSingleInstanceLock()) {
     if (hubWin && !hubWin.isDestroyed()) {
       hubWin.show();
       hubWin.focus();
-      pushHubState(Boolean(tab));
+      pushHubState(true);
       return;
     }
     hubWin = new BrowserWindow({
@@ -565,7 +661,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   }
 
-  function rebuildTrayMenu() {
+  function rebuildTrayMenu(force = true) {
     if (!tray) return;
     const s = skinSettings.getAll();
     const catSnap = catService?.getSnapshot();
@@ -585,9 +681,31 @@ if (!app.requestSingleInstanceLock()) {
         : act.phase === 'error'
           ? '⚠ Agent 异常 · 查看陪伴状态'
           : '🔌 等待宿主会话 · 查看陪伴状态';
-    const cssThemesList = cssThemeManager.listThemes();
+    const cssThemesList = getCachedCssThemes();
     const activeCssSet = new Set(s.activeCssThemes || []);
     const promptList = promptVault.list().slice(0, 8);
+    const mobileActive = Boolean(mobileConnectManager.getBridgeSnapshot().active);
+    const traySig = JSON.stringify({
+      enabled: Boolean(s.enabled),
+      wallpaperEnabled: s.wallpaperEnabled !== false,
+      activeWallpaper: s.activeWallpaper,
+      translationEnabled: Boolean(s.translationEnabled),
+      translationLang: s.translationLang,
+      activeCss: s.activeCssThemes || [],
+      cssCount: cssThemesList.length,
+      willow: [s.willowMaxWidthEnabled, s.willowTopAccentLine, s.willowSlimScrollbar, s.timelineRailEnabled, s.composerQuickBtnEnabled],
+      catEnabled: Boolean(catService?.isEnabled()),
+      catSet: catSnap?.settings ? [catSnap.settings.characterPack, catSnap.settings.clickThrough, catSnap.settings.dockLock] : null,
+      hachimiEnabled: Boolean(hachimiService?.isEnabled()),
+      hs: [hs.scheme, hs.roam, hs.soundOn, hachimiState?.clickThroughLocked],
+      ctxLabel,
+      actPhase: act.phase,
+      promptIds: promptList.map((p) => p.id + ':' + p.title),
+      detached: Boolean(hubCfg.hostDetached && hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)),
+      mobileActive,
+    });
+    if (!force && traySig === lastTraySig) return;
+    lastTraySig = traySig;
 
     const schemes = [
       ['astral', '星瞳紫 (Astral)'],
@@ -692,7 +810,7 @@ if (!app.requestSingleInstanceLock()) {
           {
             label: '✨ 便携 .css 主题',
             submenu: [
-              ...cssThemeManager.listThemes().map((t) => ({
+              ...cssThemesList.map((t) => ({
                 label: `${t.name}${t.author ? ` (${t.author})` : ''}${t.builtin ? ' · 内置' : ''}`,
                 type: 'checkbox',
                 checked: activeCssSet.has(t.id),
@@ -712,7 +830,7 @@ if (!app.requestSingleInstanceLock()) {
       {
         label: '✨ BetterGravity 增强',
         submenu: [
-          ...cssThemeManager.listThemes().map((t) => ({
+          ...cssThemesList.map((t) => ({
             label: `${t.name}${t.author ? ` (${t.author})` : ''}${t.builtin ? ' · 内置' : ''}`,
             type: 'checkbox',
             checked: activeCssSet.has(t.id),
@@ -1090,6 +1208,7 @@ if (!app.requestSingleInstanceLock()) {
       res = { ok: false, error: '主题路径不存在' };
     }
     if (res.ok && res.theme?.id && res.theme.valid !== false) {
+      cachedCssThemesList = null;
       const cur = skinSettings.getAll();
       const nextList = cur.activeCssThemes.includes(res.theme.id)
         ? cur.activeCssThemes
@@ -1097,6 +1216,7 @@ if (!app.requestSingleInstanceLock()) {
       const next = skinSettings.update({ activeCssThemes: nextList });
       await hostController.update(next);
     }
+    cachedCssThemesList = null;
     rebuildTrayMenu();
     return { ...buildFullSnapshot(), cssThemeResult: res };
   }
@@ -1229,6 +1349,7 @@ if (!app.requestSingleInstanceLock()) {
       willowSlimScrollbar: false,
       timelineRailEnabled: false,
       composerQuickBtnEnabled: false,
+      composerOffsetY: 0,
       hivePrivacyMode: false,
       hiveLightCrystalMode: 'off',
       hiveStartupEnabled: false,
@@ -1319,6 +1440,7 @@ if (!app.requestSingleInstanceLock()) {
       'activeCssThemes', 'widgetSlots', 'activeThemePackId',
       'willowMaxWidthEnabled', 'willowMaxWidthPx', 'willowTopAccentLine',
       'willowSlimScrollbar', 'timelineRailEnabled', 'composerQuickBtnEnabled',
+      'composerDragEnabled', 'composerOffsetY',
       'hiveRoleMode', 'hiveCharacterSkin', 'hiveCustomSkinDir', 'hiveDockSide',
       'hiveDockLocked', 'hiveDockPosition', 'hiveVoiceVolume', 'hiveVoiceMuted',
       'hiveSfxMuted', 'hiveEasterEggsEnabled', 'hiveUnlockedEggs', 'hiveAutoAvoidCatOverlap',
@@ -1467,6 +1589,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!trustedHub(e)) return null;
     const res = cssThemeManager.removeUserTheme(id);
     if (res.ok) {
+      cachedCssThemesList = null;
       const cur = skinSettings.getAll();
       if (cur.activeCssThemes.includes(id)) {
         const next = skinSettings.update({ activeCssThemes: cur.activeCssThemes.filter((x) => x !== id) });
@@ -1521,6 +1644,7 @@ if (!app.requestSingleInstanceLock()) {
       if (!installed.ok) {
         return { ...buildFullSnapshot(), widgetImportResult: { ok: false, kind: 'widget', error: installed.error } };
       }
+      cachedWidgetRegistry = null;
       const cur = skinSettings.getAll();
       const next = skinSettings.update({
         widgetSlots: { ...(cur.widgetSlots || NATIVE_WIDGET_SLOTS), [installed.pack.slot]: installed.pack.id },
@@ -1542,6 +1666,7 @@ if (!app.requestSingleInstanceLock()) {
       if (!installed.ok) {
         return { ...buildFullSnapshot(), widgetImportResult: { ok: false, kind: 'theme', error: installed.error } };
       }
+      cachedThemePackRegistry = null;
       const next = skinSettings.update({ activeThemePackId: installed.pack.id });
       await hostController.update(next);
       mediaServer.broadcastSse('skin-updated', { importedTheme: installed.pack.id });
@@ -1583,6 +1708,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!trustedHub(e)) return null;
     const res = widgetPackManager.uninstallPack(packId);
     if (res.ok) {
+      cachedWidgetRegistry = null;
       const cur = skinSettings.getAll();
       const slots = { ...(cur.widgetSlots || NATIVE_WIDGET_SLOTS) };
       let changed = false;
@@ -1868,6 +1994,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.handle('tools:rts-rescan', (e) => {
     if (!trustedHub(e)) return null;
+    cachedDefaultRtsGraph = null;
     pixelRtsService?.rescan?.();
     pushHubState(true);
     return buildFullSnapshot();
@@ -2270,6 +2397,13 @@ if (!app.requestSingleInstanceLock()) {
           shaderAlertLevel: contextMonitor.snapshot?.online ? (contextMonitor.snapshot.level || 'normal') : 'normal',
         }),
         onHostAction: (action) => {
+          if (action?.type === 'composer-offset-change') {
+            const offsetY = Math.max(0, Math.min(1200, Math.round(Number(action.offsetY) || 0)));
+            const next = skinSettings.update({ composerOffsetY: offsetY });
+            hostController?.syncSilentSettings?.({ composerOffsetY: next.composerOffsetY });
+            pushHubState();
+            return;
+          }
           if (action?.type === 'hive-dock-patch' && action.patch && typeof action.patch === 'object') {
             const patch = {};
             if ('hiveDockLocked' in action.patch) patch.hiveDockLocked = Boolean(action.patch.hiveDockLocked);

@@ -443,7 +443,7 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1},videoEndedSeq:window.__agyDreamSkinV2?.status().videoEndedSeq||0,mediaFallbackKey:window.__agyDreamSkinV2?.status().mediaFallbackKey||null,loadedFontKey:window.__agyDreamSkinV2?.status().loadedFontKey||null,hostDark:!!window.__agyDreamSkinV2?.status().dark,composerRect:window.__agyDreamSkinV2?.status().composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()})"
+        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
@@ -468,7 +468,8 @@ class HostController {
         settings.timelineRailEnabled ||
         settings.composerQuickBtnEnabled ||
         settings.shaderEnabled ||
-        settings.composerGlowEnabled
+        settings.composerGlowEnabled ||
+        Number(settings.composerOffsetY || 0) > 0
       );
       if (!hostModActive) {
         if (current.themed && current.owner === this.owner) {
@@ -870,7 +871,17 @@ class HostController {
     clearInterval(this.timer);
     this.stopping = false;
     this.update(settings);
-    this.timer = setInterval(() => this.tick(), 2500);
+    this.timer = setInterval(() => this.tick(), 3500);
+  }
+
+  syncSilentSettings(patch = {}) {
+    if (!patch || typeof patch !== "object") return;
+    this.settings = { ...this.settings, ...patch };
+    if (this.signature && this.appliedPromptSig) {
+      const labs = this.getCyberLabs?.() || null;
+      const merged = labs ? { ...this.settings, ...labs } : { ...this.settings };
+      this.signature = JSON.stringify(merged) + "|" + this.appliedPromptSig;
+    }
   }
 
   update(settings) {

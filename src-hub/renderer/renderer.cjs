@@ -1125,6 +1125,17 @@
     if ($('labs-composer-glow-out')) {
       $('labs-composer-glow-out').textContent = `${glowPct}%`;
     }
+    const skinSettings = data.skin?.settings || {};
+    if ($('composer-drag-enabled')) $('composer-drag-enabled').checked = skinSettings.composerDragEnabled !== false;
+    const dragOffset = Math.max(0, Math.round(Number(skinSettings.composerOffsetY || 0)));
+    if ($('composer-drag-offset-label')) {
+      $('composer-drag-offset-label').textContent = dragOffset > 0
+        ? `当前位置：向上偏移 +${dragOffset}px`
+        : '当前位置：底部原生 (0px)';
+    }
+    if ($('composer-drag-reset')) {
+      $('composer-drag-reset').disabled = dragOffset <= 0;
+    }
 
     renderRtsHub(data);
     renderHiveEpoch3Controls(data);
@@ -2417,6 +2428,20 @@
       saveDebounce = setTimeout(async () => {
         applyState(await api.saveLabs({ composerGlowEnabled: true, composerGlowIntensity: val }));
       }, 90);
+    };
+  }
+  if ($('composer-drag-enabled')) {
+    $('composer-drag-enabled').onchange = async (e) => {
+      const next = await api.saveSkin({ composerDragEnabled: e.target.checked });
+      applyState(next);
+      toast(e.target.checked ? '↕ 已开启输入框底栏空白处上下拖动' : '已锁定输入框在底部位置');
+    };
+  }
+  if ($('composer-drag-reset')) {
+    $('composer-drag-reset').onclick = async () => {
+      const next = await api.saveSkin({ composerOffsetY: 0 });
+      applyState(next);
+      toast('↺ 已将 Antigravity 输入框归位到底部');
     };
   }
 
