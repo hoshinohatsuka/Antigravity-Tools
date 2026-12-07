@@ -79,6 +79,11 @@ const { createMobileBridge } = require('../shared/mobile-bridge.cjs');
 const { createMobileConnectManager } = require('../shared/mobile-connect-manager.cjs');
 const { createScheduledTaskManager } = require('../shared/scheduled-tasks.cjs');
 const { createSelfUpdaterService } = require('../shared/self-updater.cjs');
+const {
+  listWorkspacePresets,
+  computePresetApplication,
+  computePresetRestore,
+} = require('../shared/workspace-presets.cjs');
 const { readAccountProfile } = require('../shared/account-profile.cjs');
 const {
   CATPPUCCIN_FLAVORS,
@@ -707,6 +712,7 @@ if (!app.requestSingleInstanceLock()) {
       horizonOrbPalettes: HORIZON_ORB_PALETTES,
       onboarding: onboardingFsm.getState(),
       scheduledTasks: scheduledTaskManager.getSnapshot(),
+      workspacePresets: listWorkspacePresets(),
       hiveProgress: {
         ...hiveAchievementStore.getSnapshot(),
         triviews: hiveAchievementStore.getSnapshot().triviews.map((t) => ({
@@ -1614,6 +1620,8 @@ if (!app.requestSingleInstanceLock()) {
     const clean = {};
     if (partial && 'hubTheme' in partial) clean.hubTheme = partial.hubTheme === 'light' ? 'light' : 'dark';
     if (partial && 'navCompact' in partial) clean.navCompact = Boolean(partial.navCompact);
+    if (partial && 'hubProfileMode' in partial) clean.hubProfileMode = partial.hubProfileMode === 'pro' ? 'pro' : 'dream';
+    if (partial && 'firstRunModeChosen' in partial) clean.firstRunModeChosen = Boolean(partial.firstRunModeChosen);
     if (Object.keys(clean).length) {
       hubCfg = updateHubConfig(clean, paths.hubSettingsPath);
       if ('hubTheme' in clean && hubWin && !hubWin.isDestroyed() && typeof hubWin.setBackgroundColor === 'function') {
@@ -1636,7 +1644,7 @@ if (!app.requestSingleInstanceLock()) {
       'fontEnabled', 'fontPreset', 'fontCustomFile', 'fontCustomName',
       'fontScale', 'fontApplyToCode',
       'translationEnabled', 'translationLang', 'translationTranslateAttrs', 'translationCustomGlossary',
-      'activeCssThemes', 'widgetSlots', 'activeThemePackId',
+      'activeCssThemes', 'activeWorkspacePreset', 'widgetSlots', 'activeThemePackId',
       'performanceGuardEnabled', 'catppuccinAccentEnabled', 'catppuccinFlavor', 'catppuccinAccent',
       'willowColorEnabled', 'willowWorkspaceColor', 'willowHomeGlowEnabled', 'willowStreamRevealEnabled',
       'willowMaxWidthEnabled', 'willowMaxWidthPx', 'willowTopAccentLine',
@@ -2640,6 +2648,94 @@ if (!app.requestSingleInstanceLock()) {
     }
     pushHubState(true);
     return { ...buildFullSnapshot(), onboarding: onboardingFsm.getState() };
+  });
+
+  async function applyWorkspacePresetFlow(presetId, { switchTrack = false } = {}) {
+    const res = computePresetApplication(presetId, {
+      currentSkin: skinSettings.getAll(),
+      currentLabs: cyberLabs.getAll(),
+      currentHub: hubCfg,
+    });
+    if (!res.ok) return { ok: false, error: res.error };
+
+    const nextSkin = skinSettings.update(res.skinPatch);
+    if (res.labsPatch && Object.keys(res.labsPatch).length) {
+      cyberLabs.update(res.labsPatch);
+    }
+    const hubPatch = {
+      ...res.hubPatch,
+      ...(switchTrack && res.preset?.track ? { hubProfileMode: res.preset.track } : {}),
+    };
+    hubCfg = updateHubConfig(hubPatch, paths.hubSettingsPath);
+    if (catService && 'catPetEnabled' in hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
+    if (hachimiService && 'hachimiPetEnabled' in hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
+    await syncSpatialServices();
+    await hostController?.update?.(nextSkin);
+    getCachedCssThemes(true);
+    rebuildTrayMenu();
+    pushHubState(true);
+    return res;
+  }
+
+  ipcMain.handle('tools:workspace-preset-apply', async (e, presetId = '', opts = {}) => {
+    if (!trustedHub(e)) return null;
+    const presetResult = await applyWorkspacePresetFlow(presetId, {
+      switchTrack: Boolean(opts?.switchTrack),
+    });
+    return { ...buildFullSnapshot(), presetResult };
+  });
+
+  ipcMain.handle('tools:workspace-preset-restore', async (e) => {
+    if (!trustedHub(e)) return null;
+    const restoreRes = computePresetRestore({
+      currentSkin: skinSettings.getAll(),
+      currentLabs: cyberLabs.getAll(),
+      currentHub: hubCfg,
+    });
+    const nextSkin = skinSettings.update(restoreRes.skinPatch);
+    if (restoreRes.labsPatch && Object.keys(restoreRes.labsPatch).length) {
+      cyberLabs.update(restoreRes.labsPatch);
+    }
+    hubCfg = updateHubConfig(restoreRes.hubPatch, paths.hubSettingsPath);
+    if (catService && 'catPetEnabled' in restoreRes.hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
+    if (hachimiService && 'hachimiPetEnabled' in restoreRes.hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
+    await syncSpatialServices();
+    await hostController?.update?.(nextSkin);
+    rebuildTrayMenu();
+    pushHubState(true);
+    return { ...buildFullSnapshot(), presetRestoreResult: restoreRes };
+  });
+
+  ipcMain.handle('tools:choose-profile-mode', async (e, mode = 'pro', opts = {}) => {
+    if (!trustedHub(e)) return null;
+    const cleanMode = mode === 'pro' ? 'pro' : 'dream';
+    const fromFirstRun = Boolean(opts?.fromFirstRun);
+    const dreamOnlyTabs = new Set(['wallpaper', 'colors', 'greetings', 'widgets', 'pets', 'labs']);
+    const patch = {
+      hubProfileMode: cleanMode,
+      firstRunModeChosen: true,
+    };
+    if (fromFirstRun) {
+      patch.activeTab = cleanMode === 'pro' ? 'presets' : 'wallpaper';
+      if (cleanMode === 'pro') {
+        patch.onboardingStatus = 'done';
+      }
+    } else if (cleanMode === 'pro' && dreamOnlyTabs.has(hubCfg.activeTab)) {
+      patch.activeTab = 'presets';
+    }
+    hubCfg = updateHubConfig(patch, paths.hubSettingsPath);
+    if (fromFirstRun && cleanMode === 'pro') {
+      onboardingFsm = createHubOnboardingController();
+      await applyWorkspacePresetFlow('claude-code-desktop', { switchTrack: true });
+    } else if (fromFirstRun && cleanMode === 'dream' && !hubCfg.onboardingStatus) {
+      onboardingFsm = createHubOnboardingController();
+      onboardingFsm.start();
+    } else if (opts?.applyDefaultPreset) {
+      await applyWorkspacePresetFlow(cleanMode === 'pro' ? 'claude-code-desktop' : 'starlight-dream', { switchTrack: true });
+    }
+    rebuildTrayMenu();
+    pushHubState(true);
+    return { ...buildFullSnapshot(), chosenMode: cleanMode };
   });
 
   ipcMain.handle('tools:mobile-config', async (e, patch = {}) => {

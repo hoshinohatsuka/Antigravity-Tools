@@ -93,6 +93,9 @@ contextBridge.exposeInMainWorld('toolsApi', {
   headpatHiveRole: (role) => ipcRenderer.invoke('tools:hive-headpat-role', role),
   saveOnboardingStatus: (status) => ipcRenderer.invoke('tools:onboarding-save', status),
   onboardingAction: (action, opts) => ipcRenderer.invoke('tools:onboarding-fsm', action, opts),
+  applyWorkspacePreset: (presetId, opts) => ipcRenderer.invoke('tools:workspace-preset-apply', presetId, opts),
+  restoreWorkspacePreset: () => ipcRenderer.invoke('tools:workspace-preset-restore'),
+  chooseProfileMode: (mode, opts) => ipcRenderer.invoke('tools:choose-profile-mode', mode, opts),
   subscribe: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('tools:state', handler);

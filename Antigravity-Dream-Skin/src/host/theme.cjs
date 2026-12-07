@@ -204,7 +204,8 @@ async function installTheme(config){
  html.agy-dream-active-v2.agy-wallpaper-on :is([data-agy-dream-root],.agy-sheet) { --background:transparent!important; }
  html.agy-dream-active-v2.agy-wallpaper-on :is(.agy-sheet,[data-agy-dream-welcome],[data-testid="conversation-view"],[role="main"],main,.bg-background) { background-color:transparent!important;background-image:none!important;backdrop-filter:none!important; }
  html.agy-dream-active-v2.agy-wallpaper-on .agy-sheet :is([class*="bg-background"],[class*="backdrop-blur"]):not(.surface-composer,[data-testid="agent-input-box"],[data-agy-dream-card],[data-agy-dream-segment],[data-agy-tools-ui]) { background-color:transparent!important;backdrop-filter:none!important; }
- html.agy-dream-active-v2 [data-agy-dream-protect] { background-color:var(--agy-dream-old-bg)!important;backdrop-filter:none!important; }
+ html.agy-dream-active-v2.agy-wallpaper-on [data-agy-dream-protect] { background-color:var(--agy-dream-old-bg)!important; }
+ html.agy-dream-active-v2 [data-agy-dream-protect] { backdrop-filter:none!important; }
  html.agy-dream-active-v2 [data-agy-dream-card] { background-color:var(--agy-dream-card-bg)!important;backdrop-filter:var(--agy-composer-blur,none)!important;border-radius:12px; }
  html.agy-dream-active-v2 [data-agy-dream-chrome] { background-color:var(--agy-dream-chrome-bg)!important;backdrop-filter:var(--agy-chrome-blur,none)!important; }
  html.agy-dream-active-v2 :is(.bg-sidebar,aside,[role=navigation],[data-testid="conversation-list-sidebar"]) {background-color:var(--agy-ui-surface)!important;backdrop-filter:var(--agy-chrome-blur,none)!important;background-image:var(--agy-ui-sidebar-bg-img,none)!important;border-color:var(--agy-ui-border,#ae8eda38)!important;}
@@ -466,9 +467,13 @@ async function installTheme(config){
  .agy-fork-turn-btn {display:inline-flex;align-items:center;gap:4px;margin:4px 0 0 8px;padding:2px 8px;border-radius:999px;border:1px solid rgba(139,92,246,0.36);background:rgba(19,16,32,0.78);color:#ddd6fe;font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;transition:transform 120ms ease,background 120ms ease;}
  .agy-fork-turn-btn:hover {transform:translateY(-1px);background:rgba(109,40,217,0.88);color:#fff;}
  html[data-agy-tools-theme="light"] .agy-fork-turn-btn {background:rgba(245,243,255,0.94);color:#5b21b6;border-color:rgba(124,58,237,0.28);}
- #agy-compact-preview-bar {position:fixed;right:24px;bottom:20px;z-index:2147482320;display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:999px;background:rgba(19,16,32,0.9);color:#f3ecff;border:1px solid rgba(167,139,250,0.42);box-shadow:0 8px 22px rgba(0,0,0,0.32);font-size:11.5px;font-weight:700;}
+ #agy-compact-preview-bar {position:fixed;right:14px;top:44px;bottom:auto;z-index:2147482320;display:inline-flex;align-items:center;gap:6px;padding:3px 6px;border-radius:999px;background:rgba(19,16,32,0.9);color:#f3ecff;border:1px solid rgba(167,139,250,0.42);box-shadow:0 8px 22px rgba(0,0,0,0.32);font-size:11px;font-weight:700;}
  html[data-agy-tools-theme="light"] #agy-compact-preview-bar {background:rgba(255,255,255,0.95);color:#3b0764;border-color:rgba(124,58,237,0.3);}
  #agy-compact-preview-bar button {border:none;border-radius:999px;padding:3px 9px;background:rgba(139,92,246,0.85);color:#fff;font-size:11px;font-weight:700;cursor:pointer;}
+ html[data-agy-workspace-preset="claude-code-desktop"] #agy-compact-preview-bar {background:var(--cc-surface,#30302e);color:var(--cc-ink,#eceae4);border-color:var(--cc-border,#3d3c38);box-shadow:0 4px 14px rgba(0,0,0,0.16);border-radius:10px;}
+ html[data-agy-workspace-preset="claude-code-desktop"] #agy-compact-preview-bar button {background:var(--cc-accent,#d97757);color:#fff;border-radius:7px;}
+ html[data-agy-workspace-preset="linear-cursor-minimal"] #agy-compact-preview-bar {background:var(--lin-surface,#181a20);color:var(--lin-ink,#eaecef);border-color:var(--lin-border,#262934);box-shadow:0 4px 14px rgba(0,0,0,0.22);border-radius:8px;}
+ html[data-agy-workspace-preset="linear-cursor-minimal"] #agy-compact-preview-bar button {background:var(--lin-accent,#5e6ad2);color:#fff;border-radius:6px;}
  `;
 
  const protect=".monaco-editor,.cm-editor,.xterm,.integrated-terminal,textarea,pre,code,[contenteditable=true],[role=dialog],[role=menu],[role=listbox],[role=article],.prose,.markdown-body";
@@ -1099,6 +1104,49 @@ async function installTheme(config){
   const bar=getByIdSafe("agy-compact-preview-bar");
   if(bar)bar.remove();
  }
+ function removeWorkspacePresetMarks(){
+  restoreTrackedAttr(document.documentElement,"data-agy-workspace-preset");
+  for(const el of qAllSafe(document,"[data-agy-cc-role]"))restoreTrackedAttr(el,"data-agy-cc-role");
+ }
+ function syncWorkspacePresetDom(scopeRoot){
+  const presetId=config.skinEnabled!==false&&typeof config.activeWorkspacePreset==="string"?config.activeWorkspacePreset.trim():"";
+  if(!presetId){
+   removeWorkspacePresetMarks();
+   return;
+  }
+  setTrackedAttr(document.documentElement,"data-agy-workspace-preset",presetId);
+  const structured=presetId==="claude-code-desktop"||presetId==="linear-cursor-minimal";
+  if(!structured){
+   for(const el of qAllSafe(document,"[data-agy-cc-role]"))restoreTrackedAttr(el,"data-agy-cc-role");
+   return;
+  }
+  if(root&&root.isConnected&&!hasClosest(root,"[data-agy-tools-ui]"))setTrackedAttr(root,"data-agy-cc-role","main");
+  for(const el of qAllSafe(document,'aside,nav,[role="navigation"],[data-testid="conversation-list-sidebar"],[data-testid*="sidebar"]')){
+   if(!el||hasClosest(el,"#agy-dream-wallpaper-v2,[data-agy-tools-ui]"))continue;
+   const r=el.getBoundingClientRect();
+   if((r.width>0&&r.width<innerWidth*0.45&&r.height>innerHeight*0.35)||String(el.getAttribute?.("data-testid")||"").includes("sidebar")){
+    setTrackedAttr(el,"data-agy-cc-role","sidebar");
+   }
+  }
+  const scope=scopeRoot||document.querySelector(".agy-sheet")||root;
+  const turns=collectTurnNodes(scope);
+  for(const t of turns){
+   if(!t.el||!t.el.isConnected)continue;
+   setTrackedAttr(t.el,"data-agy-cc-role",t.role==="user"?"turn-user":"turn-assistant");
+   if(t.role==="assistant"){
+    for(const tc of qAllSafe(t.el,'details,[data-testid*="tool"],[data-testid*="diff"],[class*="tool-call"],[class*="toolCall"]')){
+     if(!tc||hasClosest(tc,".monaco-editor,.cm-editor,.xterm,[data-agy-tools-ui]"))continue;
+     setTrackedAttr(tc,"data-agy-cc-role","tool-card");
+    }
+   }
+  }
+  const comp=document.querySelector('[data-testid="agent-input-box"],.surface-composer');
+  if(comp&&!hasClosest(comp,"[data-agy-tools-ui]")){
+   setTrackedAttr(comp,"data-agy-cc-role","composer");
+   const sb=comp.querySelector('button[data-testid*="send"],button[aria-label*="Send"],button[aria-label*="发送"],button[type="submit"],.composer-send-btn');
+   if(sb)setTrackedAttr(sb,"data-agy-cc-role","send-btn");
+  }
+ }
  function syncEnhancedCompact(){
   if(config.skinEnabled===false||config.enhancedCompactEnabled!==true){
    removeEnhancedCompact();
@@ -1108,17 +1156,16 @@ async function installTheme(config){
   const bar=document.createElement("div");
   bar.id="agy-compact-preview-bar";
   bar.setAttribute("data-agy-tools-ui","1");
-  const lbl=document.createElement("span");
-  lbl.textContent="工作流 · /compact";
   const btn=document.createElement("button");
   btn.type="button";
-  btn.textContent="⚗️ 一键注入结构化 /compact";
+  btn.textContent="⚗️ 压缩 /compact";
+  btn.title="一键注入结构化 /compact 省流压缩提示";
   btn.addEventListener("click",(e)=>{
    e.stopPropagation();
    injectEnhancedCompact();
    emitHostAction({type:"enhanced-compact",turns:extractConversation()});
   });
-  bar.append(lbl,btn);
+  bar.append(btn);
   document.body?.appendChild(bar);
  }
  function clearHasMarks(){
@@ -2834,6 +2881,7 @@ async function installTheme(config){
   syncTimelineRail(area.scope);
   syncComposerQuickBtn(anchorRect);
   syncWelcomeCards(area.scope);
+  syncWorkspacePresetDom(area.scope);
   if(observer&&typeof observer.takeRecords==="function")observer.takeRecords();
  }
 
@@ -2950,6 +2998,7 @@ async function installTheme(config){
    syncWillowShortModelPill();
    syncForkChatButtons(area.scope);
    syncEnhancedCompact();
+   syncWorkspacePresetDom(area.scope);
    applyTranslations(transChanged);
    syncGlowTarget();
    syncComposerDrag();
@@ -3023,6 +3072,7 @@ async function installTheme(config){
   restoreWillowShortModelPill();
   removeForkChatButtons();
   removeEnhancedCompact();
+  removeWorkspacePresetMarks();
   clearHasMarks();
   removeAtmosphere();
   removeShaderField();
@@ -3101,7 +3151,7 @@ async function installTheme(config){
   document.addEventListener("click",docPopClickHandler);
  }
  resize=new ResizeObserver(schedule);resize.observe(root);
- const status=()=>({applied:active&&root.isConnected&&layer.isConnected&&style.isConnected,dark,videoEndedSeq,mediaFallbackKey,loadedFontKey,cssThemesKey:cachedCssThemesKey,hasRulesCount:cachedHasRules.length,performanceGuardEnabled:Boolean(config.performanceGuardEnabled),fontEnabled:Boolean(config.fontEnabled),translationLang:config.translationEnabled?config.translationLang:"off",translatedNodes:savedTextNodes.size,protected:cachedProtectedCount,surfaces:cachedSurfacesCount,trackedChanges:trackedCount(),pane:!!document.querySelector(".agy-sheet"),composerGlowEnabled:Boolean(config.composerGlowEnabled),composerDragEnabled:config.composerDragEnabled!==false,composerOffsetY,atmosphere:atmoMode,welcomeCardsEnabled:Boolean(config.welcomeCardsEnabled),hiveHomeEmblemEnabled:Boolean(config.hiveHomeEmblemEnabled),hiveNightLampEnabled:Boolean(config.hiveNightLampEnabled),hiveCodeFoldEnabled:Boolean(config.hiveCodeFoldEnabled),willowShortModelPillEnabled:Boolean(config.willowShortModelPillEnabled),forkChatEnabled:Boolean(config.forkChatEnabled),enhancedCompactEnabled:Boolean(config.enhancedCompactEnabled),composerRect:getComposerRect(),build:(String(navigator.userAgent||"").match(/Antigravity\/[\d.]+/)||[null])[0]});
+ const status=()=>({applied:active&&root.isConnected&&layer.isConnected&&style.isConnected,dark,videoEndedSeq,mediaFallbackKey,loadedFontKey,cssThemesKey:cachedCssThemesKey,hasRulesCount:cachedHasRules.length,performanceGuardEnabled:Boolean(config.performanceGuardEnabled),fontEnabled:Boolean(config.fontEnabled),translationLang:config.translationEnabled?config.translationLang:"off",translatedNodes:savedTextNodes.size,protected:cachedProtectedCount,surfaces:cachedSurfacesCount,trackedChanges:trackedCount(),pane:!!document.querySelector(".agy-sheet"),composerGlowEnabled:Boolean(config.composerGlowEnabled),composerDragEnabled:config.composerDragEnabled!==false,composerOffsetY,atmosphere:atmoMode,welcomeCardsEnabled:Boolean(config.welcomeCardsEnabled),hiveHomeEmblemEnabled:Boolean(config.hiveHomeEmblemEnabled),hiveNightLampEnabled:Boolean(config.hiveNightLampEnabled),hiveCodeFoldEnabled:Boolean(config.hiveCodeFoldEnabled),willowShortModelPillEnabled:Boolean(config.willowShortModelPillEnabled),forkChatEnabled:Boolean(config.forkChatEnabled),enhancedCompactEnabled:Boolean(config.enhancedCompactEnabled),activeWorkspacePreset:String(config.activeWorkspacePreset||""),composerRect:getComposerRect(),build:(String(navigator.userAgent||"").match(/Antigravity\/[\d.]+/)||[null])[0]});
  window[key]={update,destroy,status,setComposerOffset,inspectComposer,prepareComposerSelection,insertPrompt,extractConversation,forkFromTurn,startNewChatAndSeed,injectEnhancedCompact,triggerEffect,showFortune,beginChunk,pushChunk,commitChunk,beginFontChunk,pushFontChunk,commitFontChunk,owner:config.owner};return status();
 }
 module.exports={installTheme,isNightLampWindow,shortenModelPillName};

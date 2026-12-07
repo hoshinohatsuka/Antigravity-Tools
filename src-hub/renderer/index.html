@@ -27,29 +27,36 @@
         </div>
       </div>
 
+      <div class="rail-track-bar" role="group" aria-label="主控台工作模式">
+        <button type="button" id="hub-mode-pro-btn" aria-pressed="false" title="专注编程与界面预设，自动收纳创意装饰菜单">⚡ 工程</button>
+        <button type="button" id="hub-mode-dream-btn" aria-pressed="true" title="保留全部壁纸、流光、双桌宠与次元实验室">✦ 二次元</button>
+      </div>
+
       <div class="rail-mode-bar">
         <div class="segmented compact-seg" role="group" aria-label="主控台主题">
           <button type="button" data-hub-theme-btn="light" aria-pressed="false">☀ 晨光</button>
           <button type="button" data-hub-theme-btn="dark" aria-pressed="true">🌙 星月</button>
         </div>
-        <button type="button" id="nav-compact-toggle" class="btn-sm" aria-pressed="false" title="在精简高频视图与全部 12 项功能视图间切换">精简</button>
+        <button type="button" id="nav-compact-toggle" class="btn-sm" aria-pressed="false" title="在精简高频视图与全部功能视图间切换">精简</button>
       </div>
 
       <div class="nav-list" role="tablist">
-        <div class="nav-group-label">外观美学</div>
-        <button class="nav-btn" data-tab="wallpaper" role="tab" aria-selected="true">🖼 壁纸与视频</button>
-        <button class="nav-btn" data-tab="colors" role="tab">🎨 UI 配色与主题</button>
-        <button class="nav-btn" data-tab="greetings" role="tab">💬 欢迎语定制</button>
+        <div class="nav-group-label">预设与工作流</div>
+        <button class="nav-btn" data-tab="presets" role="tab" aria-selected="false">🎯 界面预设</button>
+        <div class="nav-group-label" data-track-dream="1">外观美学</div>
+        <button class="nav-btn" data-tab="wallpaper" data-track-dream="1" role="tab" aria-selected="true">🖼 壁纸与视频</button>
+        <button class="nav-btn" data-tab="colors" data-track-dream="1" role="tab">🎨 UI 配色与主题</button>
+        <button class="nav-btn" data-tab="greetings" data-track-dream="1" role="tab">💬 欢迎语定制</button>
         <button class="nav-btn" data-tab="fonts" data-nav-secondary="1" role="tab">🔤 全局字体</button>
         <button class="nav-btn" data-tab="bettergravity" data-nav-secondary="1" role="tab">✨ BetterGravity 增强</button>
-        <button class="nav-btn" data-tab="widgets" data-nav-secondary="1" role="tab">🧩 17 槽位控件商店</button>
+        <button class="nav-btn" data-tab="widgets" data-track-dream="1" data-nav-secondary="1" role="tab">🧩 17 槽位控件商店</button>
         <div class="nav-group-label" data-nav-secondary="1">效率与翻译</div>
         <button class="nav-btn" data-tab="translation" data-nav-secondary="1" role="tab">🌐 全局翻译</button>
         <button class="nav-btn" data-tab="enhance" data-nav-secondary="1" role="tab">⚡ 会话增强</button>
         <button class="nav-btn" data-tab="context" data-nav-secondary="1" role="tab">📊 上下文与配额</button>
-        <div class="nav-group-label">双宠与次元</div>
-        <button class="nav-btn" data-tab="pets" role="tab">🐾 双桌宠管理</button>
-        <button class="nav-btn" data-tab="labs" role="tab">🌌 次元实验室</button>
+        <div class="nav-group-label" data-track-dream="1">双宠与次元</div>
+        <button class="nav-btn" data-tab="pets" data-track-dream="1" role="tab">🐾 双桌宠管理</button>
+        <button class="nav-btn" data-tab="labs" data-track-dream="1" role="tab">🌌 次元实验室</button>
         <div class="nav-group-label">系统</div>
         <button class="nav-btn" data-tab="system" role="tab">⚙ 连接与系统</button>
       </div>
@@ -68,6 +75,33 @@
     </nav>
 
     <section class="controls">
+      <!-- TAB 0: 预装界面预设 (Epoch 10) -->
+      <div class="tab-panel" data-panel="presets" hidden>
+        <div class="card">
+          <div class="row-between">
+            <h2>🎯 开箱即用界面预设</h2>
+            <span class="badge" id="preset-active-badge">自定义配置</span>
+          </div>
+          <p class="hint" id="preset-active-note">选择「Claude Code Desktop」或「Linear / Cursor Minimal」将自动静音壁纸、流光与双桌宠，专注于清晰代码对话；退出预设可随时无损还原原开关。</p>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
+            <button type="button" id="preset-restore-btn" class="btn-sm" hidden>↩ 恢复切换前装饰开关</button>
+          </div>
+        </div>
+
+        <div id="workspace-presets-grid" class="preset-showcase-grid"></div>
+
+        <div class="card">
+          <h2>⚡ 工程效率快捷入口</h2>
+          <p class="hint">纯 CDP 零侵入增强工作流，完整保留原生 Antigravity 编辑器、工具授权、MCP 与快捷键。</p>
+          <label class="toggle compact"><span>🌿 每轮对话旁显示 Fork Chat 分叉按钮</span><input type="checkbox" id="preset-quick-fork-toggle"></label>
+          <label class="toggle compact"><span>⚗️ 启用底部结构化 /compact 省流压缩条</span><input type="checkbox" id="preset-quick-compact-toggle"></label>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
+            <button type="button" id="preset-open-enhance-btn" class="btn-sm">⚡ 前往会话增强 / 定时任务</button>
+            <button type="button" id="preset-open-bg-btn" class="btn-sm">✨ BetterGravity 宽屏微调</button>
+          </div>
+        </div>
+      </div>
+
       <!-- TAB 1: 壁纸与视频 -->
       <div class="tab-panel" data-panel="wallpaper">
         <div class="card">
@@ -980,6 +1014,7 @@
             <button id="sys-disable-skin" class="btn">取消绑定并还原宿主</button>
             <button id="sys-restore-host" class="btn-primary" disabled>🔗 重新绑定并恢复上次配置</button>
             <button id="sys-replay-onboarding" type="button" class="btn">🎓 重播新手引导</button>
+            <button id="sys-reopen-mode-chooser" type="button" class="btn">🎛 切换首次模式向导</button>
             <button id="sys-quit" class="btn-danger">全部退出 Antigravity-tools</button>
           </div>
         </div>
@@ -1176,6 +1211,8 @@
           </div>
 
           <div class="mock-chat" id="mock-chat" hidden>
+            <div class="mock-user-bubble" id="mock-user-bubble">请帮我把当前上下文重构并切出独立分析分支。</div>
+            <div class="mock-tool-chip" id="mock-tool-chip"><span>▸ Read workspace-presets.cjs · Patch theme.cjs</span><span>0.4s</span></div>
             <div class="mock-bubble" id="mock-reading-card">
               <strong>Antigravity</strong>
               <p id="mock-chat-body">Wallpaper, UI colors, global fonts &amp; multi-language translation are active; editor &amp; terminal stay protected.</p>
@@ -1232,6 +1269,33 @@ export function greet(user: string) {
         <button type="button" id="conflict-copy" class="btn">📋 仅复制到剪贴板</button>
         <button type="button" id="conflict-append" class="btn-primary">➕ 追加到末尾</button>
         <button type="button" id="conflict-replace" class="btn-warn">🔁 覆盖原内容</button>
+      </div>
+    </div>
+  </div>
+  <!-- First-Run Dual-Track Mode Chooser Modal (Epoch 10) -->
+  <div class="modal-backdrop" id="first-run-mode-modal" hidden role="dialog" aria-modal="true" aria-labelledby="first-run-mode-title">
+    <div class="modal-card modal-wide">
+      <div class="row-between" style="margin-bottom:6px">
+        <span class="badge">初次使用向导</span>
+        <span class="hint" style="margin:0">随时可在左侧顶部一键切换</span>
+      </div>
+      <h3 id="first-run-mode-title">选择你的 Antigravity-tools 默认体验模式</h3>
+      <p class="hint" style="margin-bottom:12px">工程模式专注于 Claude Code Desktop 界面预设与分支编程效率；二次元模式保留全部动态壁纸、流光与双桌宠创意体验。</p>
+      <div class="first-run-grid">
+        <button type="button" id="first-run-choose-pro" class="first-run-option recommended">
+          <div class="row-between">
+            <strong>⚡ 专注工程模式 (Pro)</strong>
+            <span class="badge gif">推荐编程</span>
+          </div>
+          <small>一键启用 Claude Code Desktop 暖色专注界面，自动关闭壁纸/彩光/桌宠，直达界面预设、Fork 分叉与上下文工具。</small>
+        </button>
+        <button type="button" id="first-run-choose-dream" class="first-run-option">
+          <div class="row-between">
+            <strong>✦ 星梦二次元模式 (Dream)</strong>
+            <span class="badge">创意全开</span>
+          </div>
+          <small>启用流式动图/视频壁纸、Google 四色输入框流光、星语猫娘 + 哈基米双桌宠与次元实验室全套创意特效。</small>
+        </button>
       </div>
     </div>
   </div>

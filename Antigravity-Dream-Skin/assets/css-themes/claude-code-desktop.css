@@ -1,0 +1,223 @@
+/**
+ * @name        Claude Code Desktop
+ * @description Warm Alabaster & Warm Charcoal editorial IDE preset inspired by Claude Code Desktop. Pure CSS tokens + structural markers, zero relational selectors.
+ * @author      Antigravity-tools
+ * @version     1.0.0
+ * @source      builtin:claude-code-desktop
+ */
+
+/* ==========================================================================
+   1. Warm Charcoal Dark Palette (Default Root) & Warm Alabaster Light Palette
+   ========================================================================== */
+:root,
+:root[data-agy-tools-theme="dark"],
+:root[data-agy-workspace-preset="claude-code-desktop"] {
+  --cc-bg: #262624;
+  --cc-sidebar: #1f1e1d;
+  --cc-surface: #30302e;
+  --cc-surface-hover: #383734;
+  --cc-user-card: #333330;
+  --cc-composer-bg: #2e2e2b;
+  --cc-border: #3d3c38;
+  --cc-border-subtle: rgba(236, 234, 228, 0.08);
+  --cc-ink: #eceae4;
+  --cc-ink-muted: #a3a097;
+  --cc-accent: #d97757;
+  --cc-accent-hover: #e38769;
+  --cc-accent-fg: #ffffff;
+  --cc-code-bg: #1b1b19;
+  --cc-diff-add-bg: rgba(46, 160, 67, 0.16);
+  --cc-diff-add-ink: #7ee787;
+  --cc-diff-del-bg: rgba(248, 81, 73, 0.16);
+  --cc-diff-del-ink: #ffa198;
+  --cc-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.24);
+  --cc-measure: 780px;
+
+  --background: var(--cc-bg) !important;
+  --foreground: var(--cc-ink) !important;
+  --primary: var(--cc-accent) !important;
+  --primary-foreground: var(--cc-accent-fg) !important;
+  --secondary: var(--cc-surface) !important;
+  --secondary-foreground: var(--cc-ink) !important;
+  --muted: var(--cc-surface) !important;
+  --muted-foreground: var(--cc-ink-muted) !important;
+  --border: var(--cc-border) !important;
+  --card: var(--cc-surface) !important;
+  --card-foreground: var(--cc-ink) !important;
+}
+
+:root[data-agy-tools-theme="light"][data-agy-workspace-preset="claude-code-desktop"],
+:root[data-agy-tools-theme="light"] {
+  --cc-bg: #faf9f5;
+  --cc-sidebar: #f5f4ef;
+  --cc-surface: #ffffff;
+  --cc-surface-hover: #f2f0e8;
+  --cc-user-card: #f0eee6;
+  --cc-composer-bg: #ffffff;
+  --cc-border: #e5e4df;
+  --cc-border-subtle: rgba(31, 30, 29, 0.07);
+  --cc-ink: #1f1e1d;
+  --cc-ink-muted: #6b6964;
+  --cc-accent: #d97757;
+  --cc-accent-hover: #c66647;
+  --cc-accent-fg: #ffffff;
+  --cc-code-bg: #f3f1ea;
+  --cc-diff-add-bg: #e6f4ea;
+  --cc-diff-add-ink: #1e6b3a;
+  --cc-diff-del-bg: #fce8e6;
+  --cc-diff-del-ink: #a52822;
+  --cc-shadow: 0 8px 24px rgba(31, 30, 29, 0.08), 0 1px 3px rgba(31, 30, 29, 0.05);
+}
+
+/* ==========================================================================
+   2. Canvas & Sidebar Surface Alignment
+   ========================================================================== */
+html[data-agy-workspace-preset="claude-code-desktop"],
+html[data-agy-workspace-preset="claude-code-desktop"] body {
+  background-color: var(--cc-bg) !important;
+  color: var(--cc-ink) !important;
+}
+
+[data-agy-cc-role="sidebar"],
+aside[data-agy-cc-role="sidebar"],
+nav[data-agy-cc-role="sidebar"],
+html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-agy-dream-chrome] {
+  background: var(--cc-sidebar) !important;
+  background-color: var(--cc-sidebar) !important;
+  background-image: none !important;
+  border-right: 1px solid var(--cc-border) !important;
+  color: var(--cc-ink) !important;
+  backdrop-filter: none !important;
+  --agy-ui-surface: var(--cc-sidebar);
+  --agy-ui-sidebar-bg-img: none;
+}
+
+html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] .nav-pill.active,
+html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar"] [aria-selected="true"] {
+  background: var(--cc-surface-hover) !important;
+  background-image: none !important;
+  color: var(--cc-ink) !important;
+  box-shadow: none !important;
+}
+
+[data-agy-cc-role="main"] {
+  background-color: var(--cc-bg) !important;
+  color: var(--cc-ink) !important;
+}
+
+/* ==========================================================================
+   3. Centered Editorial Conversation Column (780px) & Turn Contrast
+   ========================================================================== */
+[data-agy-cc-role="turn-user"],
+[data-agy-cc-role="turn-assistant"],
+[data-message-author-role="user"],
+[data-message-author-role="assistant"] {
+  max-width: var(--cc-measure) !important;
+  width: 100% !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  box-sizing: border-box !important;
+}
+
+[data-agy-cc-role="turn-user"],
+[data-message-author-role="user"] {
+  background-color: var(--cc-user-card) !important;
+  border: 1px solid var(--cc-border) !important;
+  border-radius: 14px !important;
+  padding: 12px 16px !important;
+  color: var(--cc-ink) !important;
+  box-shadow: none !important;
+}
+
+[data-agy-cc-role="turn-assistant"],
+[data-message-author-role="assistant"] {
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 10px 4px !important;
+  color: var(--cc-ink) !important;
+  box-shadow: none !important;
+}
+
+[data-agy-cc-role="turn-assistant"] .markdown-body,
+[data-message-author-role="assistant"] .markdown-body {
+  line-height: 1.68 !important;
+  color: var(--cc-ink) !important;
+}
+
+/* ==========================================================================
+   4. Compact Tool-Call & Diff Collapsible Chips
+   ========================================================================== */
+[data-agy-cc-role="tool-card"] {
+  background-color: var(--cc-surface) !important;
+  border: 1px solid var(--cc-border) !important;
+  border-radius: 8px !important;
+  padding: 6px 10px !important;
+  margin: 6px 0 !important;
+  color: var(--cc-ink-muted) !important;
+  font-size: 12.5px !important;
+  box-shadow: none !important;
+}
+
+/* ==========================================================================
+   5. Elevated 16px Composer & Terracotta Primary Action
+   ========================================================================== */
+[data-agy-cc-role="composer"],
+[data-testid="agent-input-box"],
+.surface-composer {
+  max-width: var(--cc-measure) !important;
+  background-color: var(--cc-composer-bg) !important;
+  border: 1px solid var(--cc-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--cc-shadow) !important;
+  backdrop-filter: none !important;
+}
+
+[data-agy-cc-role="composer"] textarea,
+[data-testid="agent-input-box"] textarea,
+html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] textarea {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--cc-ink) !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] .markdown-body code,
+html[data-agy-workspace-preset="claude-code-desktop"] code[data-agy-dream-protect] {
+  background-color: var(--cc-code-bg) !important;
+  color: var(--cc-ink) !important;
+  padding: 1px 5px !important;
+  border-radius: 4px !important;
+}
+
+[data-agy-cc-role="send-btn"] {
+  background-color: var(--cc-accent) !important;
+  color: var(--cc-accent-fg) !important;
+  border-color: var(--cc-accent) !important;
+  border-radius: 999px !important;
+}
+
+[data-agy-cc-role="send-btn"]:hover {
+  background-color: var(--cc-accent-hover) !important;
+}
+
+/* Fork button subtle restraint in Claude Code mode */
+html[data-agy-workspace-preset="claude-code-desktop"] .agy-fork-turn-btn {
+  background: var(--cc-surface) !important;
+  border: 1px solid var(--cc-border) !important;
+  color: var(--cc-ink-muted) !important;
+  border-radius: 7px !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] .agy-fork-turn-btn:hover {
+  color: var(--cc-ink) !important;
+  border-color: var(--cc-accent) !important;
+}
+
+/* Protected code/terminal containers remain strictly untouched */
+.monaco-editor,
+.cm-editor,
+.xterm,
+.integrated-terminal {
+  backdrop-filter: none !important;
+}

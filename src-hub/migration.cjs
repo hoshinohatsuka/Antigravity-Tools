@@ -4,6 +4,7 @@ const path = require('node:path');
 const { readJson, writeJson, bool } = require('../shared/storage.cjs');
 const { NATIVE_WIDGET_SLOTS, sanitizeWidgetSlots } = require('../Antigravity-Dream-Skin/src/domain/widget-store.cjs');
 const { ALLOWED_EASTER_EGG_IDS } = require('../Antigravity-Dream-Skin/src/host/easter-eggs-runtime.cjs');
+const { isValidWorkspacePresetId, sanitizePrePresetSnapshot } = require('../shared/workspace-presets.cjs');
 
 const DEFAULT_HUB_CONFIG = {
   skinEnabled: false,
@@ -11,6 +12,10 @@ const DEFAULT_HUB_CONFIG = {
   hachimiPetEnabled: true,
   hachimiShellMode: 'electron',
   activeTab: 'wallpaper',
+  hubProfileMode: 'dream',
+  firstRunModeChosen: false,
+  activeWorkspacePreset: '',
+  prePresetSnapshot: null,
   autoOpenHubOnLaunch: true,
   hostDetached: false,
   lastHostProfile: null,
@@ -129,6 +134,7 @@ function sanitizeHostProfile(input) {
   skin.hiveLightCrystalMode = ['off', 'liquid', 'prism', 'depth'].includes(rawSkin.hiveLightCrystalMode) ? rawSkin.hiveLightCrystalMode : 'off';
   skin.hiveStartupStyle = ['starlight-sketch', 'quick-flash', 'custom-video'].includes(rawSkin.hiveStartupStyle) ? rawSkin.hiveStartupStyle : 'starlight-sketch';
   skin.hiveStartupVideoPath = typeof rawSkin.hiveStartupVideoPath === 'string' ? rawSkin.hiveStartupVideoPath.trim().slice(0, 512) : '';
+  skin.activeWorkspacePreset = isValidWorkspacePresetId(rawSkin.activeWorkspacePreset) ? rawSkin.activeWorkspacePreset.trim() : '';
   skin.composerDragEnabled = bool(rawSkin.composerDragEnabled, true);
   skin.composerOffsetY = Number.isFinite(Number(rawSkin.composerOffsetY)) ? Math.max(0, Math.min(1200, Math.round(Number(rawSkin.composerOffsetY)))) : 0;
 
@@ -262,6 +268,7 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
     : (p.skin.hiveLightCrystalMode || 'off');
   skinPatch.hiveStartupStyle = p.skin.hiveStartupStyle || 'starlight-sketch';
   skinPatch.hiveStartupVideoPath = curSkin.hiveStartupVideoPath || p.skin.hiveStartupVideoPath || '';
+  skinPatch.activeWorkspacePreset = curSkin.activeWorkspacePreset || p.skin.activeWorkspacePreset || '';
   skinPatch.composerDragEnabled = p.skin.composerDragEnabled !== false;
   skinPatch.composerOffsetY = curSkin.composerOffsetY || p.skin.composerOffsetY || 0;
 
@@ -280,17 +287,22 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
 }
 
 function sanitizeHubConfig(input = {}) {
-  const tabs = new Set(['wallpaper', 'colors', 'widgets', 'bettergravity', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']);
+  const tabs = new Set(['presets', 'wallpaper', 'colors', 'widgets', 'bettergravity', 'greetings', 'fonts', 'translation', 'enhance', 'labs', 'context', 'pets', 'system']);
   const rawPort = Number.parseInt(String(input.mobileBridgePort ?? ''), 10);
   const mobileBridgePort = Number.isFinite(rawPort) && rawPort >= 1024 && rawPort <= 65535
     ? rawPort
     : DEFAULT_HUB_CONFIG.mobileBridgePort;
+  const rawPreset = typeof input.activeWorkspacePreset === 'string' ? input.activeWorkspacePreset.trim() : '';
   return {
     skinEnabled: bool(input.skinEnabled, DEFAULT_HUB_CONFIG.skinEnabled),
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),
     hachimiPetEnabled: bool(input.hachimiPetEnabled, DEFAULT_HUB_CONFIG.hachimiPetEnabled),
     hachimiShellMode: input.hachimiShellMode === 'webview2' ? 'webview2' : 'electron',
     activeTab: tabs.has(input.activeTab) ? input.activeTab : DEFAULT_HUB_CONFIG.activeTab,
+    hubProfileMode: input.hubProfileMode === 'pro' ? 'pro' : 'dream',
+    firstRunModeChosen: bool(input.firstRunModeChosen, DEFAULT_HUB_CONFIG.firstRunModeChosen),
+    activeWorkspacePreset: isValidWorkspacePresetId(rawPreset) ? rawPreset : '',
+    prePresetSnapshot: sanitizePrePresetSnapshot(input.prePresetSnapshot),
     autoOpenHubOnLaunch: bool(input.autoOpenHubOnLaunch, DEFAULT_HUB_CONFIG.autoOpenHubOnLaunch),
     hostDetached: bool(input.hostDetached, DEFAULT_HUB_CONFIG.hostDetached),
     lastHostProfile: sanitizeHostProfile(input.lastHostProfile),
@@ -310,7 +322,16 @@ function sanitizeHubConfig(input = {}) {
 }
 
 function readHubConfig(hubSettingsPath) {
-  return sanitizeHubConfig(readJson(hubSettingsPath, DEFAULT_HUB_CONFIG));
+  if (fs.existsSync(hubSettingsPath)) {
+    const raw = readJson(hubSettingsPath, null);
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      if (!Object.prototype.hasOwnProperty.call(raw, 'firstRunModeChosen')) {
+        return sanitizeHubConfig({ ...raw, firstRunModeChosen: true });
+      }
+      return sanitizeHubConfig(raw);
+    }
+  }
+  return sanitizeHubConfig(DEFAULT_HUB_CONFIG);
 }
 
 function updateHubConfig(patch, hubSettingsPath) {
@@ -391,6 +412,7 @@ function ensureToolsDataDir(options = {}) {
         skinEnabled: Boolean(skinData.enabled),
         catPetEnabled: true,
         hachimiPetEnabled: true,
+        firstRunModeChosen: migratedFrom.length > 0,
       }));
     }
 

@@ -466,6 +466,7 @@ class HostController {
         settings.fontEnabled ||
         (settings.translationEnabled && settings.translationLang && settings.translationLang !== "off") ||
         (Array.isArray(settings.activeCssThemes) && settings.activeCssThemes.length > 0) ||
+        Boolean(settings.activeWorkspacePreset) ||
         hasNonNativeWidget ||
         wantsEpoch3 ||
         settings.willowMaxWidthEnabled ||

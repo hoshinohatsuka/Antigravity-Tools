@@ -693,6 +693,7 @@ const DEFAULT_SETTINGS = {
   translationTranslateAttrs: true,
   translationCustomGlossary: "",
   activeCssThemes: [],
+  activeWorkspacePreset: "",
   widgetSlots: { ...NATIVE_WIDGET_SLOTS },
   activeThemePackId: "",
   performanceGuardEnabled: false,
@@ -961,6 +962,9 @@ class DreamSkinSettings {
         : "Puck",
       hiveStartupStyle: HIVE_STARTUP_STYLE_IDS.includes(v.hiveStartupStyle) ? v.hiveStartupStyle : "starlight-sketch",
       hiveStartupVideoPath: typeof v.hiveStartupVideoPath === "string" ? v.hiveStartupVideoPath.trim().slice(0, 512) : "",
+      activeWorkspacePreset: ["", "claude-code-desktop", "linear-cursor-minimal", "catppuccin-dev-pro", "starlight-dream"].includes(String(v.activeWorkspacePreset || "").trim())
+        ? String(v.activeWorkspacePreset || "").trim()
+        : "",
       protectEditor: true,
       protectTerminal: true,
     };

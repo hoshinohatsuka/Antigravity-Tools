@@ -27,6 +27,7 @@
   let perfAsarBoxesInitialized = false;
   let lastHiveProgressSig = '';
   let lastSchedTasksSig = '';
+  let lastWorkspacePresetsSig = '';
   let selectedTriviewRole = 'neon';
   let previewAtmoRaf = 0;
   let previewAtmoMode = 'off';
@@ -222,6 +223,11 @@
 
   function applyHubThemeAndAccent(data) {
     const hub = data?.hub || {};
+    const profileMode = hub.hubProfileMode === 'pro' ? 'pro' : 'dream';
+    document.body.dataset.hubMode = profileMode;
+    if ($('hub-mode-pro-btn')) $('hub-mode-pro-btn').setAttribute('aria-pressed', String(profileMode === 'pro'));
+    if ($('hub-mode-dream-btn')) $('hub-mode-dream-btn').setAttribute('aria-pressed', String(profileMode === 'dream'));
+
     const themeMode = hub.hubTheme === 'light' ? 'light' : 'dark';
     const isLight = themeMode === 'light';
     document.documentElement.dataset.hubTheme = themeMode;
@@ -237,10 +243,16 @@
       compactBtn.textContent = compact ? '全部' : '精简';
     }
     const s = data?.skin?.settings || {};
+    const activeWp = String(s.activeWorkspacePreset || hub.activeWorkspacePreset || '');
+    const presetAccentMap = {
+      'claude-code-desktop': '#d97757',
+      'linear-cursor-minimal': '#5e6ad2',
+      'catppuccin-dev-pro': isLight ? '#8839ef' : '#cba6f7',
+    };
     const pal = s.uiColorCustomEnabled
       ? (isLight ? s.uiPalettes?.light : s.uiPalettes?.dark)
       : data?.skin?.presets?.[s.uiPreset]?.[isLight ? 'light' : 'dark'] || data?.skin?.presets?.['dream-violet']?.[isLight ? 'light' : 'dark'];
-    const baseHex = pal?.accentColor || data?.skin?.presets?.[s.uiPreset]?.swatch || '#a78bfa';
+    const baseHex = presetAccentMap[activeWp] || pal?.accentColor || data?.skin?.presets?.[s.uiPreset]?.swatch || '#a78bfa';
     const tok = computeHubAccentTokens(baseHex, isLight);
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty('--accent', tok.accent);
@@ -1314,39 +1326,63 @@
     $('preview-scrim').style.background = `rgba(18,13,30,${((s.scrim ?? 12) / 100).toFixed(2)})`;
     syncPreviewAtmo(wallVisible ? (s.wallpaperAtmosphere || 'off') : 'off');
 
-    // Palette preview
-    const pal = s.uiColorCustomEnabled
-      ? (previewTheme === 'dark' ? s.uiPalettes.dark : s.uiPalettes.light)
-      : (previewTheme === 'dark' ? skin.presets['dream-violet'].dark : skin.presets['dream-violet'].light);
-    const sA = Number(pal.sidebarAlpha ?? 96);
-    const cA = Number(pal.composerAlpha ?? 72);
-    const rA = Number(pal.readingAlpha ?? 78);
-    const vA = Number(pal.workspaceVeilAlpha ?? 0);
+    // Palette preview (workspace preset aware)
+    const activePresetId = String(s.activeWorkspacePreset || data.hub?.activeWorkspacePreset || '');
+    mockApp.dataset.preset = activePresetId;
+    const wpList = Array.isArray(data.workspacePresets) ? data.workspacePresets : [];
+    const activeWpObj = wpList.find((p) => p.id === activePresetId);
+    const isClaudeOrLinear = activePresetId === 'claude-code-desktop' || activePresetId === 'linear-cursor-minimal';
+    if ($('mock-user-bubble')) $('mock-user-bubble').hidden = !isClaudeOrLinear;
+    if ($('mock-tool-chip')) $('mock-tool-chip').hidden = !isClaudeOrLinear;
 
-    if ($('preview-veil')) {
-      if (vA <= 0 || !wallVisible) {
-        $('preview-veil').style.background = 'none';
-      } else {
-        const edge = hexToRgba(pal.workspaceBg, Math.min(60, vA));
-        const mid = hexToRgba(pal.workspaceBg, Math.max(2, Math.round(vA * 0.58)));
-        $('preview-veil').style.background = `radial-gradient(ellipse 88% 76% at 50% 45%, ${mid}, ${edge})`;
-      }
-    }
-
-    mockApp.style.setProperty('--p-sidebar', hexToRgba(pal.sidebarBg, sA));
-    mockApp.style.setProperty('--p-sidebar-blur', sA <= 0 ? 'none' : 'blur(14px)');
-    mockApp.style.setProperty('--p-workspace', (wallVisible && skin.previewUrl) ? 'transparent' : pal.workspaceBg);
-    mockApp.style.setProperty('--p-composer', hexToRgba(pal.composerBg, cA));
-    mockApp.style.setProperty('--p-composer-blur', cA <= 0 ? 'none' : 'blur(18px)');
-    mockApp.style.setProperty('--p-reading', (s.outputMode === 'glass' && rA > 0) ? hexToRgba(pal.readingBg, rA) : 'transparent');
-    mockApp.style.setProperty('--p-reading-blur', (s.outputMode === 'glass' && rA > 0) ? 'blur(14px)' : 'none');
-    mockApp.style.setProperty('--p-accent', pal.accentColor);
-    mockApp.style.setProperty('--p-selected', hexToRgba(pal.accentColor, 0.25));
-    mockApp.style.setProperty('--p-border', hexToRgba(pal.accentColor, 0.3));
-    if (s.uiColorCustomEnabled && pal.textColorEnabled && pal.textColor) {
-      mockApp.style.color = pal.textColor;
+    if (activeWpObj && activeWpObj.autoClean && activeWpObj.swatches) {
+      const sw = previewTheme === 'dark' ? activeWpObj.swatches.dark : activeWpObj.swatches.light;
+      mockApp.style.setProperty('--p-sidebar', sw.sidebar);
+      mockApp.style.setProperty('--p-sidebar-blur', 'none');
+      mockApp.style.setProperty('--p-workspace', sw.bg);
+      mockApp.style.setProperty('--p-composer', sw.card);
+      mockApp.style.setProperty('--p-composer-blur', 'none');
+      mockApp.style.setProperty('--p-reading', 'transparent');
+      mockApp.style.setProperty('--p-reading-blur', 'none');
+      mockApp.style.setProperty('--p-accent', sw.accent);
+      mockApp.style.setProperty('--p-selected', hexToRgba(sw.accent, 0.2));
+      mockApp.style.setProperty('--p-border', hexToRgba(sw.accent, 0.32));
+      mockApp.style.color = sw.ink || '';
+      if ($('preview-veil')) $('preview-veil').style.background = 'none';
     } else {
-      mockApp.style.color = '';
+      const pal = s.uiColorCustomEnabled
+        ? (previewTheme === 'dark' ? s.uiPalettes.dark : s.uiPalettes.light)
+        : (previewTheme === 'dark' ? skin.presets['dream-violet'].dark : skin.presets['dream-violet'].light);
+      const sA = Number(pal.sidebarAlpha ?? 96);
+      const cA = Number(pal.composerAlpha ?? 72);
+      const rA = Number(pal.readingAlpha ?? 78);
+      const vA = Number(pal.workspaceVeilAlpha ?? 0);
+
+      if ($('preview-veil')) {
+        if (vA <= 0 || !wallVisible) {
+          $('preview-veil').style.background = 'none';
+        } else {
+          const edge = hexToRgba(pal.workspaceBg, Math.min(60, vA));
+          const mid = hexToRgba(pal.workspaceBg, Math.max(2, Math.round(vA * 0.58)));
+          $('preview-veil').style.background = `radial-gradient(ellipse 88% 76% at 50% 45%, ${mid}, ${edge})`;
+        }
+      }
+
+      mockApp.style.setProperty('--p-sidebar', hexToRgba(pal.sidebarBg, sA));
+      mockApp.style.setProperty('--p-sidebar-blur', sA <= 0 ? 'none' : 'blur(14px)');
+      mockApp.style.setProperty('--p-workspace', (wallVisible && skin.previewUrl) ? 'transparent' : pal.workspaceBg);
+      mockApp.style.setProperty('--p-composer', hexToRgba(pal.composerBg, cA));
+      mockApp.style.setProperty('--p-composer-blur', cA <= 0 ? 'none' : 'blur(18px)');
+      mockApp.style.setProperty('--p-reading', (s.outputMode === 'glass' && rA > 0) ? hexToRgba(pal.readingBg, rA) : 'transparent');
+      mockApp.style.setProperty('--p-reading-blur', (s.outputMode === 'glass' && rA > 0) ? 'blur(14px)' : 'none');
+      mockApp.style.setProperty('--p-accent', pal.accentColor);
+      mockApp.style.setProperty('--p-selected', hexToRgba(pal.accentColor, 0.25));
+      mockApp.style.setProperty('--p-border', hexToRgba(pal.accentColor, 0.3));
+      if (s.uiColorCustomEnabled && pal.textColorEnabled && pal.textColor) {
+        mockApp.style.color = pal.textColor;
+      } else {
+        mockApp.style.color = '';
+      }
     }
 
     // Companion dual pets + 5-role dynamic sprite + live telemetry badge preview
@@ -1837,10 +1873,117 @@
     }
 
     renderPreview(data);
+    renderWorkspacePresets(data);
+    renderFirstRunModeModal(data);
     renderEpoch4System(data);
     renderEpoch5System(data);
     renderScheduledTasks(data);
     renderOnboardingCard(data.onboarding);
+  }
+
+  function renderWorkspacePresets(data) {
+    const presets = Array.isArray(data?.workspacePresets) ? data.workspacePresets : [];
+    const s = data?.skin?.settings || {};
+    const activeId = String(s.activeWorkspacePreset || data?.hub?.activeWorkspacePreset || '');
+    const activeObj = presets.find((p) => p.id === activeId);
+    const hasSnapshot = Boolean(data?.hub?.prePresetSnapshot);
+
+    if ($('preset-active-badge')) {
+      $('preset-active-badge').textContent = activeObj ? activeObj.name : '自定义配置';
+    }
+    if ($('preset-restore-btn')) {
+      $('preset-restore-btn').hidden = !hasSnapshot;
+    }
+    if ($('preset-active-note')) {
+      $('preset-active-note').textContent = activeObj
+        ? `当前启用「${activeObj.name}」· ${activeObj.subtitle}`
+        : '选择「Claude Code Desktop」或「Linear / Cursor Minimal」将自动静音壁纸、流光与双桌宠，专注于清晰代码对话；退出预设可随时无损还原原开关。';
+    }
+    if ($('preset-quick-fork-toggle')) $('preset-quick-fork-toggle').checked = Boolean(s.forkChatEnabled);
+    if ($('preset-quick-compact-toggle')) $('preset-quick-compact-toggle').checked = Boolean(s.enhancedCompactEnabled);
+
+    const grid = $('workspace-presets-grid');
+    if (!grid) return;
+    const sig = JSON.stringify({ activeId, ids: presets.map((p) => p.id) });
+    if (sig === lastWorkspacePresetsSig) return;
+    lastWorkspacePresetsSig = sig;
+    grid.innerHTML = '';
+
+    for (const p of presets) {
+      const card = document.createElement('div');
+      card.className = 'preset-showcase-card' + (activeId === p.id ? ' active' : '');
+      card.dataset.workspacePresetCard = p.id;
+
+      const head = document.createElement('div');
+      head.className = 'row-between';
+      const titleWrap = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.style.fontSize = '13px';
+      strong.textContent = p.name;
+      titleWrap.appendChild(strong);
+      const badge = document.createElement('span');
+      badge.className = 'badge' + (p.track === 'pro' ? ' gif' : '');
+      badge.textContent = activeId === p.id ? '当前生效' : (p.badge || (p.track === 'pro' ? '工程' : '创意'));
+      head.append(titleWrap, badge);
+
+      const sub = document.createElement('p');
+      sub.className = 'hint';
+      sub.style.margin = '0';
+      sub.textContent = p.subtitle;
+
+      const swatches = document.createElement('div');
+      swatches.className = 'preset-dual-swatch';
+      for (const [label, sw] of [['☀ 浅色', p.swatches?.light], ['🌙 深色', p.swatches?.dark]]) {
+        const strip = document.createElement('div');
+        strip.className = 'preset-swatch-strip';
+        strip.style.background = sw?.bg || '#1f1e1d';
+        strip.style.color = sw?.ink || '#eceae4';
+        const lbl = document.createElement('span');
+        lbl.textContent = label;
+        const dots = document.createElement('span');
+        dots.className = 'preset-swatch-dots';
+        for (const c of [sw?.sidebar, sw?.card, sw?.accent]) {
+          const d = document.createElement('span');
+          d.className = 'preset-swatch-dot';
+          d.style.background = c || '#888';
+          dots.appendChild(d);
+        }
+        strip.append(lbl, dots);
+        swatches.appendChild(strip);
+      }
+
+      const ul = document.createElement('ul');
+      ul.className = 'preset-highlights';
+      for (const h of p.highlights || []) {
+        const li = document.createElement('li');
+        li.textContent = h;
+        ul.appendChild(li);
+      }
+
+      const foot = document.createElement('div');
+      foot.className = 'row-between';
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = activeId === p.id ? 'btn-sm' : 'btn-primary';
+      applyBtn.dataset.applyWorkspacePreset = p.id;
+      applyBtn.textContent = activeId === p.id ? '✓ 已应用（点击重刷）' : `⚡ 一键应用 ${p.name}`;
+      applyBtn.onclick = async () => {
+        const res = await api.applyWorkspacePreset(p.id, { switchTrack: true });
+        if (res) applyState(res);
+        toast(`已应用界面预设：${p.name}`);
+      };
+      foot.appendChild(applyBtn);
+
+      card.append(head, sub, swatches, ul, foot);
+      grid.appendChild(card);
+    }
+  }
+
+  function renderFirstRunModeModal(data) {
+    const modal = $('first-run-mode-modal');
+    if (!modal) return;
+    const chosen = data?.hub?.firstRunModeChosen !== false;
+    modal.hidden = chosen;
   }
 
   function renderEpoch4System(data) {
@@ -2220,7 +2363,76 @@
     }
   }
 
-  // Quick switches & Hub dual theme / nav compact controls
+  // Quick switches & Hub dual theme / dual-track mode / nav compact controls
+  if ($('hub-mode-pro-btn')) {
+    $('hub-mode-pro-btn').onclick = async () => {
+      const next = await api.chooseProfileMode('pro', { fromFirstRun: false });
+      if (next) applyState(next);
+      if (next?.hub?.activeTab && next.hub.activeTab !== activeTab) setTab(next.hub.activeTab);
+      toast('⚡ 已切换至「专注工程模式」');
+    };
+  }
+  if ($('hub-mode-dream-btn')) {
+    $('hub-mode-dream-btn').onclick = async () => {
+      const next = await api.chooseProfileMode('dream', { fromFirstRun: false });
+      if (next) applyState(next);
+      toast('✦ 已切换至「星梦二次元模式」');
+    };
+  }
+  if ($('first-run-choose-pro')) {
+    $('first-run-choose-pro').onclick = async () => {
+      const next = await api.chooseProfileMode('pro', { fromFirstRun: true });
+      if (next) applyState(next);
+      setTab(next?.hub?.activeTab || 'presets');
+      toast('⚡ 已选择专注工程模式并自动配置 Claude Code Desktop 预设');
+    };
+  }
+  if ($('first-run-choose-dream')) {
+    $('first-run-choose-dream').onclick = async () => {
+      const next = await api.chooseProfileMode('dream', { fromFirstRun: true });
+      if (next) applyState(next);
+      setTab(next?.hub?.activeTab || 'wallpaper');
+      toast('✦ 欢迎开启星梦二次元模式');
+    };
+  }
+  if ($('preset-restore-btn')) {
+    $('preset-restore-btn').onclick = async () => {
+      const next = await api.restoreWorkspacePreset();
+      if (next) applyState(next);
+      toast('↩ 已无损恢复进入预设前的装饰开关');
+    };
+  }
+  if ($('preset-quick-fork-toggle')) {
+    $('preset-quick-fork-toggle').onchange = async (e) => {
+      const next = await api.saveSkin({ forkChatEnabled: e.target.checked });
+      if (next) applyState(next);
+    };
+  }
+  if ($('preset-quick-compact-toggle')) {
+    $('preset-quick-compact-toggle').onchange = async (e) => {
+      const next = await api.saveSkin({ enhancedCompactEnabled: e.target.checked });
+      if (next) applyState(next);
+    };
+  }
+  if ($('preset-open-enhance-btn')) {
+    $('preset-open-enhance-btn').onclick = async () => {
+      setTab('enhance');
+      await api.setTab('enhance');
+    };
+  }
+  if ($('preset-open-bg-btn')) {
+    $('preset-open-bg-btn').onclick = async () => {
+      setTab('bettergravity');
+      await api.setTab('bettergravity');
+    };
+  }
+  if ($('sys-reopen-mode-chooser')) {
+    $('sys-reopen-mode-chooser').onclick = async () => {
+      const next = await api.saveHubPrefs({ firstRunModeChosen: false });
+      if (next) applyState(next);
+    };
+  }
+
   document.querySelectorAll('[data-hub-theme-btn]').forEach((b) => {
     b.onclick = async () => {
       const next = await api.saveHubPrefs({ hubTheme: b.dataset.hubThemeBtn });
@@ -3833,6 +4045,10 @@
   function renderOnboardingCard(snap) {
     const card = $('hub-onboarding-card');
     if (!card) return;
+    if (state?.hub?.firstRunModeChosen === false) {
+      card.hidden = true;
+      return;
+    }
     const s = snap || state?.onboarding;
     const visible = Boolean(s && (s.state === 'SPOTLIGHT' || s.state === 'CONTEXTUAL_HINT' || s.spotlightVisible));
     card.hidden = !visible;
@@ -3876,8 +4092,8 @@
   const initial = await api.get();
   if (initial) {
     applyState(initial);
-    setTab(initial.hub?.activeTab || 'wallpaper');
-    if (!initial.hub?.onboardingStatus && typeof api.onboardingAction === 'function') {
+    setTab(initial.hub?.activeTab || (initial.hub?.hubProfileMode === 'pro' ? 'presets' : 'wallpaper'));
+    if (initial.hub?.firstRunModeChosen !== false && !initial.hub?.onboardingStatus && typeof api.onboardingAction === 'function') {
       const started = await api.onboardingAction('start');
       if (started) applyState(started);
     }

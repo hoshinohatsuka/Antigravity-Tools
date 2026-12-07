@@ -518,6 +518,7 @@ class DreamSkinThemeLoader {
       uiColorCustomEnabled: Boolean(settings.uiColorCustomEnabled),
       uiPalettes: settings.uiPalettes || null,
       activeCssThemes,
+      activeWorkspacePreset: String(settings.activeWorkspacePreset || ""),
       cssThemesKey: widgetCssKey,
       widgetSlots,
       activeThemePackId,
