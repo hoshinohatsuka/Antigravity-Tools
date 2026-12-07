@@ -55,6 +55,16 @@ delete env.ELECTRON_RUN_AS_NODE;
       await page.waitForFunction(() => Boolean(window.toolsApi), {}, { timeout: 20000 });
       const state = await page.evaluate(() => window.toolsApi.get());
       assert.equal(state.version, version);
+      const firstRunVisible = await page.locator('#first-run-mode-modal').isVisible();
+      if (firstRunVisible) {
+        await page.locator('#first-run-choose-dream').click();
+        await page.waitForFunction(
+          () => Boolean(document.getElementById('first-run-mode-modal')?.hidden),
+          {},
+          { timeout: 10000 }
+        );
+        checks.push('Tools: fresh v0.7.0 install displays First-Run Pro/Dream mode chooser and transitions cleanly');
+      }
       assert.equal(await page.locator('.nav-btn').count(), 13, 'Installed Hub must expose all 13 tabs including Presets, BetterGravity, 17-Slot Widgets, and Cyber Labs');
       assert.equal(state.rpg.totalPoolCount, 24, 'Installed Hub must include 24-item Stardust Gacha pool');
       assert.equal(state.hub.catPetEnabled, true);
