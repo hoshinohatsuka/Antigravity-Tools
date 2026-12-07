@@ -1943,15 +1943,6 @@ body[data-hub-mode="pro"] .nav-btn[data-track-dream="1"][aria-selected="true"] {
   height: auto !important;
   font-size: 13px !important;
 }
-.mock-app[data-preset="linear-cursor-minimal"] .mock-bubble {
-  border: none !important;
-  border-bottom: 1px solid var(--p-border, rgba(128,128,128,0.22)) !important;
-  background: transparent !important;
-  border-radius: 0 !important;
-}
-.mock-app[data-preset="linear-cursor-minimal"][data-theme="light"] {
-  color: #111318;
-}
 
 /* Epoch 11: Fork Branch Tree & Worktree Diff Styles */
 .fork-tree-list {

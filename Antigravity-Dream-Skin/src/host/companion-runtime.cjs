@@ -360,7 +360,7 @@ ${eggsSnippet}
     st.textContent = \`
 #\${DOCK_ID} {
   position: fixed;
-  z-index: var(--agy-z-popover, ${OVERLAY_Z_TOKENS.popover});
+  z-index: 18;
   display: inline-flex;
   align-items: flex-end;
   gap: 8px;
@@ -532,7 +532,7 @@ ${eggsSnippet}
   position: fixed;
   left: 50%;
   bottom: 112px;
-  z-index: 2147482305;
+  z-index: 12;
   padding: 5px 10px;
   border-radius: 12px;
   background: rgba(22, 18, 40, 0.72);
@@ -621,9 +621,11 @@ html[data-agy-tools-theme="light"] #\${HOME_STAGE_ID} .agy-home-actor {
 .agy-ask-opt-letter.is-lit { color: #f472b6; transform: scale(1.15); }
 .agy-ask-ponder-img { width: 80px; height: 80px; object-fit: contain; }
 [data-agy-as-mode="compact-bubble"] .agy-ask-ponder-img { width: 52px; height: 52px; }
+#\${HOME_STAGE_ID}.is-hidden { display: none !important; }
+#\${DOCK_ID}.is-dragging { z-index: 48; }
 #\${BUBBLE_ID} {
   position: fixed;
-  z-index: var(--agy-z-popover, ${OVERLAY_Z_TOKENS.popover});
+  z-index: 25;
   max-width: min(300px, calc(100vw - 24px));
   padding: 8px 12px;
   border-radius: 14px;
@@ -665,9 +667,9 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
   function findComposerAnchor() {
     const selectors = [
       '#antigravity\\\\.agentSidePanelInputBox',
+      '.surface-composer-card',
       '[data-testid="agent-input-box"]',
       '.surface-composer',
-      '.surface-composer-card',
       '.composer-box',
     ];
     for (const sel of selectors) {
@@ -678,12 +680,21 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
   }
 
   function hasBlockingNativeOverlay(box) {
-    const menus = document.querySelectorAll('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]');
+    const modals = document.querySelectorAll('[role="dialog"], [aria-modal="true"], [data-testid*="settings" i], [data-testid*="modal" i], #agy-cmd-palette-backdrop, #agy-periodic-modal-backdrop');
+    for (const d of modals) {
+      if (!d || !d.isConnected || d.closest('[data-agy-hive-own="1"]')) continue;
+      const r = d.getBoundingClientRect();
+      if (r.width >= 180 && r.height >= 120) {
+        return true;
+      }
+    }
+    if (!box) return false;
+    const menus = document.querySelectorAll('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-base-ui-portal], #agy-ms-popover, #agy-mr-popover, #agy-fork-popover, #agy-tools-composer-pop');
     for (const m of menus) {
       if (!m || !m.isConnected || m.closest('[data-agy-hive-own="1"]')) continue;
       const r = m.getBoundingClientRect();
       if (r.width < 20 || r.height < 20) continue;
-      if (r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom) {
+      if (r.right > box.left - 8 && r.left < box.right + 8 && r.bottom > box.top - 8 && r.top < box.bottom + 8) {
         return true;
       }
     }
@@ -1142,10 +1153,17 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     const vh = window.innerHeight || 800;
     if (!anchor || typeof anchor.getBoundingClientRect !== 'function') {
       const fallbackW = Math.min(540, vw - 24);
+      const fallbackLeft = Math.max(12, Math.round((vw - fallbackW) / 2));
       stage.style.width = fallbackW + 'px';
-      stage.style.left = Math.max(12, Math.round((vw - fallbackW) / 2)) + 'px';
+      stage.style.left = fallbackLeft + 'px';
       stage.style.top = 'auto';
       stage.style.bottom = '112px';
+      stage.classList.toggle('is-hidden', hasBlockingNativeOverlay({
+        left: fallbackLeft,
+        top: Math.max(8, vh - 160),
+        right: fallbackLeft + fallbackW,
+        bottom: Math.max(48, vh - 112),
+      }));
       return;
     }
     if (observedComposerAnchor !== anchor && typeof ResizeObserver === 'function') {
@@ -1177,6 +1195,12 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     }
     const topPx = Math.max(8, Math.round(anchorTop - stageH - 6));
     stage.style.top = topPx + 'px';
+    stage.classList.toggle('is-hidden', hasBlockingNativeOverlay({
+      left: clampedLeft,
+      top: topPx,
+      right: clampedLeft + barW,
+      bottom: topPx + stageH,
+    }));
   }
 
   function scheduleStageReposition() {
@@ -1421,6 +1445,12 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     const opts = ctrl ? { signal: ctrl.signal, capture: true } : true;
 
     window.addEventListener('pointerdown', (e) => {
+      setTimeout(() => {
+        if (!stopped) {
+          positionHomeStage();
+          syncComposerDock();
+        }
+      }, 40);
       if (!dockCtxMenuOpen) return;
       const menu = document.getElementById(DOCK_CTX_MENU_ID);
       if (!menu || !e.target?.closest?.('#' + DOCK_CTX_MENU_ID)) {
@@ -1463,6 +1493,12 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       if (e.key === 'Escape') {
         if (dockCtxMenuOpen) closeDockContextMenu();
         if (dragState) finishOrCancelDrag(false);
+        setTimeout(() => {
+          if (!stopped) {
+            positionHomeStage();
+            syncComposerDock();
+          }
+        }, 40);
       } else if (e.key === 'Alt' && dragState) {
         dragState.altKey = true;
         if (dragState.dragging) updateActiveDragPosition();
@@ -1526,7 +1562,10 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       domObserver = new MutationObserver((muts) => {
         if (mutatingOwnDom || stopped) return;
         const ownOnly = muts.every((m) => m.target?.closest?.(IGNORE_SEL));
-        if (!ownOnly) scheduleSync();
+        if (!ownOnly) {
+          scheduleStageReposition();
+          scheduleSync();
+        }
       });
       domObserver.observe(document.body, { childList: true, subtree: true });
     }
@@ -1648,6 +1687,11 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     onHomeEmblemTap: (info) => eggsRuntime.onHomeEmblemTap(info),
     triggerSupremeParade: (src) => eggsRuntime.triggerSupremeParade(src),
     headpat: (role) => voiceRuntime.playHeadpat(role || resolveActiveRole()),
+    reposition: () => {
+      if (stopped) return;
+      positionHomeStage();
+      syncComposerDock();
+    },
     status,
     destroy,
   };

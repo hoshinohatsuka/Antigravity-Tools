@@ -84,6 +84,7 @@ const HOST_PROFILE_SKIN_BOOL_KEYS = [
   'proStatuslineEnabled',
   'commandPaletteEnabled',
   'gitCheckpointAutoEnabled',
+  'periodicTableModelPickerEnabled',
   'hiveMemeEnabled',
   'horizonOrbEnabled',
   'horizonOrbByokEnabled',
@@ -294,6 +295,7 @@ function countActiveHostFeatures(profile) {
   if (p.skin.proStatuslineEnabled) count++;
   if (p.skin.commandPaletteEnabled) count++;
   if (p.skin.gitCheckpointAutoEnabled) count++;
+  if (p.skin.periodicTableModelPickerEnabled) count++;
   if (p.skin.hiveMemeEnabled) count++;
   if (p.skin.horizonOrbEnabled) count++;
   if (p.skin.horizonOrbByokEnabled) count++;

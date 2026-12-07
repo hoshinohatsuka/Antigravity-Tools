@@ -15,12 +15,14 @@ else if(process.argv.includes("--quit"))app.quit();
 else{
  let quitting=false,recoveryTimer,visualTimer,visualChecking=false,blankFrames=0,visualCheckInterval=15000,lastVisualCheck=0,uptimeCheckTimer,hostGuard;
  const recoveryLog=reason=>{try{require("node:fs").appendFileSync(path.join(dataDir,"recovery.log"),new Date().toISOString()+" "+reason+"\n");}catch{}};
- let win,tray,panel,drag=null,source={online:false,source:"正在读取本机日志",files:0},saveTimer,displayScale=null,hostArea=null,hostLayout=null,dragTimer=null,facing="right",dockSide="",artShift=0;
+ let win,tray,panel,drag=null,source={online:false,source:"正在读取本机日志",files:0},saveTimer,displayScale=null,hostArea=null,hostLayout=null,dragTimer=null,facing="right",dockSide="",artShift=0,artShiftY=0;
+ const isBubbleBelow=(sz,sy)=>{const dim=bounds(sz),headPad=Math.max(0,dim.height-Math.round(sz*1146/1372));return headPad>0&&sy<-Math.round(headPad*0.45);};
  const foreground=new ForegroundMonitor(),quotaAdapter=new HostQuotaAdapter({storagePath:path.join(dataDir,"quota-cache.json")}),contextMonitor=new ContextMonitor();
  const dialogue=require("../../assets/dialogue/zh-CN.json");
  const running=new Set();
  const settings=new SettingsManager(path.join(dataDir,"settings.json")),ledger=new UsageLedger({storagePath:path.join(dataDir,"usage-v2.json")}),sm=new WidgetStateMachine("offline"),adapter=new TranscriptAdapter(),audio=new AudioManager();
- const snapshot=()=>{ledger.quotaRemainingPercent=settings.get("manualQuota")===true?settings.get("manualPercent"):null;return{artShift,dockSide,quotaWindows:quotaAdapter.snapshot,context:contextMonitor.snapshot,facing,state:sm.currentState,persistentState:sm.persistentState,dialogue:dialogue.lines,settings:settings.getAll(),displayScale:displayScale||settings.get("scale"),visibility:{supported:process.platform==="win32",foreground:foreground.state.kind,nativeAttached:foreground.state.attached===true,withinHost:!!hostArea},ledger:ledger.getSnapshot(settings.get("multiDayDays"),settings.get("multiDayEndDate")),source,presets:audio.getPresetList()};};
+ artShiftY=settings.get("artShiftY")||0;
+ const snapshot=()=>{ledger.quotaRemainingPercent=settings.get("manualQuota")===true?settings.get("manualPercent"):null;const sz=displayScale||settings.get("scale");return{artShift,artShiftY,bubbleBelow:isBubbleBelow(sz,artShiftY),dockSide,quotaWindows:quotaAdapter.snapshot,context:contextMonitor.snapshot,facing,state:sm.currentState,persistentState:sm.persistentState,dialogue:dialogue.lines,settings:settings.getAll(),displayScale:sz,visibility:{supported:process.platform==="win32",foreground:foreground.state.kind,nativeAttached:foreground.state.attached===true,withinHost:!!hostArea},ledger:ledger.getSnapshot(settings.get("multiDayDays"),settings.get("multiDayEndDate")),source,presets:audio.getPresetList()};};
  const send=(channel,data)=>{for(const w of [win,panel])if(w&&!w.isDestroyed())w.webContents.send(channel,data);};
  const publish=()=>send("widget:snapshot",snapshot());
  function syncQuotaState(){if(["idle","warning"].includes(sm.persistentState))sm.setPersistentState((settings.get("manualQuota")?[settings.get("manualPercent"),settings.get("manualWeeklyPercent")]:[quotaAdapter.snapshot.fiveHour,quotaAdapter.snapshot.weekly]).some(v=>typeof v==="number"&&v<=20)?"warning":"idle");}
@@ -46,7 +48,7 @@ else{
   }
 
   // Host is available - show widget and update position
-  hostArea=state.bounds;displayScale=placement.scale;artShift=placement.artShift;
+  hostArea=state.bounds;displayScale=placement.scale;artShift=placement.artShift;artShiftY=placement.artShiftY||0;
   dockSide=Math.abs(placement.visualX-hostArea.x)<2?"left":Math.abs(placement.visualX+displayScale-hostArea.x-hostArea.width)<2?"right":"";
   facing=placement.visualX+displayScale/2<hostArea.x+hostArea.width/2?"left":"right";
   const nextLayout=JSON.stringify([state.hostId,state.restoreGeneration,displayScale,hostArea.width,hostArea.height,settings.get("hostOffsetX"),settings.get("hostOffsetY"),settings.get("hostDock")]);
@@ -93,7 +95,7 @@ else{
   panel=new BrowserWindow({width:540,height:740,minWidth:480,minHeight:600,autoHideMenuBar:true,title:"喵言喵语 · 设置",backgroundColor:"#f6f4fb",webPreferences:{preload:path.join(__dirname,"preload.cjs"),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   panel.loadFile(path.join(__dirname,"../renderer/settings.html"));panel.on("closed",()=>panel=null);
  }
- function reset(){if(settings.get("hostWindowOnly")){settings.update({hostOffsetX:18,hostOffsetY:18,hostDock:""});syncVisibility();publish();return;}const dim=bounds(),pos=safePosition(null,null,dim.width,dim.height);win.setBounds({...pos,...dim});settings.update(pos);show();}
+ function reset(){if(settings.get("hostWindowOnly")){settings.update({hostOffsetX:18,hostOffsetY:18,hostDock:""});syncVisibility();publish();return;}const dim=bounds(),pos=safePosition(null,null,dim.width,dim.height);artShiftY=0;win.setBounds({...pos,...dim});settings.update({...pos,artShiftY:0});show();}
  function recall(){show();if(settings.get("hostWindowOnly")&&!win.isVisible())openSettings();}
  function updateMenu(){
   if(!tray)return;
@@ -143,31 +145,33 @@ else{
   drag.last=p;if(!drag.moved&&Math.hypot(dx,dy)<=8)return;
   if(!drag.moved){drag.moved=true;sm.handleDragStart();}
   const a=hostArea||screen.getDisplayNearestPoint(p).workArea,size=displayScale||settings.get("scale");
-  const placement=characterPlacement(a,size,drag.bounds,drag.visualX+dx,drag.bounds.y+dy);
-  win.setBounds(placement.bounds);artShift=placement.artShift;dockSide="";
-  facing=placement.visualX+size/2<a.x+a.width/2?"left":"right";send("widget:pose",{artShift,dockSide,facing});
+  const placement=characterPlacement(a,size,drag.bounds,drag.visualX+dx,drag.topY+dy);
+  win.setBounds(placement.bounds);artShift=placement.artShift;artShiftY=placement.artShiftY;dockSide="";
+  facing=placement.visualX+size/2<a.x+a.width/2?"left":"right";send("widget:pose",{artShift,artShiftY,bubbleBelow:Boolean(placement.bubbleBelow),dockSide,facing});
  }
  function dock(side){
   if(!win)return;if(settings.get("hostWindowOnly"))syncVisibility();
   const size=displayScale||settings.get("scale"),b={...win.getBounds(),...bounds(size)},a=hostArea||screen.getDisplayMatching(b).workArea;
   const placement=characterPlacement(a,size,b,side==="left"?a.x:a.x+a.width-size,a.y+a.height-b.height);
-  win.setBounds(placement.bounds);artShift=placement.artShift;dockSide=side;facing=side;
-  if(hostArea)settings.update({hostOffsetX:side==="left"?a.width-size:0,hostOffsetY:0,hostDock:side});else settings.update({x:placement.bounds.x,y:placement.bounds.y});publish();
+  win.setBounds(placement.bounds);artShift=placement.artShift;artShiftY=placement.artShiftY||0;dockSide=side;facing=side;
+  if(hostArea)settings.update({hostOffsetX:side==="left"?a.width-size:0,hostOffsetY:0,hostDock:side});else settings.update({x:placement.bounds.x,y:placement.bounds.y,artShiftY});publish();
  }
  ipcMain.handle("widget:pointer",(e,payload)=>{
   const action=typeof payload==="string"?payload:payload?.action,raw=payload?.point,point=raw&&Number.isFinite(raw.x)&&Number.isFinite(raw.y)&&Math.abs(raw.x)<100000&&Math.abs(raw.y)<100000?{x:raw.x,y:raw.y}:null;
   if(!trusted(e)||!win)return{moved:false};
-  if(action==="down"){clearInterval(dragTimer);win.setIgnoreMouseEvents(false);const start=point||screen.getCursorScreenPoint();drag={point:start,last:start,bounds:{...win.getBounds(),...bounds(displayScale||settings.get("scale"))},visualX:win.getBounds().x+(bounds(displayScale||settings.get("scale")).width-(displayScale||settings.get("scale")))/2+artShift,moved:false};sm.handlePointerDown();}
+  if(action==="down"){clearInterval(dragTimer);win.setIgnoreMouseEvents(false);const start=point||screen.getCursorScreenPoint();const sz=displayScale||settings.get("scale");const curBounds={...win.getBounds(),...bounds(sz)};drag={point:start,last:start,bounds:curBounds,visualX:curBounds.x+(curBounds.width-sz)/2+artShift,topY:curBounds.y+artShiftY,moved:false};sm.handlePointerDown();}
   else if(action==="move"&&point)dragMove(point);
   else if(action==="up"||action==="cancel"){
    clearInterval(dragTimer);dragTimer=null;if(!drag)return{moved:false};dragMove();const moved=drag.moved;drag=null;
    if(moved){const size=displayScale||settings.get("scale"),old={...win.getBounds(),...bounds(size)},area=hostArea||screen.getDisplayMatching(old).workArea;
-    let visualX=old.x+(old.width-size)/2+artShift,y=old.y;
-    if(settings.get("snap"))({visualX,y}=snapToEdges(area,size,old.height,visualX,y));
-    const placement=characterPlacement(area,size,old,visualX,y);win.setBounds(placement.bounds);artShift=placement.artShift;
+    const visualH=Math.min(old.height,Math.max(1,Math.round(size*1146/1372))),headPad=Math.max(0,old.height-visualH);
+    let visualX=old.x+(old.width-size)/2+artShift,y=old.y+artShiftY;const curVisualY=old.y+headPad+artShiftY;
+    if(settings.get("snap"))({visualX,y}=snapToEdges(area,size,old.height,visualX,y,curVisualY));
+    const placement=characterPlacement(area,size,old,visualX,y);win.setBounds(placement.bounds);artShift=placement.artShift;artShiftY=placement.artShiftY;
+    send("widget:pose",{artShift,artShiftY,bubbleBelow:Boolean(placement.bubbleBelow),dockSide,facing});
     dockSide=Math.abs(visualX-area.x)<2?"left":Math.abs(visualX+size-area.x-area.width)<2?"right":"";
     facing=visualX+size/2<area.x+area.width/2?"left":"right";
-    if(hostArea)settings.update({hostDock:dockSide,hostOffsetX:Math.max(0,hostArea.x+hostArea.width-placement.visualX-size),hostOffsetY:Math.max(0,hostArea.y+hostArea.height-placement.bounds.y-old.height)});else settings.update({x:placement.bounds.x,y:placement.bounds.y});
+    if(hostArea)settings.update({hostDock:dockSide,hostOffsetX:Math.max(0,hostArea.x+hostArea.width-placement.visualX-size),hostOffsetY:Math.max(0,hostArea.y+hostArea.height-(placement.bounds.y+placement.artShiftY)-old.height)});else settings.update({x:placement.bounds.x,y:placement.bounds.y,artShiftY:placement.artShiftY});
    }sm.handlePointerUp();return{moved};
   }else if(action==="pet")sm.handlePetting();
   return{moved:!!drag?.moved};

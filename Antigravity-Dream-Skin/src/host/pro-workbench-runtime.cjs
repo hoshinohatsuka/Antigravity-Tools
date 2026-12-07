@@ -13,9 +13,8 @@ const DEFAULT_WORKBENCH_COMMANDS = Object.freeze([
   { id: "toggle-fork-drawer", title: "🪵 展开/收起分支树抽屉 (Branch Tree)", category: "Fork", keywords: "branch tree drawer 分支树" },
   { id: "inject-compact", title: "⚗️ 注入结构化 /compact 省流指令", category: "Context", keywords: "compact token summary 压缩 省流" },
   { id: "create-checkpoint", title: "📸 创建隔离索引 Git 检查点 (零污染)", category: "Git", keywords: "git checkpoint snapshot save 快照 检查点" },
+  { id: "open-periodic-picker", title: "🧪 打开 Gemini 元素周期表模型选择器", category: "Model", keywords: "periodic table gemini model picker carbon neon argon nano banana 模型" },
   { id: "preset-claude-code", title: "🎯 切换预设：Claude Code Desktop", category: "Preset", keywords: "preset claude code desktop theme 预设" },
-  { id: "preset-linear-minimal", title: "⚡ 切换预设：Linear / Cursor Minimal", category: "Preset", keywords: "preset linear cursor minimal theme 预设" },
-  { id: "preset-catppuccin-pro", title: "🎨 切换预设：Catppuccin Dev Pro", category: "Preset", keywords: "preset catppuccin pastel theme 预设" },
   { id: "restore-preset", title: "↩ 退出当前预设并还原原开关", category: "Preset", keywords: "preset restore reset 还原" },
   { id: "open-hub-enhance", title: "🧭 在控制台打开「会话增强与检查点」", category: "Hub", keywords: "hub enhance checkpoint control 控制台" },
 ]);
@@ -54,8 +53,6 @@ function buildHostProWorkbenchRuntimeSource() {
 
   const PRESET_LABELS = {
     "claude-code-desktop": "Claude Code",
-    "linear-cursor-minimal": "Linear Minimal",
-    "catppuccin-dev-pro": "Catppuccin Pro",
     "starlight-dream": "Starlight Dream",
   };
 
@@ -81,13 +78,12 @@ function buildHostProWorkbenchRuntimeSource() {
       (document.head || document.documentElement).appendChild(style);
     }
     style.textContent = [
-      "#agy-pro-statusline{position:fixed;left:50%;bottom:14px;z-index:2147482310;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 24px);padding:4px 8px;border-radius:10px;border:1px solid rgba(167,139,250,0.34);background:rgba(20,17,32,0.92);color:#e9ddff;box-shadow:0 6px 20px rgba(0,0,0,0.28);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11.5px;line-height:1.25;backdrop-filter:blur(10px);}",
+      "#agy-pro-statusline{position:fixed;left:50%;bottom:14px;z-index:22;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 24px);padding:4px 8px;border-radius:10px;border:1px solid rgba(167,139,250,0.34);background:rgba(20,17,32,0.92);color:#e9ddff;box-shadow:0 6px 20px rgba(0,0,0,0.28);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11.5px;line-height:1.25;backdrop-filter:blur(10px);}",
+      "#agy-pro-statusline.is-hidden{display:none!important;}",
       "html[data-agy-tools-theme='light'] #agy-pro-statusline{background:rgba(255,253,250,0.95);color:#1f1e1d;border-color:rgba(124,58,237,0.24);box-shadow:0 4px 14px rgba(31,30,29,0.12);}",
       "html[data-agy-workspace-preset='claude-code-desktop'] #agy-pro-statusline{background:var(--cc-composer-bg,#1f1f23);color:var(--cc-ink,#ececef);border-color:var(--cc-border,#2c2c31);box-shadow:0 2px 8px rgba(0,0,0,0.22);backdrop-filter:none;opacity:0.84;transition:opacity 140ms ease;}",
       "html[data-agy-workspace-preset='claude-code-desktop'] #agy-pro-statusline:hover{opacity:1;}",
       "html[data-agy-tools-theme='light'][data-agy-workspace-preset='claude-code-desktop'] #agy-pro-statusline{background:var(--cc-composer-bg,#ffffff);color:var(--cc-ink,#1f2328);border-color:var(--cc-border,#e5e5e7);box-shadow:0 2px 8px rgba(0,0,0,0.06);}",
-      "html[data-agy-workspace-preset='linear-cursor-minimal'] #agy-pro-statusline{background:var(--lin-surface,#181a20);color:var(--lin-ink,#eaecef);border-color:var(--lin-border,#262934);border-radius:8px;backdrop-filter:none;}",
-      "html[data-agy-tools-theme='light'][data-agy-workspace-preset='linear-cursor-minimal'] #agy-pro-statusline{background:var(--lin-surface,#ffffff);color:var(--lin-ink,#111318);border-color:var(--lin-border,#e2e4ea);}",
       "#agy-pro-statusline .agy-ps-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:7px;background:rgba(128,128,128,0.14);font-weight:600;white-space:nowrap;}",
       "#agy-pro-statusline .agy-ps-pill.is-warn{color:#f59e0b;background:rgba(245,158,11,0.16);}",
       "#agy-pro-statusline .agy-ps-pill.is-danger{color:#ef4444;background:rgba(239,68,68,0.16);}",
@@ -95,18 +91,14 @@ function buildHostProWorkbenchRuntimeSource() {
       "#agy-pro-statusline .agy-ps-btn{border:1px solid rgba(128,128,128,0.28);background:transparent;color:inherit;border-radius:7px;padding:2px 8px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;transition:border-color 120ms ease,background-color 120ms ease;}",
       "#agy-pro-statusline .agy-ps-btn:hover{border-color:var(--agy-ui-accent,#a78bfa);background:rgba(139,92,246,0.16);}",
       "html[data-agy-workspace-preset='claude-code-desktop'] #agy-pro-statusline .agy-ps-btn:hover{border-color:var(--cc-accent,#2563eb);background:var(--cc-accent-soft,rgba(37,99,235,0.12));}",
-      "html[data-agy-workspace-preset='linear-cursor-minimal'] #agy-pro-statusline .agy-ps-btn:hover{border-color:var(--lin-accent,#5e6ad2);background:rgba(94,106,210,0.16);}",
       "#agy-pro-statusline .agy-ps-btn.is-accent{background:var(--agy-ui-accent,#8b5cf6);color:#fff;border-color:transparent;}",
       "html[data-agy-workspace-preset='claude-code-desktop'] #agy-pro-statusline .agy-ps-btn.is-accent{background:var(--cc-accent,#2563eb);color:#fff;}",
-      "html[data-agy-workspace-preset='linear-cursor-minimal'] #agy-pro-statusline .agy-ps-btn.is-accent{background:var(--lin-accent,#5e6ad2);color:#fff;}",
       "#agy-cmd-palette-backdrop{position:fixed;inset:0;z-index:2147482380;background:rgba(8,8,14,0.52);display:flex;align-items:flex-start;justify-content:center;padding-top:86px;backdrop-filter:blur(4px);}",
       "html[data-agy-tools-theme='light'] #agy-cmd-palette-backdrop{background:rgba(24,24,28,0.28);}",
       "#agy-cmd-palette{width:min(540px,calc(100vw - 32px));max-height:420px;display:flex;flex-direction:column;border-radius:14px;border:1px solid rgba(167,139,250,0.42);background:rgba(22,19,34,0.98);color:#f3ecff;box-shadow:0 22px 54px rgba(0,0,0,0.52);overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;}",
       "html[data-agy-tools-theme='light'] #agy-cmd-palette{background:#ffffff;color:#1f1e1d;border-color:#d8dbe5;box-shadow:0 20px 48px rgba(31,30,29,0.18);}",
       "html[data-agy-workspace-preset='claude-code-desktop'] #agy-cmd-palette{background:var(--cc-surface,#1f1f23);color:var(--cc-ink,#ececef);border-color:var(--cc-border,#2c2c31);}",
       "html[data-agy-tools-theme='light'][data-agy-workspace-preset='claude-code-desktop'] #agy-cmd-palette{background:var(--cc-surface,#ffffff);color:var(--cc-ink,#1f2328);border-color:var(--cc-border,#e5e5e7);}",
-      "html[data-agy-workspace-preset='linear-cursor-minimal'] #agy-cmd-palette{background:var(--lin-surface,#181a20);color:var(--lin-ink,#eaecef);border-color:var(--lin-border,#262934);border-radius:10px;}",
-      "html[data-agy-tools-theme='light'][data-agy-workspace-preset='linear-cursor-minimal'] #agy-cmd-palette{background:var(--lin-surface,#ffffff);color:var(--lin-ink,#111318);border-color:var(--lin-border,#e2e4ea);}",
       "#agy-cmd-palette-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(128,128,128,0.22);}",
       "#agy-cmd-palette-input{flex:1;border:0;outline:none;background:transparent;color:inherit;font-size:13.5px;}",
       "#agy-cmd-palette-kbd{font-size:11px;opacity:0.68;padding:2px 6px;border-radius:6px;border:1px solid rgba(128,128,128,0.28);}",
@@ -114,7 +106,6 @@ function buildHostProWorkbenchRuntimeSource() {
       "#agy-cmd-palette-list .agy-cp-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:12.5px;cursor:pointer;}",
       "#agy-cmd-palette-list .agy-cp-item:hover,#agy-cmd-palette-list .agy-cp-item.is-active{background:rgba(139,92,246,0.22);}",
       "html[data-agy-workspace-preset='claude-code-desktop'] #agy-cmd-palette-list .agy-cp-item:hover,html[data-agy-workspace-preset='claude-code-desktop'] #agy-cmd-palette-list .agy-cp-item.is-active{background:var(--cc-accent-soft,rgba(37,99,235,0.12));}",
-      "html[data-agy-workspace-preset='linear-cursor-minimal'] #agy-cmd-palette-list .agy-cp-item:hover,html[data-agy-workspace-preset='linear-cursor-minimal'] #agy-cmd-palette-list .agy-cp-item.is-active{background:rgba(94,106,210,0.2);}",
       "#agy-cmd-palette-list .agy-cp-cat{font-size:10.5px;opacity:0.75;padding:2px 6px;border-radius:6px;border:1px solid rgba(128,128,128,0.26);white-space:nowrap;}",
       "#agy-cmd-palette-list .agy-cp-empty{padding:18px;text-align:center;font-size:12px;opacity:0.72;}",
     ].join("");
@@ -122,7 +113,7 @@ function buildHostProWorkbenchRuntimeSource() {
 
   function findComposerContainer() {
     if (typeof document.querySelector !== "function") return null;
-    const direct = document.querySelector('[data-testid="agent-input-box"], .surface-composer, .composer-box');
+    const direct = document.querySelector('#antigravity\\.agentSidePanelInputBox, .surface-composer-card, [data-testid="agent-input-box"], .surface-composer, .composer-box');
     if (direct && direct.getBoundingClientRect) {
       const r = direct.getBoundingClientRect();
       if (r.width >= 160 && r.height >= 24) return direct;
@@ -137,6 +128,28 @@ function buildHostProWorkbenchRuntimeSource() {
       }
     }
     return null;
+  }
+
+  function hasBlockingOverlayForStatusline(box) {
+    try {
+      const modals = document.querySelectorAll('[role="dialog"],[aria-modal="true"],[data-testid*="settings" i],[data-testid*="modal" i],#agy-cmd-palette-backdrop,#agy-periodic-modal-backdrop');
+      for (const el of modals) {
+        if (!el || el.id === STATUS_ID) continue;
+        const r = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+        if (r && r.width >= 180 && r.height >= 120) return true;
+      }
+      if (!box) return false;
+      const popups = document.querySelectorAll('[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper],[data-floating-ui-portal],#agy-ms-popover,#agy-mr-popover');
+      for (const p of popups) {
+        if (!p || p.id === STATUS_ID) continue;
+        const pr = typeof p.getBoundingClientRect === "function" ? p.getBoundingClientRect() : null;
+        if (!pr || pr.width <= 0 || pr.height <= 0) continue;
+        if (pr.left < box.right + 8 && pr.right > box.left - 8 && pr.top < box.bottom + 8 && pr.bottom > box.top - 8) {
+          return true;
+        }
+      }
+    } catch {}
+    return false;
   }
 
   function updateStatuslinePosition() {
@@ -160,12 +173,15 @@ function buildHostProWorkbenchRuntimeSource() {
       bar.style.bottom = "auto";
       bar.style.transform = "none";
       bar.style.maxWidth = Math.round(barW) + "px";
+      const box = { left: clampedLeft, top: topPx, right: clampedLeft + barW, bottom: topPx + 32 };
+      bar.classList?.toggle?.("is-hidden", hasBlockingOverlayForStatusline(box));
       return;
     }
     bar.style.left = "50%";
     bar.style.top = "auto";
     bar.style.bottom = "14px";
     bar.style.transform = "translateX(-50%)";
+    bar.classList?.toggle?.("is-hidden", hasBlockingOverlayForStatusline(null));
   }
 
   function schedulePositionUpdate() {
@@ -465,7 +481,18 @@ function buildHostProWorkbenchRuntimeSource() {
     schedulePositionUpdate();
   }
 
+  let overlayCheckTimer = null;
+  function onUiInteraction() {
+    if (stopped) return;
+    if (overlayCheckTimer) clearTimeout(overlayCheckTimer);
+    overlayCheckTimer = setTimeout(() => {
+      overlayCheckTimer = null;
+      if (!stopped) updateStatuslinePosition();
+    }, 45);
+  }
+
   document.addEventListener?.("keydown", onKeyDown, true);
+  document.addEventListener?.("pointerdown", onUiInteraction, true);
   window.addEventListener?.("resize", onResize, { passive: true });
   window.addEventListener?.("agy-composer-moved", onResize, { passive: true });
 
@@ -505,7 +532,9 @@ function buildHostProWorkbenchRuntimeSource() {
       try { cancelAnimationFrame(posRaf); } catch {}
     }
     posRaf = 0;
+    if (overlayCheckTimer) { clearTimeout(overlayCheckTimer); overlayCheckTimer = null; }
     document.removeEventListener?.("keydown", onKeyDown, true);
+    document.removeEventListener?.("pointerdown", onUiInteraction, true);
     window.removeEventListener?.("resize", onResize);
     window.removeEventListener?.("agy-composer-moved", onResize);
     document.getElementById(STATUS_ID)?.remove?.();

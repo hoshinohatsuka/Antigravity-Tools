@@ -32,7 +32,7 @@ const rawFs = resolveRawFs();
 
 const HOST_ASAR_MARK_START = "'__AGY_TOOLS_LOADER_START__';";
 const HOST_ASAR_MARK_END = "'__AGY_TOOLS_LOADER_END__';";
-const HOST_ASAR_VERSION = '0.7.1';
+const HOST_ASAR_VERSION = '0.7.2';
 const ELECTRON_FUSE_SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
 
 function stripAsarMarkedBlock(text, startMark, endMark) {

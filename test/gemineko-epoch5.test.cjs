@@ -498,9 +498,9 @@ test('G-015 self-updater Semver, multi-source CNB fallback, security gates & ato
   assert.equal(JSON.parse(fs.readFileSync(path.join(userDataDir, 'hub.json'), 'utf8')).marker, 'keep-me');
 });
 
-test('G-016 migration config compatibility, package version 0.7.1, and static redlines', () => {
+test('G-016 migration config compatibility, package version 0.7.2, and static redlines', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.7.1');
+  assert.equal(pkg.version, '0.7.2');
 
   assert.equal(DEFAULT_HUB_CONFIG.mobileBridgeEnabled, false);
   assert.equal(DEFAULT_HUB_CONFIG.mobileBridgeLan, false);

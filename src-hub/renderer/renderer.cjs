@@ -248,8 +248,6 @@
     const activeWp = String(s.activeWorkspacePreset || hub.activeWorkspacePreset || '');
     const presetAccentMap = {
       'claude-code-desktop': '#2563eb',
-      'linear-cursor-minimal': '#5e6ad2',
-      'catppuccin-dev-pro': isLight ? '#8839ef' : '#cba6f7',
     };
     const pal = s.uiColorCustomEnabled
       ? (isLight ? s.uiPalettes?.light : s.uiPalettes?.dark)
@@ -1336,18 +1334,15 @@
     const wpList = Array.isArray(data.workspacePresets) ? data.workspacePresets : [];
     const activeWpObj = wpList.find((p) => p.id === activePresetId);
     const isClaudeDesktop = activePresetId === 'claude-code-desktop';
-    const isClaudeOrLinear = isClaudeDesktop || activePresetId === 'linear-cursor-minimal';
-    if ($('mock-user-bubble')) $('mock-user-bubble').hidden = !isClaudeOrLinear;
-    if ($('mock-tool-chip')) $('mock-tool-chip').hidden = !isClaudeOrLinear;
+    if ($('mock-user-bubble')) $('mock-user-bubble').hidden = !isClaudeDesktop;
+    if ($('mock-tool-chip')) $('mock-tool-chip').hidden = !isClaudeDesktop;
     if ($('mock-cc-topbar')) $('mock-cc-topbar').hidden = !isClaudeDesktop;
     if ($('mock-cc-breadcrumb')) $('mock-cc-breadcrumb').hidden = !isClaudeDesktop;
     if ($('mock-cc-edit-chip')) $('mock-cc-edit-chip').hidden = !isClaudeDesktop;
     if ($('mock-cc-composer-bar')) $('mock-cc-composer-bar').hidden = !isClaudeDesktop;
     if ($('mock-send')) $('mock-send').textContent = isClaudeDesktop ? '↵' : '↑';
     if ($('mock-tool-chip')) {
-      $('mock-tool-chip').textContent = isClaudeDesktop
-        ? 'Read 3 files, searched the checkout flow  ›'
-        : '▸ Read workspace-presets.cjs · Patch theme.cjs (0.4s)';
+      $('mock-tool-chip').textContent = 'Read 3 files, searched the checkout flow  ›';
     }
 
     if (activeWpObj && activeWpObj.autoClean && activeWpObj.swatches) {
@@ -1507,7 +1502,7 @@
     const st = data.skin.status || {};
 
     applyHubThemeAndAccent(data);
-    $('version-badge').textContent = 'v' + (data.version || '0.7.1');
+    $('version-badge').textContent = 'v' + (data.version || '0.7.2');
     ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
     $('host-title').textContent = st.connected ? (st.applied ? '已接入 Antigravity' : '宿主已连接') : '未检测到宿主';
@@ -1691,6 +1686,7 @@
     if ($('enhance-pro-statusline')) $('enhance-pro-statusline').checked = Boolean(s.proStatuslineEnabled);
     if ($('enhance-cmd-palette')) $('enhance-cmd-palette').checked = Boolean(s.commandPaletteEnabled);
     if ($('enhance-git-cp-auto')) $('enhance-git-cp-auto').checked = Boolean(s.gitCheckpointAutoEnabled);
+    if ($('enhance-periodic-model-picker')) $('enhance-periodic-model-picker').checked = Boolean(s.periodicTableModelPickerEnabled);
     renderPromptCards(data.prompts, data.rpg?.equippedDetails?.foil?.foilStyle);
     renderCyberLabs(data);
 
@@ -1926,12 +1922,13 @@
     if ($('preset-active-note')) {
       $('preset-active-note').textContent = activeObj
         ? `当前启用「${activeObj.name}」· ${activeObj.subtitle}`
-        : '选择「Claude Code Desktop」或「Linear / Cursor Minimal」将自动静音壁纸、流光与双桌宠，专注于清晰代码对话；退出预设可随时无损还原原开关。';
+        : '选择「Claude Code Desktop」将自动静音壁纸、流光与双桌宠，专注于清晰代码对话；退出预设可随时无损还原原开关。';
     }
     if ($('preset-quick-statusline-toggle')) $('preset-quick-statusline-toggle').checked = Boolean(s.proStatuslineEnabled);
     if ($('preset-quick-palette-toggle')) $('preset-quick-palette-toggle').checked = Boolean(s.commandPaletteEnabled);
     if ($('preset-quick-fork-toggle')) $('preset-quick-fork-toggle').checked = Boolean(s.forkChatEnabled);
     if ($('preset-quick-compact-toggle')) $('preset-quick-compact-toggle').checked = Boolean(s.enhancedCompactEnabled);
+    if ($('preset-quick-periodic-toggle')) $('preset-quick-periodic-toggle').checked = Boolean(s.periodicTableModelPickerEnabled);
 
     const grid = $('workspace-presets-grid');
     if (!grid) return;
@@ -2243,7 +2240,7 @@
         };
         $('updater-status-badge').textContent = badgeLabels[updater.state] || '手动触发';
       }
-      if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.7.1'}`;
+      if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.7.2'}`;
       if ($('updater-latest-ver')) $('updater-latest-ver').textContent = updater.latestVersion ? `v${updater.latestVersion}` : '待检查';
       if ($('updater-source-label')) $('updater-source-label').textContent = updater.sourceLabel || '—';
       if ($('updater-message')) $('updater-message').textContent = updater.message || '';
@@ -2818,6 +2815,13 @@
       if (next) applyState(next);
     };
   }
+  if ($('preset-quick-periodic-toggle')) {
+    $('preset-quick-periodic-toggle').onchange = async (e) => {
+      const next = await api.saveSkin({ periodicTableModelPickerEnabled: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已开启 Gemini「元素周期表」长按模型选择器' : '已关闭元素周期表模型选择器');
+    };
+  }
   if ($('preset-open-enhance-btn')) {
     $('preset-open-enhance-btn').onclick = async () => {
       setTab('enhance');
@@ -3264,6 +3268,19 @@
       const res = await api.toggleHostCommandPalette();
       if (res) applyState(res);
       toast(res?.workbenchResult?.ok ? '已呼出宿主命令面板（也可直接在宿主按 Alt+K）' : '宿主未连接或未启用命令面板');
+    };
+  }
+  if ($('enhance-periodic-model-picker')) {
+    $('enhance-periodic-model-picker').onchange = async (e) => {
+      applyState(await api.saveSkin({ periodicTableModelPickerEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启「元素周期表」长按模型选择器（长按模型钮 1.2s）' : '已关闭元素周期表模型选择器');
+    };
+  }
+  if ($('enhance-periodic-preview-btn')) {
+    $('enhance-periodic-preview-btn').onclick = async () => {
+      const res = await api.openPeriodicModelPicker();
+      if (res) applyState(res);
+      toast(res?.periodicResult?.ok ? '已在宿主呼出「The Periodic Table of Gemini」预览' : '宿主未连接，请先运行并绑定 Antigravity');
     };
   }
   if ($('sched-task-mode')) {

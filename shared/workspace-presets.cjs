@@ -1,14 +1,12 @@
 /**
  * Declarative Workspace Presets & Snapshot Restore Engine (Epoch 10).
- * Keeps existing creative features 100% intact while providing one-click
- * engineering presets (Claude Code Desktop, Linear/Cursor Minimal, Catppuccin Dev Pro)
- * with non-destructive pre-preset snapshot capture and lossless restoration.
+ * Keeps existing creative features 100% intact while providing two flagship
+ * presets (`Claude Code Desktop` & `Starlight Dream`) with non-destructive
+ * pre-preset snapshot capture and lossless restoration.
  */
 
 const WORKSPACE_PRESET_IDS = Object.freeze([
   'claude-code-desktop',
-  'linear-cursor-minimal',
-  'catppuccin-dev-pro',
   'starlight-dream',
 ]);
 
@@ -33,6 +31,7 @@ const SNAPSHOT_SKIN_BOOL_KEYS = Object.freeze([
   'proStatuslineEnabled',
   'commandPaletteEnabled',
   'gitCheckpointAutoEnabled',
+  'periodicTableModelPickerEnabled',
 ]);
 
 const SNAPSHOT_LABS_BOOL_KEYS = Object.freeze([
@@ -82,117 +81,9 @@ const WORKSPACE_PRESETS = Object.freeze([
       hiveMemeEnabled: false,
       horizonOrbEnabled: false,
       forkChatEnabled: true,
-      enhancedCompactEnabled: true,
-      proStatuslineEnabled: true,
+      enhancedCompactEnabled: false,
+      proStatuslineEnabled: false,
       commandPaletteEnabled: true,
-    },
-    labsPatch: {
-      composerGlowEnabled: false,
-      shaderEnabled: false,
-      pixelRtsEnabled: false,
-      petParkourEnabled: false,
-      codeGalaxyEnabled: false,
-    },
-    hubPatch: {
-      catPetEnabled: false,
-      hachimiPetEnabled: false,
-    },
-  },
-  {
-    id: 'linear-cursor-minimal',
-    name: 'Linear / Cursor Minimal',
-    subtitle: '冷灰 / 曜石黑 · 锐利 1px 细边框 · 860px 高密度代码工作台',
-    track: 'pro',
-    autoClean: true,
-    cssThemeId: 'builtin:linear-cursor-minimal',
-    badge: '高密度极简',
-    swatches: {
-      light: { bg: '#ffffff', sidebar: '#f4f5f7', accent: '#5e6ad2', card: '#f6f7f9', ink: '#111318' },
-      dark: { bg: '#0d0e11', sidebar: '#13151a', accent: '#5e6ad2', card: '#181a20', ink: '#eaecef' },
-    },
-    highlights: [
-      '冷灰高对比度界面与超薄 1px 分割线',
-      '860px 宽屏阅读尺度与高密度紧凑工具折叠卡',
-      '零模糊零流光干扰，专注代码 Diff 与多轮审查',
-    ],
-    skinPatch: {
-      enabled: true,
-      activeWorkspacePreset: 'linear-cursor-minimal',
-      activeCssThemes: ['builtin:linear-cursor-minimal'],
-      wallpaperEnabled: false,
-      uiColorCustomEnabled: false,
-      wallpaperAtmosphere: 'off',
-      greetingsEnabled: false,
-      welcomeCardsEnabled: false,
-      willowMaxWidthEnabled: true,
-      willowMaxWidthPx: 860,
-      willowSlimScrollbar: true,
-      willowShortModelPillEnabled: true,
-      willowHomeGlowEnabled: false,
-      catppuccinAccentEnabled: false,
-      willowColorEnabled: false,
-      hiveHomeEmblemEnabled: false,
-      hiveNightLampEnabled: false,
-      hiveMemeEnabled: false,
-      horizonOrbEnabled: false,
-      forkChatEnabled: true,
-      enhancedCompactEnabled: true,
-      proStatuslineEnabled: true,
-      commandPaletteEnabled: true,
-    },
-    labsPatch: {
-      composerGlowEnabled: false,
-      shaderEnabled: false,
-      pixelRtsEnabled: false,
-      petParkourEnabled: false,
-      codeGalaxyEnabled: false,
-    },
-    hubPatch: {
-      catPetEnabled: false,
-      hachimiPetEnabled: false,
-    },
-  },
-  {
-    id: 'catppuccin-dev-pro',
-    name: 'Catppuccin Dev Pro',
-    subtitle: 'Latte / Mocha 护眼糖果色 · Turbo 极速渲染 · 温和低疲劳工程风',
-    track: 'pro',
-    autoClean: true,
-    cssThemeId: 'builtin:catppuccin-turbo',
-    badge: '莫兰迪护眼',
-    swatches: {
-      light: { bg: '#eff1f5', sidebar: '#e6e9ef', accent: '#8839ef', card: '#ccd0da', ink: '#4c4f69' },
-      dark: { bg: '#1e1e2e', sidebar: '#181825', accent: '#cba6f7', card: '#313244', ink: '#cdd6f4' },
-    },
-    highlights: [
-      '官方 Catppuccin Mocha / Latte 双模高可读色板',
-      '激活 builtin:catppuccin-turbo 与 860px 工程阅读宽度',
-      '自动关闭桌面宠与粒子叠加，保留 Fork 与 /compact 工作流',
-    ],
-    skinPatch: {
-      enabled: true,
-      activeWorkspacePreset: 'catppuccin-dev-pro',
-      activeCssThemes: ['builtin:catppuccin-turbo'],
-      wallpaperEnabled: false,
-      uiColorCustomEnabled: false,
-      wallpaperAtmosphere: 'off',
-      greetingsEnabled: false,
-      welcomeCardsEnabled: false,
-      willowMaxWidthEnabled: true,
-      willowMaxWidthPx: 860,
-      willowSlimScrollbar: true,
-      willowShortModelPillEnabled: true,
-      willowHomeGlowEnabled: false,
-      catppuccinAccentEnabled: true,
-      catppuccinFlavor: 'mocha',
-      catppuccinAccent: 'mauve',
-      willowColorEnabled: false,
-      hiveHomeEmblemEnabled: false,
-      hiveNightLampEnabled: false,
-      hiveMemeEnabled: false,
-      horizonOrbEnabled: false,
-      forkChatEnabled: true,
-      enhancedCompactEnabled: true,
     },
     labsPatch: {
       composerGlowEnabled: false,
@@ -354,7 +245,7 @@ function computePresetApplication(presetId, { currentSkin = {}, currentLabs = {}
       nextSnapshot = capturePrePresetSnapshot(currentSkin, currentLabs, currentHub);
     }
     const existingCss = sanitizeThemeIdList(currentSkin.activeCssThemes);
-    const nonPresetCss = existingCss.filter((id) => !id.startsWith('builtin:claude-code-desktop') && !id.startsWith('builtin:linear-cursor-minimal'));
+    const nonPresetCss = existingCss.filter((id) => !id.startsWith('builtin:claude-code-desktop'));
     // Note: intentionally reset to the preset's exact CSS theme so styles never fight each other.
     void nonPresetCss;
     return {

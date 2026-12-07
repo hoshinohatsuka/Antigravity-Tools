@@ -70,6 +70,12 @@ function createCatWidgetService(options = {}) {
   let facing = "left";
   let dockSide = "";
   let artShift = 0;
+  let artShiftY = 0;
+  const isBubbleBelow = (sz, sy) => {
+    const dim = bounds(sz);
+    const headPad = Math.max(0, dim.height - Math.round((sz * 1146) / 1372));
+    return headPad > 0 && sy < -Math.round(headPad * 0.45);
+  };
   let source = { online: false, source: "正在读取本机日志", files: 0 };
 
   const recoveryLog = (reason) => {
@@ -84,6 +90,7 @@ function createCatWidgetService(options = {}) {
   const dialogue = require("../../assets/dialogue/zh-CN.json");
   const running = new Set();
   const settings = new SettingsManager(path.join(dataDir, "settings.json"));
+  artShiftY = settings.get("artShiftY") || 0;
   const ledger = new UsageLedger({ storagePath: path.join(dataDir, "usage-v2.json") });
   const activity = new AgentActivityTracker({ storagePath: path.join(dataDir, "activity-today.json") });
   const sm = new WidgetStateMachine("offline");
@@ -96,6 +103,8 @@ function createCatWidgetService(options = {}) {
     return {
       enabled,
       artShift,
+      artShiftY,
+      bubbleBelow: isBubbleBelow(displayScale || settings.get("scale"), artShiftY),
       dockSide,
       quotaWindows: quotaAdapter.snapshot,
       context: contextMonitor.snapshot,
@@ -166,6 +175,7 @@ function createCatWidgetService(options = {}) {
         ? composerPlacement(area, size, { width: w, height: h }, hostComposerRect, { domDockActive: hostDomDockState.active, domDockRect: hostDomDockState.rect, autoAvoidDomDock: hostDomDockState.autoAvoid })
         : characterPlacement(area, size, { width: w, height: h }, lock === "left" ? area.x : area.x + area.width - size, area.y + area.height - h);
       artShift = pl.artShift;
+      artShiftY = pl.artShiftY || 0;
       dockSide = lock;
       facing = lock === "composer" ? "right" : lock;
       return { x: pl.bounds.x, y: pl.bounds.y };
@@ -197,6 +207,7 @@ function createCatWidgetService(options = {}) {
             win.setBounds(pl.bounds);
           }
           artShift = pl.artShift;
+          artShiftY = pl.artShiftY || 0;
           dockSide = lock;
           facing = lock === "composer" ? "right" : lock;
         } else {
@@ -236,6 +247,7 @@ function createCatWidgetService(options = {}) {
     hostArea = clampRectToWorkArea(state.bounds, dispWork) || dispWork;
     displayScale = placement.scale;
     artShift = placement.artShift;
+    artShiftY = placement.artShiftY || 0;
     dockSide =
       effectiveDock === "composer"
         ? "composer"
@@ -373,9 +385,10 @@ function createCatWidgetService(options = {}) {
     const pl = characterPlacement(a, size, dim, visualX, top);
     win.setBounds(pl.bounds);
     artShift = pl.artShift;
+    artShiftY = pl.artShiftY || 0;
     dockSide = "";
     facing = visualX + size / 2 < a.x + a.width / 2 ? "left" : "right";
-    if (!hostArea) settings.update({ x: pl.bounds.x, y: pl.bounds.y });
+    if (!hostArea) settings.update({ x: pl.bounds.x, y: pl.bounds.y, artShiftY });
     lastAutonomousMoveAt = Date.now();
     publish();
     scheduleRoam();
@@ -460,8 +473,9 @@ function createCatWidgetService(options = {}) {
     }
     const dim = bounds();
     const pos = safePosition(null, null, dim.width, dim.height);
+    artShiftY = 0;
     win.setBounds({ ...pos, ...dim });
-    settings.update(pos);
+    settings.update({ ...pos, artShiftY: 0 });
     show();
     publish();
   }
@@ -486,6 +500,7 @@ function createCatWidgetService(options = {}) {
       : characterPlacement(a, size, b, s === "left" ? a.x : a.x + a.width - size, a.y + a.height - b.height);
     win.setBounds(placement.bounds);
     artShift = placement.artShift;
+    artShiftY = placement.artShiftY || 0;
     dockSide = s;
     facing = s === "composer" ? "right" : s;
     if (hostArea) {
@@ -496,7 +511,7 @@ function createCatWidgetService(options = {}) {
         dockLock: s,
       });
     } else {
-      settings.update({ x: placement.bounds.x, y: placement.bounds.y, hostDock: s, dockLock: s });
+      settings.update({ x: placement.bounds.x, y: placement.bounds.y, artShiftY, hostDock: s, dockLock: s });
     }
     publish();
   }
@@ -565,12 +580,13 @@ function createCatWidgetService(options = {}) {
     const dispWork = screen.getDisplayNearestPoint(p).workArea;
     const a = hostArea ? (clampRectToWorkArea(hostArea, dispWork) || dispWork) : dispWork;
     const size = displayScale || settings.get("scale");
-    const placement = characterPlacement(a, size, drag.bounds, drag.visualX + dx, drag.bounds.y + dy);
+    const placement = characterPlacement(a, size, drag.bounds, drag.visualX + dx, drag.topY + dy);
     win.setBounds(placement.bounds);
     artShift = placement.artShift;
+    artShiftY = placement.artShiftY;
     dockSide = "";
     facing = placement.visualX + size / 2 < a.x + a.width / 2 ? "left" : "right";
-    send("widget:pose", { artShift, dockSide, facing });
+    send("widget:pose", { artShift, artShiftY, bubbleBelow: Boolean(placement.bubbleBelow), dockSide, facing });
   }
 
   const trusted = (e) => win && !win.isDestroyed() && e.sender === win.webContents;
@@ -601,11 +617,13 @@ function createCatWidgetService(options = {}) {
         win.setIgnoreMouseEvents(false);
         const start = point || screen.getCursorScreenPoint();
         const sz = displayScale || settings.get("scale");
+        const curBounds = { ...win.getBounds(), ...bounds(sz) };
         drag = {
           point: start,
           last: start,
-          bounds: { ...win.getBounds(), ...bounds(sz) },
-          visualX: win.getBounds().x + (bounds(sz).width - sz) / 2 + artShift,
+          bounds: curBounds,
+          visualX: curBounds.x + (curBounds.width - sz) / 2 + artShift,
+          topY: curBounds.y + artShiftY,
           moved: false,
         };
         sm.handlePointerDown();
@@ -622,12 +640,16 @@ function createCatWidgetService(options = {}) {
           const size = displayScale || settings.get("scale");
           const old = { ...win.getBounds(), ...bounds(size) };
           const area = getClampedArea(old);
+          const visualH = Math.min(old.height, Math.max(1, Math.round((size * 1146) / 1372)));
+          const headPad = Math.max(0, old.height - visualH);
           let visualX = old.x + (old.width - size) / 2 + artShift;
-          let y = old.y;
-          if (settings.get("snap")) ({ visualX, y } = snapToEdges(area, size, old.height, visualX, y));
+          let y = old.y + artShiftY;
+          const curVisualY = old.y + headPad + artShiftY;
+          if (settings.get("snap")) ({ visualX, y } = snapToEdges(area, size, old.height, visualX, y, curVisualY));
           const placement = characterPlacement(area, size, old, visualX, y);
           win.setBounds(placement.bounds);
           artShift = placement.artShift;
+          artShiftY = placement.artShiftY;
           dockSide =
             Math.abs(visualX - area.x) < 2
               ? "left"
@@ -635,14 +657,15 @@ function createCatWidgetService(options = {}) {
                 ? "right"
                 : "";
           facing = visualX + size / 2 < area.x + area.width / 2 ? "left" : "right";
+          send("widget:pose", { artShift, artShiftY, bubbleBelow: Boolean(placement.bubbleBelow), dockSide, facing });
           if (hostArea) {
             settings.update({
               hostDock: dockSide,
               hostOffsetX: Math.max(0, hostArea.x + hostArea.width - placement.visualX - size),
-              hostOffsetY: Math.max(0, hostArea.y + hostArea.height - placement.bounds.y - old.height),
+              hostOffsetY: Math.max(0, hostArea.y + hostArea.height - (placement.bounds.y + placement.artShiftY) - old.height),
             });
           } else {
-            settings.update({ x: placement.bounds.x, y: placement.bounds.y });
+            settings.update({ x: placement.bounds.x, y: placement.bounds.y, artShiftY: placement.artShiftY });
           }
         }
         sm.handlePointerUp();

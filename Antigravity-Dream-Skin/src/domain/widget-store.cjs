@@ -18,7 +18,7 @@ const {
 } = require('./css-theme-store.cjs');
 
 const BRAND_ENGINE_NAME = 'Antigravity-tools';
-const BRAND_ENGINE_VERSION = '0.7.1';
+const BRAND_ENGINE_VERSION = '0.7.2';
 const DEFAULT_BUNDLED_WIDGET_REGISTRY_PATH = path.resolve(__dirname, '../../assets/registries/widgets.json');
 
 const WIDGET_ID_RE = /^[a-z0-9][a-z0-9-]{1,55}$/;

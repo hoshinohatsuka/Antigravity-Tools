@@ -4,13 +4,26 @@ function characterPlacement(area,size,dimensions,left,top){
  const gap=(dimensions.width-size)/2;
  const visualX=Math.max(area.x,Math.min(area.x+area.width-size,left));
  const x=Math.round(Math.max(area.x,Math.min(area.x+area.width-dimensions.width,visualX-gap)));
- const y=Math.round(Math.max(area.y,Math.min(area.y+area.height-dimensions.height,top)));
- return{bounds:{...dimensions,x,y},artShift:visualX-x-gap,visualX};
+ const visualH=Math.min(dimensions.height,Math.max(1,Math.round(size*1146/1372)));
+ const headPad=Math.max(0,dimensions.height-visualH);
+ const minVisualY=area.y;
+ const maxVisualY=Math.max(area.y,area.y+area.height-visualH);
+ const visualY=Math.round(Math.max(minVisualY,Math.min(maxVisualY,top+headPad)));
+ const y=Math.round(Math.max(area.y,Math.min(area.y+area.height-dimensions.height,visualY-headPad)));
+ const artShiftY=Math.round(visualY-y-headPad);
+ const bubbleBelow=headPad>0&&artShiftY<-Math.round(headPad*0.45);
+ return{bounds:{...dimensions,x,y},artShift:visualX-x-gap,artShiftY,visualX,visualY,bubbleBelow};
 }
-function snapToEdges(area,size,height,visualX,y){
+function snapToEdges(area,size,height,visualX,y,visualY){
  const left=visualX-area.x,right=area.x+area.width-visualX-size,bottom=area.y+area.height-y-height;
+ const visualH=Math.min(height,Math.max(1,Math.round(size*1146/1372)));
+ const headPad=Math.max(0,height-visualH);
+ const curVisualY=typeof visualY==="number"&&Number.isFinite(visualY)?visualY:(y+headPad);
+ const topDist=curVisualY-area.y;
  if(bottom<=120&&Math.min(left,right)<=120)return{visualX:left<right?area.x:area.x+area.width-size,y:area.y+area.height-height};
- return{visualX:left<40?area.x:right<40?area.x+area.width-size:visualX,y:bottom<40?area.y+area.height-height:y};
+ const snappedX=left<40?area.x:right<40?area.x+area.width-size:visualX;
+ const snappedY=typeof visualY==="number"&&Number.isFinite(visualY)&&topDist<40?(area.y-headPad):(bottom<40?area.y+area.height-height:y);
+ return{visualX:snappedX,y:snappedY};
 }
 function clampRectToWorkArea(rect,workArea){
  if(!validBounds(rect))return null;

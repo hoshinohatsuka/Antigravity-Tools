@@ -121,7 +121,7 @@
  function render(){
   if(!snapshot)return;const s=snapshot.settings,l=snapshot.ledger,pages=getPages();
   if(!pages.includes(selected))selected="quota";
-  mascot.style.setProperty("--agy-width",(snapshot.displayScale||s.scale)+"px");mascot.style.setProperty("--agy-shift",(snapshot.artShift||0)+"px");mascot.dataset.state=snapshot.state;mascot.dataset.dock=snapshot.dockSide||"";mascot.dataset.facing=snapshot.facing||"left";mascot.dataset.reducedMotion=String(s.reducedMotion);
+  mascot.style.setProperty("--agy-width",(snapshot.displayScale||s.scale)+"px");mascot.style.setProperty("--agy-shift",(snapshot.artShift||0)+"px");mascot.style.setProperty("--agy-shift-y",(snapshot.artShiftY||0)+"px");mascot.dataset.bubblePos=snapshot.bubbleBelow?"below":"above";mascot.dataset.state=snapshot.state;mascot.dataset.dock=snapshot.dockSide||"";mascot.dataset.facing=snapshot.facing||"left";mascot.dataset.reducedMotion=String(s.reducedMotion);
   const idleImg=document.querySelector(".agy-frame--idle");
   if(idleImg){
    const hiveUrl=snapshot.hiveCharacterSprite;
@@ -254,7 +254,7 @@
   }
   render();
  });
- api.onPose?.(pose=>{if(!snapshot||!pose)return;snapshot.artShift=pose.artShift;snapshot.dockSide=pose.dockSide;snapshot.facing=pose.facing;mascot.style.setProperty("--agy-shift",(pose.artShift||0)+"px");mascot.dataset.dock=pose.dockSide||"";mascot.dataset.facing=pose.facing||"left";});
+ api.onPose?.(pose=>{if(!snapshot||!pose)return;snapshot.artShift=pose.artShift;snapshot.artShiftY=pose.artShiftY||0;snapshot.bubbleBelow=Boolean(pose.bubbleBelow);snapshot.dockSide=pose.dockSide;snapshot.facing=pose.facing;mascot.style.setProperty("--agy-shift",(pose.artShift||0)+"px");mascot.style.setProperty("--agy-shift-y",(pose.artShiftY||0)+"px");mascot.dataset.bubblePos=pose.bubbleBelow?"below":"above";mascot.dataset.dock=pose.dockSide||"";mascot.dataset.facing=pose.facing||"left";});
  api.onPreloadFrames?.(()=>{for(const img of document.images)img.decode?.().catch(()=>{});});
  api.onForceRepaint?.(()=>{mascot.style.transform="translateZ(0)";requestAnimationFrame(()=>{mascot.style.transform="";});});
  api.onStep(step=>{if(!closed&&snapshot?.settings.turnCostOn){message("模型步骤完成",format(step.tokens.total)+" tokens","输入 "+format(step.tokens.input)+" · 输出 "+format(step.tokens.output),snapshot.settings.turnCostDurationMs,"真实本机记录 · 非整轮计费");play("release");}});

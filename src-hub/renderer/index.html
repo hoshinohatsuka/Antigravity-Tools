@@ -69,7 +69,7 @@
       </div>
 
       <div class="rail-footer">
-        <span id="version-badge">v0.7.1</span>
+        <span id="version-badge">v0.7.2</span>
         <span id="saved-toast" role="status"></span>
       </div>
     </nav>
@@ -103,6 +103,7 @@
           <label class="toggle compact"><span>⌘K 启用宿主快速命令面板 (Alt+K / Ctrl+Shift+K)</span><input type="checkbox" id="preset-quick-palette-toggle"></label>
           <label class="toggle compact"><span>🌿 每轮对话旁显示 Fork Chat 分叉按钮</span><input type="checkbox" id="preset-quick-fork-toggle"></label>
           <label class="toggle compact"><span>⚗️ 启用底部结构化 /compact 省流压缩条</span><input type="checkbox" id="preset-quick-compact-toggle"></label>
+          <label class="toggle compact"><span>🧪 启用「元素周期表」长按模型选择器（长按模型钮 1.2s）</span><input type="checkbox" id="preset-quick-periodic-toggle"></label>
           <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
             <button type="button" id="preset-open-enhance-btn" class="btn-sm">⚡ 前往会话增强 / 定时任务</button>
             <button type="button" id="preset-open-bg-btn" class="btn-sm">✨ BetterGravity 宽屏微调</button>
@@ -514,11 +515,13 @@
           <label class="toggle compact"><span>📊 输入框上方显示轻量化工程状态细条 (Git 分支 + Context + 一键操作)</span><input type="checkbox" id="enhance-pro-statusline"></label>
           <label class="toggle compact"><span>⌘K 启用宿主快速命令面板 (Alt+K / Ctrl+Shift+K)</span><input type="checkbox" id="enhance-cmd-palette"></label>
           <label class="toggle compact"><span>📸 AI 每完成一轮改代码后自动创建隔离索引 Git 检查点</span><input type="checkbox" id="enhance-git-cp-auto"></label>
+          <label class="toggle compact"><span>🧪 开启 Gemini「元素周期表」模型选择器（长按输入框左下角模型钮 1.2s 呼出）</span><input type="checkbox" id="enhance-periodic-model-picker"></label>
           <p class="hint">基于独立临时 <code>GIT_INDEX_FILE</code> 与 <code>refs/agy-checkpoints/*</code> 生成，零污染真实暂存区与分支历史；回滚前自动再备份。</p>
           <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center">
             <input id="checkpoint-label-input" type="text" placeholder="检查点备注（可选，如 refactor-auth-before）" maxlength="64" style="flex:1;min-width:170px">
             <button id="checkpoint-create-btn" type="button" class="btn-primary btn-sm">📸 立即创建 Git 检查点</button>
             <button id="workbench-open-palette-btn" type="button" class="btn-sm">⌘K 呼出宿主命令面板</button>
+            <button id="enhance-periodic-preview-btn" type="button" class="btn-sm">🧪 预览元素周期表</button>
           </div>
           <div id="checkpoint-list" class="fork-tree-list"></div>
           <pre id="checkpoint-diff-box" class="fork-tree-diff-box" hidden></pre>
@@ -1170,7 +1173,7 @@
           </div>
           <p class="hint">后台轮询默认关闭；支持 GitHub Releases 与 CNB 镜像源回退，严格保留 <code>~/.antigravity-tools/</code> 用户数据与 <code>assets/gemineko-hive/</code> 隔离资产。</p>
           <div class="tele-grid" style="margin-bottom:8px">
-            <div class="tele-cell"><span class="tele-label">当前版本</span><strong class="tele-value" id="updater-current-ver">v0.7.1</strong></div>
+            <div class="tele-cell"><span class="tele-label">当前版本</span><strong class="tele-value" id="updater-current-ver">v0.7.2</strong></div>
             <div class="tele-cell"><span class="tele-label">远端版本</span><strong class="tele-value" id="updater-latest-ver">待检查</strong></div>
             <div class="tele-cell"><span class="tele-label">检测来源</span><strong class="tele-value" id="updater-source-label">—</strong></div>
           </div>

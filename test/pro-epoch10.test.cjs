@@ -205,18 +205,14 @@ function createHostMockDom() {
   return { doc, MEl, MText };
 }
 
-test("E10-1: workspace-presets lists all 4 presets, auto-cleans decorations, and restores snapshot losslessly", () => {
+test("E10-1: workspace-presets lists all 2 presets, auto-cleans decorations, and restores snapshot losslessly", () => {
   assert.deepEqual(WORKSPACE_PRESET_IDS, [
     "claude-code-desktop",
-    "linear-cursor-minimal",
-    "catppuccin-dev-pro",
     "starlight-dream",
   ]);
   const list = listWorkspacePresets();
-  assert.equal(list.length, 4);
+  assert.equal(list.length, 2);
   assert.equal(getWorkspacePreset("claude-code-desktop").cssThemeId, "builtin:claude-code-desktop");
-  assert.equal(getWorkspacePreset("linear-cursor-minimal").cssThemeId, "builtin:linear-cursor-minimal");
-  assert.equal(getWorkspacePreset("catppuccin-dev-pro").cssThemeId, "builtin:catppuccin-turbo");
   assert.equal(getWorkspacePreset("starlight-dream").track, "dream");
 
   const origSkin = {
@@ -259,7 +255,8 @@ test("E10-1: workspace-presets lists all 4 presets, auto-cleans decorations, and
   assert.equal(ccApp.skinPatch.hiveMemeEnabled, false);
   assert.equal(ccApp.skinPatch.horizonOrbEnabled, false);
   assert.equal(ccApp.skinPatch.forkChatEnabled, true);
-  assert.equal(ccApp.skinPatch.enhancedCompactEnabled, true);
+  assert.equal(ccApp.skinPatch.enhancedCompactEnabled, false);
+  assert.equal(ccApp.skinPatch.proStatuslineEnabled, false);
   assert.equal(ccApp.skinPatch.willowMaxWidthPx, 740);
   assert.deepEqual(ccApp.skinPatch.activeCssThemes, ["builtin:claude-code-desktop"]);
   assert.equal(ccApp.labsPatch.composerGlowEnabled, false);
@@ -271,22 +268,23 @@ test("E10-1: workspace-presets lists all 4 presets, auto-cleans decorations, and
   assert.equal(ccApp.nextSnapshot.labs.composerGlowEnabled, true);
   assert.equal(ccApp.nextSnapshot.hub.catPetEnabled, true);
 
-  const linApp = computePresetApplication("linear-cursor-minimal", {
+  const starApp = computePresetApplication("starlight-dream", {
     currentSkin: { ...origSkin, ...ccApp.skinPatch },
     currentLabs: { ...origLabs, ...ccApp.labsPatch },
     currentHub: { ...origHub, ...ccApp.hubPatch },
   });
-  assert.equal(linApp.ok, true);
-  assert.deepEqual(linApp.skinPatch.activeCssThemes, ["builtin:linear-cursor-minimal"]);
-  assert.equal(linApp.skinPatch.willowMaxWidthPx, 860);
-  assert.equal(linApp.nextSnapshot.skin.wallpaperEnabled, true);
-  assert.equal(linApp.nextSnapshot.labs.shaderEnabled, true);
-  assert.equal(linApp.nextSnapshot.hub.hachimiPetEnabled, true);
+  assert.equal(starApp.ok, true);
+  assert.equal(starApp.skinPatch.activeWorkspacePreset, "starlight-dream");
+  assert.equal(starApp.restoredFromSnapshot, true);
+  assert.equal(starApp.skinPatch.wallpaperEnabled, true);
+  assert.equal(starApp.labsPatch.shaderEnabled, true);
+  assert.equal(starApp.hubPatch.hachimiPetEnabled, true);
+  assert.equal(starApp.nextSnapshot, null);
 
   const restored = computePresetRestore({
-    currentSkin: { ...origSkin, ...linApp.skinPatch },
-    currentLabs: { ...origLabs, ...linApp.labsPatch },
-    currentHub: { ...origHub, ...linApp.hubPatch },
+    currentSkin: { ...origSkin, ...ccApp.skinPatch },
+    currentLabs: { ...origLabs, ...ccApp.labsPatch },
+    currentHub: { ...origHub, ...ccApp.hubPatch },
   });
   assert.equal(restored.restored, true);
   assert.equal(restored.skinPatch.activeWorkspacePreset, "");
@@ -302,7 +300,7 @@ test("E10-1: workspace-presets lists all 4 presets, auto-cleans decorations, and
   assert.equal(computePresetApplication("nonexistent-preset", {}).ok, false);
 });
 
-test("E10-2: claude-code-desktop & linear-cursor-minimal CSS compile cleanly with zero raw relational selectors", () => {
+test("E10-2: claude-code-desktop CSS compiles cleanly with zero raw relational selectors", () => {
   const tmpDir = makeTmpDir("agy-e10-css-");
   try {
     const mgr = new CssThemeManager({
@@ -311,9 +309,7 @@ test("E10-2: claude-code-desktop & linear-cursor-minimal CSS compile cleanly wit
     });
     const list = mgr.listThemes();
     const cc = list.find((t) => t.id === "builtin:claude-code-desktop");
-    const lin = list.find((t) => t.id === "builtin:linear-cursor-minimal");
     assert.ok(cc && cc.valid, "claude-code-desktop.css must be valid builtin theme");
-    assert.ok(lin && lin.valid, "linear-cursor-minimal.css must be valid builtin theme");
 
     const forbiddenHas = ":" + "has(";
     const compiledCc = mgr.compileActiveThemes(["builtin:claude-code-desktop"]);
@@ -325,12 +321,6 @@ test("E10-2: claude-code-desktop & linear-cursor-minimal CSS compile cleanly wit
     assert.ok(compiledCc.css.includes("#e8f1fd"), "Light mode ice-blue user prompt bubble missing");
     assert.ok(compiledCc.css.includes("#2563eb"), "Light mode blue prompt accent missing");
     assert.ok(compiledCc.css.includes("#18181a"), "Dark mode neutral charcoal canvas missing");
-
-    const compiledLin = mgr.compileActiveThemes(["builtin:linear-cursor-minimal"]);
-    assert.equal(compiledLin.activeCount, 1);
-    assert.equal(compiledLin.hasRewrittenCount, 0);
-    assert.equal(compiledLin.css.includes(forbiddenHas), false);
-    assert.ok(compiledLin.css.includes("#5e6ad2"), "Linear accent missing");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -377,10 +367,12 @@ test("E10-4: DreamSkinSettings & ThemeLoader forward activeWorkspacePreset safel
     settings.update({ activeWorkspacePreset: "invalid-preset" });
     assert.equal(settings.get("activeWorkspacePreset"), "");
 
-    settings.update({ activeWorkspacePreset: "linear-cursor-minimal" });
+    settings.update({ activeWorkspacePreset: "starlight-dream" });
     const loader = new DreamSkinThemeLoader();
     const payload = loader.payload(settings.getAll());
-    assert.equal(payload.activeWorkspacePreset, "linear-cursor-minimal");
+    assert.equal(payload.activeWorkspacePreset, "starlight-dream");
+    settings.update({ activeWorkspacePreset: "linear-cursor-minimal" });
+    assert.equal(settings.get("activeWorkspacePreset"), "");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -533,8 +525,8 @@ test("E10-5: host runtime theme.cjs tags Claude Code / Linear structural roles a
   assert.equal(doc.getElementById("agy-cc-breadcrumb"), null);
   assert.equal(doc.getElementById("agy-cc-context-ring"), null);
 
-  await gWindow.__agyDreamSkinV2.update({ ...baseCfg, skinEnabled: true, activeWorkspacePreset: "linear-cursor-minimal" });
-  assert.equal(doc.documentElement.getAttribute("data-agy-workspace-preset"), "linear-cursor-minimal");
+  await gWindow.__agyDreamSkinV2.update({ ...baseCfg, skinEnabled: true, activeWorkspacePreset: "starlight-dream" });
+  assert.equal(doc.documentElement.getAttribute("data-agy-workspace-preset"), "starlight-dream");
 
   gWindow.__agyDreamSkinV2.destroy();
   assert.equal(doc.documentElement.getAttribute("data-agy-workspace-preset"), null);
@@ -542,9 +534,9 @@ test("E10-5: host runtime theme.cjs tags Claude Code / Linear structural roles a
   assert.equal(doc.getElementById("agy-cc-sidebar-topbar"), null);
 });
 
-test("E10-6: preload sandbox safety, 0.7.1 lock, verify-installers tab count & static redlines", () => {
+test("E10-6: preload sandbox safety, 0.7.2 lock, verify-installers tab count & static redlines", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.7.1");
+  assert.equal(pkg.version, "0.7.2");
 
   const preloadSrc = fs.readFileSync(path.join(ROOT, "src-hub", "preload.cjs"), "utf8");
   const reqMatches = [...preloadSrc.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1]);
@@ -557,7 +549,6 @@ test("E10-6: preload sandbox safety, 0.7.1 lock, verify-installers tab count & s
   for (const rel of [
     "shared/workspace-presets.cjs",
     "Antigravity-Dream-Skin/assets/css-themes/claude-code-desktop.css",
-    "Antigravity-Dream-Skin/assets/css-themes/linear-cursor-minimal.css",
     "src-hub/renderer/style.css",
     "src-hub/main.cjs",
     "src-hub/migration.cjs",

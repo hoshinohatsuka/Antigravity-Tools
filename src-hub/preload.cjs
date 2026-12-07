@@ -96,6 +96,7 @@ contextBridge.exposeInMainWorld('toolsApi', {
   restoreGitCheckpoint: (id, opts) => ipcRenderer.invoke('tools:checkpoint-restore', id, opts),
   deleteGitCheckpoint: (id) => ipcRenderer.invoke('tools:checkpoint-delete', id),
   toggleHostCommandPalette: () => ipcRenderer.invoke('tools:workbench-toggle-palette'),
+  openPeriodicModelPicker: () => ipcRenderer.invoke('tools:periodic-open'),
   previewCompact: (opts) => ipcRenderer.invoke('tools:compact-preview', opts),
   injectCompact: (opts) => ipcRenderer.invoke('tools:compact-inject', opts),
   applyPerfAsar: (features) => ipcRenderer.invoke('tools:asar-apply-perf', features),

@@ -1,8 +1,8 @@
 /**
  * @name        Claude Code Desktop
- * @description Authentic Claude Code Desktop UI reconstruction: #FFFFFF/#18181A pure canvas, #F7F7F7 sidebar with segmented Chat/Code toggle, workspace/title breadcrumb, left-aligned ice-blue #E8F1FD user bubble, flat unboxed assistant prose & muted diff rows, and two-tier composer with context donut ring. Zero relational selectors.
+ * @description Authentic Claude Code Desktop UI reconstruction: #FFFFFF/#18181A seamless full-pane canvas (zero vertical slicing), #F7F7F7 sidebar with inline titlebar [Chat|Code] toggle, top workspace/title breadcrumb, left-aligned ice-blue #E8F1FD user bubble, flat unboxed assistant prose & muted diff rows, and two-tier composer with context donut ring. Zero relational selectors.
  * @author      Antigravity-tools
- * @version     2.0.0
+ * @version     2.1.0
  * @source      builtin:claude-code-desktop
  */
 
@@ -93,13 +93,16 @@
 }
 
 /* ==========================================================================
-   2. Canvas Reset & Pure Matte Surfaces (Zero Wallpaper/Blur Noise)
+   2. Canvas Reset & Seamless Full-Pane Matte Surfaces (Zero Slicing / Blur)
    ========================================================================== */
 html[data-agy-workspace-preset="claude-code-desktop"],
 html[data-agy-workspace-preset="claude-code-desktop"] body,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="sidebar-split"],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="main"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-main-content-body],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-view"],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-view-scroll-container"],
+html[data-agy-workspace-preset="claude-code-desktop"] .agy-home,
 html[data-agy-workspace-preset="claude-code-desktop"] .agy-sheet {
   background-color: var(--cc-bg) !important;
   background-image: none !important;
@@ -110,10 +113,37 @@ html[data-agy-workspace-preset="claude-code-desktop"] .agy-sheet {
   border-radius: 0 !important;
 }
 
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-view"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-view-scroll-container"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-main-content-body],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="reading-col"],
+html[data-agy-workspace-preset="claude-code-desktop"] .agy-sheet {
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  background-color: var(--cc-bg) !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="sidebar-split"] {
+  border: none !important;
+}
+
 /* ==========================================================================
-   3. Minimal Sidebar (#F7F7F7) & Top Segmented Chat/Code Switcher
+   3. Minimal Sidebar (#F7F7F7) & Top / Inline Titlebar Segmented Toggle
    ========================================================================== */
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="title-menu-bar"] {
+  background: var(--cc-sidebar) !important;
+  background-color: var(--cc-sidebar) !important;
+  background-image: none !important;
+  border-bottom: 1px solid var(--cc-border-subtle) !important;
+  color: var(--cc-ink) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar"],
+html[data-agy-workspace-preset="claude-code-desktop"] aside.bg-sidebar,
 html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-list-sidebar"],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="sidebar"],
 html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-agy-dream-chrome] {
@@ -126,6 +156,12 @@ html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-
   -webkit-backdrop-filter: none !important;
   --agy-ui-surface: var(--cc-sidebar);
   --agy-ui-sidebar-bg-img: none;
+}
+
+html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-testid="sidebar-split"] {
+  background: var(--cc-bg) !important;
+  background-color: var(--cc-bg) !important;
+  border-right: none !important;
 }
 
 html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="section-header"],
@@ -181,11 +217,14 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation
 }
 
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][aria-selected="true"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][data-selected="true"],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][aria-current="true"],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"].active,
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][data-state="active"],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-row-sidebar"][aria-selected="true"],
-html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar"] [aria-selected="true"] {
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-row-sidebar"][data-selected="true"],
+html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar"] [aria-selected="true"],
+html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar"] [data-selected="true"] {
   background: var(--cc-sidebar-active) !important;
   background-image: none !important;
   color: var(--cc-ink) !important;
@@ -194,6 +233,7 @@ html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-
 }
 
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][aria-selected="true"]::before,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][data-selected="true"]::before,
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][aria-current="true"]::before,
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"].active::before,
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][data-state="active"]::before {
@@ -224,6 +264,16 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="sidebar-foot
   margin-bottom: 4px;
   flex-shrink: 0;
   color: var(--cc-ink-muted);
+}
+#agy-cc-sidebar-topbar[data-agy-cc-inline-titlebar="1"] {
+  display: inline-flex;
+  padding: 0;
+  margin: 0 0 0 8px;
+  height: 28px;
+  align-items: center;
+}
+#agy-cc-sidebar-topbar[data-agy-cc-inline-titlebar="1"] .agy-cc-nav-group {
+  display: none !important;
 }
 #agy-cc-sidebar-topbar .agy-cc-nav-group {
   display: inline-flex;
@@ -289,10 +339,14 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="pane-titleba
 }
 
 #agy-cc-breadcrumb {
+  position: sticky;
+  top: 0;
+  z-index: 6;
   width: 100%;
   max-width: var(--cc-measure);
-  margin: 0 auto 12px;
-  padding: 12px 4px 4px;
+  margin: 0 auto 8px;
+  padding: 12px 16px 8px;
+  background: var(--cc-bg);
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -301,6 +355,14 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="pane-titleba
   line-height: 1.3;
   color: var(--cc-ink-muted);
   flex-shrink: 0;
+}
+#agy-cc-breadcrumb[data-agy-cc-in-toolbar="1"] {
+  position: static;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 6px;
+  background: transparent;
 }
 #agy-cc-breadcrumb .agy-cc-bc-btn {
   display: inline-flex;
@@ -335,20 +397,13 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="pane-titleba
 }
 
 /* ==========================================================================
-   5. Centered Reading Column (740px), Ice-Blue User Bubble & Flat Prose
+   5. Centered Reading Content (740px), Ice-Blue User Bubble & Flat Prose
    ========================================================================== */
-html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="reading-col"] {
-  max-width: var(--cc-measure) !important;
-  width: 100% !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
-  box-sizing: border-box !important;
-}
-
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-assistant"],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-message-author-role="assistant"],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-response"],
-html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-turn"] {
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-turn"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-user-row"] {
   max-width: var(--cc-measure) !important;
   width: 100% !important;
   margin-left: auto !important;
@@ -357,7 +412,7 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-turn"]
   background-color: transparent !important;
   border: none !important;
   border-radius: 0 !important;
-  padding: 8px 4px !important;
+  padding: 8px 16px !important;
   color: var(--cc-ink) !important;
   box-shadow: none !important;
   font-size: 14.5px !important;
@@ -365,14 +420,20 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-turn"]
   box-sizing: border-box !important;
 }
 
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-user-row"] {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+}
+
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-user"],
-html[data-agy-workspace-preset="claude-code-desktop"] [data-message-author-role="user"],
-html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="user-input-step"],
-html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="user-message"],
-html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="user-message-bubble"] {
+html[data-agy-workspace-preset="claude-code-desktop"] [data-message-author-role="user"][data-agy-cc-role="turn-user"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="user-message"][data-agy-cc-role="turn-user"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="user-message-bubble"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="lifted-context-menu-trigger"] > .bg-card {
   width: fit-content !important;
   max-width: min(560px, 84%) !important;
-  margin: 4px auto 12px 0 !important;
+  margin: 4px auto 12px max(16px, calc((100% - var(--cc-measure)) / 2 + 16px)) !important;
   align-self: flex-start !important;
   background: var(--cc-user-bg) !important;
   background-color: var(--cc-user-bg) !important;
@@ -385,6 +446,12 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="user-message
   font-weight: 450 !important;
   box-shadow: none !important;
   box-sizing: border-box !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-user-row"] [data-agy-cc-role="turn-user"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-user-row"] [data-testid="user-message-bubble"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-user-row"] [data-testid="lifted-context-menu-trigger"] > .bg-card {
+  margin: 0 auto 4px 0 !important;
 }
 
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-user"] *,
@@ -435,6 +502,11 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="trajectory-f
   font-size: 13.5px !important;
   line-height: 1.45 !important;
   box-shadow: none !important;
+  width: 100% !important;
+  max-width: var(--cc-measure) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  box-sizing: border-box !important;
 }
 
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="tool-card"]:hover {
@@ -455,11 +527,12 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-diff="del"] {
    7. Two-Tier Minimalist Composer + Subdued Return (↵) + Context Donut Ring
    ========================================================================== */
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"],
+html[data-agy-workspace-preset="claude-code-desktop"] #antigravity\.agentSidePanelInputBox,
 html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-input-box"],
 html[data-agy-workspace-preset="claude-code-desktop"] .surface-composer {
   max-width: var(--cc-measure) !important;
-  width: 100% !important;
-  margin: 0 auto 12px !important;
+  width: calc(100% - 32px) !important;
+  margin: 0 auto 14px !important;
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -475,8 +548,17 @@ html[data-agy-workspace-preset="claude-code-desktop"] .surface-composer {
   box-sizing: border-box !important;
 }
 
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"][data-agy-cc-two-tier-card="1"] .surface-composer-card {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
 /* Single-wrapper fallback when host composer has no separate input-row wrapper */
-html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"][data-agy-cc-single-tier="1"] {
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"][data-agy-cc-single-tier="1"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-single-tier="1"].surface-composer-card {
   background: var(--cc-composer-bg) !important;
   background-color: var(--cc-composer-bg) !important;
   border: 1px solid var(--cc-border) !important;
@@ -542,6 +624,8 @@ html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="compose
 
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"] textarea,
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"] [contenteditable="true"],
+html[data-agy-workspace-preset="claude-code-desktop"] #antigravity\.agentSidePanelInputBox textarea,
+html[data-agy-workspace-preset="claude-code-desktop"] #antigravity\.agentSidePanelInputBox [contenteditable="true"],
 html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-input-box"] textarea,
 html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] textarea {
   background: transparent !important;
@@ -550,6 +634,14 @@ html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] textar
   border: none !important;
   outline: none !important;
   font-size: 14px !important;
+}
+
+html.agy-composer-drag-on[data-agy-workspace-preset="claude-code-desktop"] #antigravity\.agentSidePanelInputBox[data-agy-composer-lifted="1"],
+html.agy-composer-drag-on[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"][data-agy-composer-lifted="1"] {
+  background: var(--cc-bg) !important;
+  background-color: var(--cc-bg) !important;
+  border-radius: 16px !important;
+  padding: 8px 10px !important;
 }
 
 html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="send-btn"],

@@ -738,6 +738,7 @@ const DEFAULT_SETTINGS = {
   proStatuslineEnabled: false,
   commandPaletteEnabled: false,
   gitCheckpointAutoEnabled: false,
+  periodicTableModelPickerEnabled: false,
   hiveMemeEnabled: false,
   horizonOrbEnabled: false,
   horizonOrbPalette: "default",
@@ -814,6 +815,7 @@ function sanitizeCssThemeIds(list) {
     const trimmed = raw.trim();
     if (!/^(builtin|user):[^/\\]+$/.test(trimmed)) continue;
     if (trimmed.includes("..")) continue;
+    if (trimmed === "builtin:linear-cursor-minimal") continue;
     if (seen.has(trimmed)) continue;
     seen.add(trimmed);
     out.push(trimmed);
@@ -956,6 +958,7 @@ class DreamSkinSettings {
       proStatuslineEnabled: bool(v.proStatuslineEnabled, false),
       commandPaletteEnabled: bool(v.commandPaletteEnabled, false),
       gitCheckpointAutoEnabled: bool(v.gitCheckpointAutoEnabled, false),
+      periodicTableModelPickerEnabled: bool(v.periodicTableModelPickerEnabled, false),
       hiveMemeEnabled: bool(v.hiveMemeEnabled, false),
       horizonOrbEnabled: bool(v.horizonOrbEnabled, false),
       horizonOrbPalette: typeof v.horizonOrbPalette === "string" && /^[a-z0-9-]{2,32}$/.test(v.horizonOrbPalette.trim())
@@ -968,7 +971,7 @@ class DreamSkinSettings {
         : "Puck",
       hiveStartupStyle: HIVE_STARTUP_STYLE_IDS.includes(v.hiveStartupStyle) ? v.hiveStartupStyle : "starlight-sketch",
       hiveStartupVideoPath: typeof v.hiveStartupVideoPath === "string" ? v.hiveStartupVideoPath.trim().slice(0, 512) : "",
-      activeWorkspacePreset: ["", "claude-code-desktop", "linear-cursor-minimal", "catppuccin-dev-pro", "starlight-dream"].includes(String(v.activeWorkspacePreset || "").trim())
+      activeWorkspacePreset: ["", "claude-code-desktop", "starlight-dream"].includes(String(v.activeWorkspacePreset || "").trim())
         ? String(v.activeWorkspacePreset || "").trim()
         : "",
       protectEditor: true,

@@ -3037,6 +3037,12 @@ if (!app.requestSingleInstanceLock()) {
     return { ...buildFullSnapshot(), workbenchResult: workbenchResult || { ok: false, disconnected: true } };
   });
 
+  ipcMain.handle('tools:periodic-open', async (e) => {
+    if (!trustedHub(e)) return null;
+    const periodicResult = await hostController?.openHostPeriodicTablePicker?.(true);
+    return { ...buildFullSnapshot(), periodicResult: periodicResult || { ok: false, disconnected: true } };
+  });
+
   ipcMain.handle('tools:choose-profile-mode', async (e, mode = 'pro', opts = {}) => {
     if (!trustedHub(e)) return null;
     const cleanMode = mode === 'pro' ? 'pro' : 'dream';
@@ -3314,7 +3320,7 @@ if (!app.requestSingleInstanceLock()) {
           const ctxSnap = contextMonitor.snapshot;
           const activePreset = skinSettings.get('activeWorkspacePreset') || hubCfg.activeWorkspacePreset || '';
           return {
-            workspaceName: path.basename(liveToolWatcher?.activeWorkspace || ROOT),
+            workspaceName: liveToolWatcher?.activeWorkspace ? path.basename(liveToolWatcher.activeWorkspace) : '',
             branchName: gitSt.branchName || '',
             dirtyCount: gitSt.dirtyCount || 0,
             isGitRepo: Boolean(gitSt.isGitRepo),
@@ -3461,11 +3467,12 @@ if (!app.requestSingleInstanceLock()) {
               }
               return;
             }
-            if (cmd === 'preset-claude-code' || cmd === 'preset-linear-minimal' || cmd === 'preset-catppuccin-pro') {
-              const presetId = cmd === 'preset-claude-code'
-                ? 'claude-code-desktop'
-                : (cmd === 'preset-linear-minimal' ? 'linear-cursor-minimal' : 'catppuccin-dev-pro');
-              applyWorkspacePresetFlow(presetId, { switchTrack: true }).catch(() => {});
+            if (cmd === 'preset-claude-code') {
+              applyWorkspacePresetFlow('claude-code-desktop', { switchTrack: true }).catch(() => {});
+              return;
+            }
+            if (cmd === 'open-periodic-picker') {
+              hostController?.openHostPeriodicTablePicker?.(true).catch(() => {});
               return;
             }
             if (cmd === 'restore-preset') {
