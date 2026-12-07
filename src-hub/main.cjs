@@ -79,6 +79,7 @@ const { createMobileBridge } = require('../shared/mobile-bridge.cjs');
 const { createMobileConnectManager } = require('../shared/mobile-connect-manager.cjs');
 const { createScheduledTaskManager } = require('../shared/scheduled-tasks.cjs');
 const { createForkTreeStore } = require('../shared/fork-tree-store.cjs');
+const { createGitCheckpointStore } = require('../shared/git-checkpoint-store.cjs');
 const { createSelfUpdaterService } = require('../shared/self-updater.cjs');
 const {
   listWorkspacePresets,
@@ -358,6 +359,62 @@ if (!app.requestSingleInstanceLock()) {
   const forkTreeStore = createForkTreeStore({
     filePath: path.join(paths.rootDir, 'fork-tree.json'),
   });
+
+  const gitCheckpointStore = createGitCheckpointStore({
+    filePath: path.join(paths.rootDir, 'git-checkpoints.json'),
+  });
+
+  let cachedWorkspaceGit = null;
+  let cachedWorkspaceGitAt = 0;
+  let cachedWorkspaceGitDir = '';
+  let lastAutoCheckpointSig = '';
+
+  function getCachedWorkspaceGitStatus({ force = false } = {}) {
+    const targetDir = liveToolWatcher?.activeWorkspace || ROOT;
+    const now = Date.now();
+    if (!force && cachedWorkspaceGit && cachedWorkspaceGitDir === targetDir && (now - cachedWorkspaceGitAt) < 3000) {
+      return cachedWorkspaceGit;
+    }
+    try {
+      cachedWorkspaceGit = gitCheckpointStore.getWorkspaceGitStatus(targetDir);
+    } catch {
+      cachedWorkspaceGit = {
+        isGitRepo: false,
+        repoRoot: '',
+        branchName: '',
+        headShort: '',
+        dirtyCount: 0,
+        stagedCount: 0,
+        unstagedCount: 0,
+        untrackedCount: 0,
+      };
+    }
+    cachedWorkspaceGitDir = targetDir;
+    cachedWorkspaceGitAt = now;
+    return cachedWorkspaceGit;
+  }
+
+  function maybeCreateAutoTurnCheckpoint({ turnIndex = 0, conversationId = '' } = {}) {
+    if (!skinSettings.get('gitCheckpointAutoEnabled')) return null;
+    const gitSt = getCachedWorkspaceGitStatus({ force: true });
+    if (!gitSt?.isGitRepo || gitSt.dirtyCount <= 0) return null;
+    const sig = `${gitSt.repoRoot}:${gitSt.headShort}:${gitSt.dirtyCount}:${conversationId}:${turnIndex}`;
+    if (sig === lastAutoCheckpointSig) return null;
+    const res = gitCheckpointStore.createCheckpoint({
+      repoDir: gitSt.repoRoot,
+      label: `Turn ${turnIndex || '-'} 自动检查点`,
+      turnIndex,
+      conversationId,
+      autoGuard: true,
+    });
+    if (res?.ok) {
+      lastAutoCheckpointSig = sig;
+      getCachedWorkspaceGitStatus({ force: true });
+      hostController?.update?.(skinSettings.getAll()).catch(() => {});
+      pushHubState(true);
+    }
+    return res;
+  }
 
   const selfUpdater = createSelfUpdaterService({
     repoRoot: ROOT,
@@ -718,6 +775,8 @@ if (!app.requestSingleInstanceLock()) {
       onboarding: onboardingFsm.getState(),
       scheduledTasks: scheduledTaskManager.getSnapshot(),
       forkTree: forkTreeStore.getTreeSnapshot(),
+      gitCheckpoints: gitCheckpointStore.getSnapshot(),
+      workspaceGit: getCachedWorkspaceGitStatus(),
       workspacePresets: listWorkspacePresets(),
       hiveProgress: {
         ...hiveAchievementStore.getSnapshot(),
@@ -1663,6 +1722,7 @@ if (!app.requestSingleInstanceLock()) {
       'hiveHomeEmblemEnabled', 'hiveNightLampEnabled', 'hiveCodeFoldEnabled', 'willowShortModelPillEnabled',
       'hiveStartupStyle', 'hiveStartupVideoPath',
       'forkChatEnabled', 'forkChatWorktreeDefault', 'enhancedCompactEnabled',
+      'proStatuslineEnabled', 'commandPaletteEnabled', 'gitCheckpointAutoEnabled',
       'hiveMemeEnabled', 'horizonOrbEnabled', 'horizonOrbPalette',
       'horizonOrbAudioEnabled', 'horizonOrbByokEnabled', 'horizonOrbByokVoice',
     ];
@@ -2784,16 +2844,7 @@ if (!app.requestSingleInstanceLock()) {
     return res;
   }
 
-  ipcMain.handle('tools:workspace-preset-apply', async (e, presetId = '', opts = {}) => {
-    if (!trustedHub(e)) return null;
-    const presetResult = await applyWorkspacePresetFlow(presetId, {
-      switchTrack: Boolean(opts?.switchTrack),
-    });
-    return { ...buildFullSnapshot(), presetResult };
-  });
-
-  ipcMain.handle('tools:workspace-preset-restore', async (e) => {
-    if (!trustedHub(e)) return null;
+  async function restoreWorkspacePresetFlow() {
     const restoreRes = computePresetRestore({
       currentSkin: skinSettings.getAll(),
       currentLabs: cyberLabs.getAll(),
@@ -2810,7 +2861,80 @@ if (!app.requestSingleInstanceLock()) {
     await hostController?.update?.(nextSkin);
     rebuildTrayMenu();
     pushHubState(true);
-    return { ...buildFullSnapshot(), presetRestoreResult: restoreRes };
+    return restoreRes;
+  }
+
+  ipcMain.handle('tools:workspace-preset-apply', async (e, presetId = '', opts = {}) => {
+    if (!trustedHub(e)) return null;
+    const presetResult = await applyWorkspacePresetFlow(presetId, {
+      switchTrack: Boolean(opts?.switchTrack),
+    });
+    return { ...buildFullSnapshot(), presetResult };
+  });
+
+  ipcMain.handle('tools:workspace-preset-restore', async (e) => {
+    if (!trustedHub(e)) return null;
+    const presetRestoreResult = await restoreWorkspacePresetFlow();
+    return { ...buildFullSnapshot(), presetRestoreResult };
+  });
+
+  ipcMain.handle('tools:checkpoint-create', async (e, opts = {}) => {
+    if (!trustedHub(e)) return null;
+    const repoDir = typeof opts?.repoDir === 'string' && opts.repoDir.trim()
+      ? opts.repoDir.trim()
+      : (liveToolWatcher?.activeWorkspace || ROOT);
+    const checkpointResult = gitCheckpointStore.createCheckpoint({
+      repoDir,
+      label: typeof opts?.label === 'string' ? opts.label : '',
+      turnIndex: Number.isFinite(Number(opts?.turnIndex)) ? Number(opts.turnIndex) : 0,
+      conversationId: typeof opts?.conversationId === 'string' && opts.conversationId
+        ? opts.conversationId
+        : (contextMonitor.snapshot?.conversationId || ''),
+      autoGuard: Boolean(opts?.autoGuard),
+    });
+    if (checkpointResult?.ok) {
+      getCachedWorkspaceGitStatus({ force: true });
+      hiveAchievementStore.recordEvent('workflowActions', 1);
+      hostController?.update?.(skinSettings.getAll()).catch(() => {});
+      pushHubState(true);
+    }
+    return { ...buildFullSnapshot(), checkpointResult };
+  });
+
+  ipcMain.handle('tools:checkpoint-diff', async (e, id = '') => {
+    if (!trustedHub(e)) return null;
+    const checkpointResult = gitCheckpointStore.previewDiff(String(id || ''));
+    return { ...buildFullSnapshot(), checkpointResult };
+  });
+
+  ipcMain.handle('tools:checkpoint-restore', async (e, id = '', opts = {}) => {
+    if (!trustedHub(e)) return null;
+    const checkpointResult = gitCheckpointStore.restoreCheckpoint(String(id || ''), {
+      files: Array.isArray(opts?.files) ? opts.files : [],
+      createBackup: opts?.createBackup !== false,
+    });
+    if (checkpointResult?.ok) {
+      getCachedWorkspaceGitStatus({ force: true });
+      hostController?.update?.(skinSettings.getAll()).catch(() => {});
+      pushHubState(true);
+    }
+    return { ...buildFullSnapshot(), checkpointResult };
+  });
+
+  ipcMain.handle('tools:checkpoint-delete', async (e, id = '') => {
+    if (!trustedHub(e)) return null;
+    const checkpointResult = gitCheckpointStore.deleteCheckpoint(String(id || ''));
+    if (checkpointResult?.ok) {
+      hostController?.update?.(skinSettings.getAll()).catch(() => {});
+      pushHubState(true);
+    }
+    return { ...buildFullSnapshot(), checkpointResult };
+  });
+
+  ipcMain.handle('tools:workbench-toggle-palette', async (e) => {
+    if (!trustedHub(e)) return null;
+    const workbenchResult = await hostController?.openHostCommandPalette?.();
+    return { ...buildFullSnapshot(), workbenchResult: workbenchResult || { ok: false, disconnected: true } };
   });
 
   ipcMain.handle('tools:choose-profile-mode', async (e, mode = 'pro', opts = {}) => {
@@ -3083,6 +3207,22 @@ if (!app.requestSingleInstanceLock()) {
         hint: () => hostGuard.hint,
         getPromptCards: () => promptVault.list(),
         getForkTreeSummaryNodes: () => forkTreeStore.getHostSummaryNodes(30),
+        getProWorkbenchContext: () => {
+          const gitSt = getCachedWorkspaceGitStatus();
+          const ftSnap = forkTreeStore.getTreeSnapshot();
+          const ctxSnap = contextMonitor.snapshot;
+          const activePreset = skinSettings.get('activeWorkspacePreset') || hubCfg.activeWorkspacePreset || '';
+          return {
+            branchName: gitSt.branchName || '',
+            dirtyCount: gitSt.dirtyCount || 0,
+            isGitRepo: Boolean(gitSt.isGitRepo),
+            contextPercent: ctxSnap?.online && Number.isFinite(Number(ctxSnap?.contextPercent)) ? Number(ctxSnap.contextPercent) : null,
+            activeWorkspacePreset: activePreset,
+            forkBranchCount: ftSnap.activeCount || 0,
+            checkpoints: gitCheckpointStore.getHostSummaryCheckpoints(8),
+            promptCards: promptVault.list().slice(0, 12),
+          };
+        },
         getHiveActivity: () => hiveActivityMonitor.snapshot,
         getByokPublicState: () => byokStore.getPublicState(),
         getCyberLabs: () => ({
@@ -3186,6 +3326,60 @@ if (!app.requestSingleInstanceLock()) {
             hiveAchievementStore.recordEvent('workflowActions', 1);
             pushHubState(true);
             return;
+          }
+          if (action?.type === 'pro-command' && action.command) {
+            const cmd = String(action.command);
+            const payload = action.payload && typeof action.payload === 'object' ? action.payload : {};
+            if (cmd === 'fork-verbatim' || cmd === 'fork-compact' || cmd === 'fork-worktree') {
+              const strat = cmd === 'fork-compact' ? 'compact-checkpoint' : (cmd === 'fork-worktree' ? 'worktree' : 'verbatim');
+              executeForkChat({ strategy: strat, useWorktree: strat === 'worktree' }).catch(() => {});
+              return;
+            }
+            if (cmd === 'inject-compact') {
+              hostController?.injectEnhancedCompactToHost?.({}).then((cr) => {
+                if (cr?.ok) hiveAchievementStore.recordEvent('workflowActions', 1);
+                pushHubState(true);
+              }).catch(() => {});
+              return;
+            }
+            if (cmd === 'create-checkpoint') {
+              const gitSt = getCachedWorkspaceGitStatus({ force: true });
+              const cpRes = gitCheckpointStore.createCheckpoint({
+                repoDir: gitSt.repoRoot || liveToolWatcher?.activeWorkspace || ROOT,
+                label: typeof payload.label === 'string' && payload.label ? payload.label : '宿主一键快照',
+                conversationId: contextMonitor.snapshot?.conversationId || '',
+              });
+              if (cpRes?.ok) {
+                getCachedWorkspaceGitStatus({ force: true });
+                hiveAchievementStore.recordEvent('workflowActions', 1);
+                hostController?.update?.(skinSettings.getAll()).catch(() => {});
+                pushHubState(true);
+              }
+              return;
+            }
+            if (cmd === 'preset-claude-code' || cmd === 'preset-linear-minimal' || cmd === 'preset-catppuccin-pro') {
+              const presetId = cmd === 'preset-claude-code'
+                ? 'claude-code-desktop'
+                : (cmd === 'preset-linear-minimal' ? 'linear-cursor-minimal' : 'catppuccin-dev-pro');
+              applyWorkspacePresetFlow(presetId, { switchTrack: true }).catch(() => {});
+              return;
+            }
+            if (cmd === 'restore-preset') {
+              restoreWorkspacePresetFlow().catch(() => {});
+              return;
+            }
+            if (cmd === 'insert-prompt' && payload.content) {
+              safeInsertPromptToHost(payload.content, { mode: 'check', title: payload.title || '快捷提示词' }).catch(() => {});
+              return;
+            }
+            if (cmd === 'open-hub-enhance' || cmd === 'preview-checkpoint-hub') {
+              openHub('enhance');
+              return;
+            }
+            if (cmd === 'toggle-fork-drawer') {
+              openHub('enhance');
+              return;
+            }
           }
           if (action?.type === 'hive-slot-change' && ALLOWED_WIDGET_SLOTS.has(action.slotId) && typeof action.packId === 'string') {
             const cur = skinSettings.getAll();
@@ -3295,6 +3489,9 @@ if (!app.requestSingleInstanceLock()) {
       onStepComplete: () => {
         const drop = stardustRpg.award('turn-complete', { cacheHitPercent: contextMonitor.snapshot?.cacheHitPercent });
         if (drop.ok) emitStardustDropNotice(drop);
+        maybeCreateAutoTurnCheckpoint({
+          conversationId: contextMonitor.snapshot?.conversationId || '',
+        });
         if (cyberLabs.get('petParkourEnabled')) {
           executePetStunt('turn_done').catch(() => {});
         }
@@ -3384,7 +3581,15 @@ if (!app.requestSingleInstanceLock()) {
     rebuildTrayMenu();
 
     hostGuard.start();
+    let lastHivePhase = 'idle';
     hiveActivityMonitor.on('change', (snap) => {
+      const nextPhase = snap?.phase || 'idle';
+      if (lastHivePhase !== 'idle' && nextPhase === 'idle') {
+        maybeCreateAutoTurnCheckpoint({
+          conversationId: snap?.conversationId || contextMonitor.snapshot?.conversationId || '',
+        });
+      }
+      lastHivePhase = nextPhase;
       mediaServer.broadcastSse('activity', snap, 'host');
       mobileBridge.broadcast('activity', snap);
       pushHubState();

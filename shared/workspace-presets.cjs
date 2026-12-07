@@ -30,6 +30,9 @@ const SNAPSHOT_SKIN_BOOL_KEYS = Object.freeze([
   'horizonOrbEnabled',
   'forkChatEnabled',
   'enhancedCompactEnabled',
+  'proStatuslineEnabled',
+  'commandPaletteEnabled',
+  'gitCheckpointAutoEnabled',
 ]);
 
 const SNAPSHOT_LABS_BOOL_KEYS = Object.freeze([
@@ -80,6 +83,8 @@ const WORKSPACE_PRESETS = Object.freeze([
       horizonOrbEnabled: false,
       forkChatEnabled: true,
       enhancedCompactEnabled: true,
+      proStatuslineEnabled: true,
+      commandPaletteEnabled: true,
     },
     labsPatch: {
       composerGlowEnabled: false,
@@ -132,6 +137,8 @@ const WORKSPACE_PRESETS = Object.freeze([
       horizonOrbEnabled: false,
       forkChatEnabled: true,
       enhancedCompactEnabled: true,
+      proStatuslineEnabled: true,
+      commandPaletteEnabled: true,
     },
     labsPatch: {
       composerGlowEnabled: false,
@@ -224,6 +231,7 @@ const WORKSPACE_PRESETS = Object.freeze([
       uiColorCustomEnabled: true,
       catppuccinAccentEnabled: false,
       willowColorEnabled: false,
+      proStatuslineEnabled: false,
     },
     labsPatch: {
       composerGlowEnabled: true,

@@ -16,7 +16,7 @@ const { sanitizeThemeControls, compileControlsToCss } = require('./theme-control
 
 const BRAND_REPO_URL = 'https://github.com/hoshinohatsuka/Antigravity-Tools';
 const BRAND_ENGINE_NAME = 'Antigravity-tools';
-const BRAND_ENGINE_VERSION = '0.6.0';
+const BRAND_ENGINE_VERSION = '0.7.0';
 const DEFAULT_BUNDLED_REGISTRY_PATH = path.resolve(__dirname, '../../assets/registries/themes.json');
 
 const PACK_ID_RE = /^[a-z0-9][a-z0-9-]{1,47}$/;

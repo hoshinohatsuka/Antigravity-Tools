@@ -10,6 +10,7 @@ const { buildHostLightCrystalBootstrapScript } = require("../host/light-crystal-
 const { buildHostStartupBootstrapScript } = require("../host/startup-runtime.cjs");
 const { buildHostHorizonOrbBootstrapScript } = require("../host/horizon-orb-runtime.cjs");
 const { buildHostMemeBootstrapScript } = require("../host/host-meme-runtime.cjs");
+const { buildHostProWorkbenchBootstrapScript } = require("../host/pro-workbench-runtime.cjs");
 const { FORK_STRATEGIES, extractForkContext, buildForkSeedV2, createGitWorktreeForFork, buildEnhancedCompactPlan } = require("../../../shared/conversation-tools.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
 
@@ -30,7 +31,9 @@ function hasActiveEpoch3Slot(settings) {
     (settings?.hiveLightCrystalMode && settings.hiveLightCrystalMode !== "off") ||
     settings?.hiveStartupEnabled ||
     settings?.hiveMemeEnabled ||
-    settings?.horizonOrbEnabled
+    settings?.horizonOrbEnabled ||
+    settings?.proStatuslineEnabled ||
+    settings?.commandPaletteEnabled
   );
 }
 
@@ -46,6 +49,7 @@ class HostController {
     this.onHostAction = options.onHostAction || null;
     this.getPromptCards = typeof options.getPromptCards === "function" ? options.getPromptCards : () => [];
     this.getForkTreeSummaryNodes = typeof options.getForkTreeSummaryNodes === "function" ? options.getForkTreeSummaryNodes : () => [];
+    this.getProWorkbenchContext = typeof options.getProWorkbenchContext === "function" ? options.getProWorkbenchContext : () => ({});
     this.getCyberLabs = typeof options.getCyberLabs === "function" ? options.getCyberLabs : () => null;
     this.getHiveActivity = typeof options.getHiveActivity === "function" ? options.getHiveActivity : () => null;
     this.getByokPublicState = typeof options.getByokPublicState === "function" ? options.getByokPublicState : () => ({ hasKey: false });
@@ -450,7 +454,7 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
+        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed,pw:!!window.__agyProWorkbenchV1?.status?.()?.installed},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
@@ -485,6 +489,8 @@ class HostController {
         settings.enhancedCompactEnabled ||
         settings.hiveMemeEnabled ||
         settings.horizonOrbEnabled ||
+        settings.proStatuslineEnabled ||
+        settings.commandPaletteEnabled ||
         Number(settings.composerOffsetY || 0) > 0
       );
       if (!hostModActive) {
@@ -730,7 +736,7 @@ class HostController {
     try {
       const own = JSON.stringify(this.owner);
       await this.client.evaluate(
-        `(["__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own})x.destroy?.();}))`
+        `(["__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own})x.destroy?.();}))`
       );
     } catch {}
   }
@@ -756,6 +762,9 @@ class HostController {
       sfxMuted: Boolean(settings.hiveSfxMuted),
       memeEnabled: Boolean(settings.hiveMemeEnabled),
       horizonOrbEnabled: Boolean(settings.horizonOrbEnabled),
+      proStatuslineEnabled: Boolean(settings.proStatuslineEnabled),
+      commandPaletteEnabled: Boolean(settings.commandPaletteEnabled),
+      gitCheckpointAutoEnabled: Boolean(settings.gitCheckpointAutoEnabled),
       horizonOrbPalette: settings.horizonOrbPalette || "default",
       horizonOrbAudioEnabled: settings.horizonOrbAudioEnabled !== false,
       horizonOrbByokEnabled: Boolean(settings.horizonOrbByokEnabled),
@@ -776,6 +785,8 @@ class HostController {
     const wantSt = Boolean(cfg.startupEnabled || (slots["startup-stage"] && slots["startup-stage"] !== "native"));
     const wantHo = Boolean(cfg.horizonOrbEnabled);
     const wantHm = Boolean(cfg.memeEnabled);
+    const wantPw = Boolean(cfg.proStatuslineEnabled || cfg.commandPaletteEnabled);
+    const pwCtx = wantPw ? (this.getProWorkbenchContext() || {}) : null;
 
     const e3 = current?.epoch3 || {};
     const missingAny =
@@ -786,8 +797,9 @@ class HostController {
       (wantLc && !e3.lc) ||
       (wantSt && !e3.st) ||
       (wantHo && !e3.ho) ||
-      (wantHm && !e3.hm);
-    const sig = JSON.stringify({ cfg, mediaOrigin, mediaToken });
+      (wantHm && !e3.hm) ||
+      (wantPw && !e3.pw);
+    const sig = JSON.stringify({ cfg, mediaOrigin, mediaToken, pwCtx });
     if (!missingAny && sig === this.epoch3Signature) {
       return { active: true };
     }
@@ -864,6 +876,16 @@ class HostController {
       }));
     } else if (e3.hm) {
       scripts.push(`(window.__agyHostMemeV1?.owner===${own}?window.__agyHostMemeV1.destroy():null)`);
+    }
+    if (wantPw) {
+      scripts.push(buildHostProWorkbenchBootstrapScript({
+        owner: this.owner,
+        statuslineEnabled: Boolean(cfg.proStatuslineEnabled),
+        commandPaletteEnabled: Boolean(cfg.commandPaletteEnabled),
+        ...(pwCtx || {}),
+      }));
+    } else if (e3.pw) {
+      scripts.push(`(window.__agyProWorkbenchV1?.owner===${own}?window.__agyProWorkbenchV1.destroy():null)`);
     }
 
     if (scripts.length > 0) {
@@ -1019,6 +1041,18 @@ class HostController {
       return await this.client.evaluate(`window.__agyTelemetryDeckV1?.${method}?.()`);
     } catch {
       return null;
+    }
+  }
+
+  async openHostCommandPalette(open) {
+    if (!this.client || this.client.closed) return { ok: false, disconnected: true };
+    try {
+      const method = open === true ? "openPalette" : open === false ? "closePalette" : "togglePalette";
+      await this.client.evaluate(`window.__agyProWorkbenchV1?.${method}?.()`);
+      const st = await this.client.evaluate(`window.__agyProWorkbenchV1?.status?.() || null`);
+      return { ok: Boolean(st), status: st };
+    } catch (err) {
+      return { ok: false, error: String(err?.message || err) };
     }
   }
 

@@ -69,7 +69,7 @@
       </div>
 
       <div class="rail-footer">
-        <span id="version-badge">v0.6.0</span>
+        <span id="version-badge">v0.7.0</span>
         <span id="saved-toast" role="status"></span>
       </div>
     </nav>
@@ -93,9 +93,14 @@
         <div class="card">
           <div class="row-between">
             <h2>⚡ 工程效率快捷入口</h2>
-            <span class="badge" id="preset-fork-tree-count">0 个分支</span>
+            <div class="row" style="gap:6px">
+              <span class="badge" id="preset-fork-tree-count">0 条活跃分支</span>
+              <span class="badge" id="preset-checkpoint-count">0 个检查点</span>
+            </div>
           </div>
           <p class="hint">纯 CDP 零侵入增强工作流，完整保留原生 Antigravity 编辑器、工具授权、MCP 与快捷键。</p>
+          <label class="toggle compact"><span>📊 在宿主输入框上方显示轻量化工程状态细条</span><input type="checkbox" id="preset-quick-statusline-toggle"></label>
+          <label class="toggle compact"><span>⌘K 启用宿主快速命令面板 (Alt+K / Ctrl+Shift+K)</span><input type="checkbox" id="preset-quick-palette-toggle"></label>
           <label class="toggle compact"><span>🌿 每轮对话旁显示 Fork Chat 分叉按钮</span><input type="checkbox" id="preset-quick-fork-toggle"></label>
           <label class="toggle compact"><span>⚗️ 启用底部结构化 /compact 省流压缩条</span><input type="checkbox" id="preset-quick-compact-toggle"></label>
           <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
@@ -496,6 +501,27 @@
           <p class="hint">集中管理父子分叉节点、省流率、关联 Worktree 只读 Diff 与安全清理（不会破坏未提交分支除非确认移除）。</p>
           <div id="fork-tree-list" class="fork-tree-list"></div>
           <pre id="fork-tree-diff-box" class="fork-tree-diff-box" hidden></pre>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2>⚡ Epoch 12 · 工程工作台与轮次 Git 检查点</h2>
+            <div class="row" style="gap:6px">
+              <span class="badge" id="checkpoint-git-badge">Git 检测中</span>
+              <span class="badge" id="checkpoint-count-badge">0 个检查点</span>
+            </div>
+          </div>
+          <label class="toggle compact"><span>📊 输入框上方显示轻量化工程状态细条 (Git 分支 + Context + 一键操作)</span><input type="checkbox" id="enhance-pro-statusline"></label>
+          <label class="toggle compact"><span>⌘K 启用宿主快速命令面板 (Alt+K / Ctrl+Shift+K)</span><input type="checkbox" id="enhance-cmd-palette"></label>
+          <label class="toggle compact"><span>📸 AI 每完成一轮改代码后自动创建隔离索引 Git 检查点</span><input type="checkbox" id="enhance-git-cp-auto"></label>
+          <p class="hint">基于独立临时 <code>GIT_INDEX_FILE</code> 与 <code>refs/agy-checkpoints/*</code> 生成，零污染真实暂存区与分支历史；回滚前自动再备份。</p>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center">
+            <input id="checkpoint-label-input" type="text" placeholder="检查点备注（可选，如 refactor-auth-before）" maxlength="64" style="flex:1;min-width:170px">
+            <button id="checkpoint-create-btn" type="button" class="btn-primary btn-sm">📸 立即创建 Git 检查点</button>
+            <button id="workbench-open-palette-btn" type="button" class="btn-sm">⌘K 呼出宿主命令面板</button>
+          </div>
+          <div id="checkpoint-list" class="fork-tree-list"></div>
+          <pre id="checkpoint-diff-box" class="fork-tree-diff-box" hidden></pre>
         </div>
 
         <div class="card">
@@ -1144,7 +1170,7 @@
           </div>
           <p class="hint">后台轮询默认关闭；支持 GitHub Releases 与 CNB 镜像源回退，严格保留 <code>~/.antigravity-tools/</code> 用户数据与 <code>assets/gemineko-hive/</code> 隔离资产。</p>
           <div class="tele-grid" style="margin-bottom:8px">
-            <div class="tele-cell"><span class="tele-label">当前版本</span><strong class="tele-value" id="updater-current-ver">v0.6.0</strong></div>
+            <div class="tele-cell"><span class="tele-label">当前版本</span><strong class="tele-value" id="updater-current-ver">v0.7.0</strong></div>
             <div class="tele-cell"><span class="tele-label">远端版本</span><strong class="tele-value" id="updater-latest-ver">待检查</strong></div>
             <div class="tele-cell"><span class="tele-label">检测来源</span><strong class="tele-value" id="updater-source-label">—</strong></div>
           </div>

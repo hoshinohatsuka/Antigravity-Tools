@@ -28,6 +28,7 @@
   let lastHiveProgressSig = '';
   let lastSchedTasksSig = '';
   let lastForkTreeSig = '';
+  let lastCheckpointsSig = '';
   let lastWorkspacePresetsSig = '';
   let selectedTriviewRole = 'neon';
   let previewAtmoRaf = 0;
@@ -1493,7 +1494,7 @@
     const st = data.skin.status || {};
 
     applyHubThemeAndAccent(data);
-    $('version-badge').textContent = 'v' + (data.version || '0.6.0');
+    $('version-badge').textContent = 'v' + (data.version || '0.7.0');
     ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
     $('host-title').textContent = st.connected ? (st.applied ? '已接入 Antigravity' : '宿主已连接') : '未检测到宿主';
@@ -1674,6 +1675,9 @@
     if ($('enhance-fork-chat')) $('enhance-fork-chat').checked = Boolean(s.forkChatEnabled);
     if ($('enhance-fork-worktree')) $('enhance-fork-worktree').checked = Boolean(s.forkChatWorktreeDefault);
     if ($('enhance-compact-enabled')) $('enhance-compact-enabled').checked = Boolean(s.enhancedCompactEnabled);
+    if ($('enhance-pro-statusline')) $('enhance-pro-statusline').checked = Boolean(s.proStatuslineEnabled);
+    if ($('enhance-cmd-palette')) $('enhance-cmd-palette').checked = Boolean(s.commandPaletteEnabled);
+    if ($('enhance-git-cp-auto')) $('enhance-git-cp-auto').checked = Boolean(s.gitCheckpointAutoEnabled);
     renderPromptCards(data.prompts, data.rpg?.equippedDetails?.foil?.foilStyle);
     renderCyberLabs(data);
 
@@ -1880,6 +1884,7 @@
     renderEpoch5System(data);
     renderScheduledTasks(data);
     renderForkTree(data);
+    renderGitCheckpoints(data);
     renderOnboardingCard(data.onboarding);
   }
 
@@ -1897,6 +1902,10 @@
       const activeBranches = Number(data?.forkTree?.activeCount || 0);
       $('preset-fork-tree-count').textContent = `${activeBranches} 条活跃分支`;
     }
+    if ($('preset-checkpoint-count')) {
+      const cpCount = Number(data?.gitCheckpoints?.totalCount || 0);
+      $('preset-checkpoint-count').textContent = `${cpCount} 个检查点`;
+    }
     if ($('preset-restore-btn')) {
       $('preset-restore-btn').hidden = !hasSnapshot;
     }
@@ -1905,6 +1914,8 @@
         ? `当前启用「${activeObj.name}」· ${activeObj.subtitle}`
         : '选择「Claude Code Desktop」或「Linear / Cursor Minimal」将自动静音壁纸、流光与双桌宠，专注于清晰代码对话；退出预设可随时无损还原原开关。';
     }
+    if ($('preset-quick-statusline-toggle')) $('preset-quick-statusline-toggle').checked = Boolean(s.proStatuslineEnabled);
+    if ($('preset-quick-palette-toggle')) $('preset-quick-palette-toggle').checked = Boolean(s.commandPaletteEnabled);
     if ($('preset-quick-fork-toggle')) $('preset-quick-fork-toggle').checked = Boolean(s.forkChatEnabled);
     if ($('preset-quick-compact-toggle')) $('preset-quick-compact-toggle').checked = Boolean(s.enhancedCompactEnabled);
 
@@ -2218,7 +2229,7 @@
         };
         $('updater-status-badge').textContent = badgeLabels[updater.state] || '手动触发';
       }
-      if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.6.0'}`;
+      if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.7.0'}`;
       if ($('updater-latest-ver')) $('updater-latest-ver').textContent = updater.latestVersion ? `v${updater.latestVersion}` : '待检查';
       if ($('updater-source-label')) $('updater-source-label').textContent = updater.sourceLabel || '—';
       if ($('updater-message')) $('updater-message').textContent = updater.message || '';
@@ -2540,6 +2551,155 @@
     }
   }
 
+  function renderGitCheckpoints(data) {
+    const gitSt = data?.workspaceGit;
+    const cpSnap = data?.gitCheckpoints;
+    const gitBadge = $('checkpoint-git-badge');
+    if (gitBadge) {
+      if (gitSt?.isGitRepo) {
+        const dirty = Number(gitSt.dirtyCount || 0);
+        gitBadge.textContent = `🌿 ${gitSt.branchName || 'HEAD'}${dirty > 0 ? ` · ● ${dirty}` : ' · ✓ 干净'}`;
+        gitBadge.className = 'badge' + (dirty > 0 ? ' vid' : '');
+      } else {
+        gitBadge.textContent = '非 Git 目录';
+        gitBadge.className = 'badge';
+      }
+    }
+    const countBadge = $('checkpoint-count-badge');
+    if (countBadge) {
+      const total = Number(cpSnap?.totalCount || 0);
+      countBadge.textContent = `${total} 个检查点`;
+      countBadge.className = 'badge' + (total > 0 ? ' vid' : '');
+    }
+
+    const listEl = $('checkpoint-list');
+    if (!listEl || !cpSnap) return;
+    const cps = Array.isArray(cpSnap.checkpoints) ? cpSnap.checkpoints : [];
+    const sig = JSON.stringify(cps.map((c) => [c.id, c.label, c.branchName, c.commitHash, c.dirtyCount, c.autoGuard, (c.changedFiles || []).length]));
+    if (sig === lastCheckpointsSig) return;
+    lastCheckpointsSig = sig;
+
+    const diffBox = $('checkpoint-diff-box');
+    listEl.textContent = '';
+    if (!cps.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = '暂无 Git 检查点；点击上方「立即创建 Git 检查点」或开启每轮自动快照即可零污染记录工作区状态。';
+      listEl.appendChild(empty);
+      if (diffBox) {
+        diffBox.hidden = true;
+        diffBox.textContent = '';
+        delete diffBox.dataset.checkpointId;
+      }
+      return;
+    }
+
+    for (const cp of cps) {
+      const card = document.createElement('div');
+      card.className = 'fork-tree-node';
+      card.dataset.checkpointId = cp.id;
+
+      const head = document.createElement('div');
+      head.className = 'fork-tree-node-head';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'fork-tree-node-title';
+      titleWrap.textContent = `${cp.autoGuard ? '🤖 ' : '📸 '}${cp.label || cp.id}`;
+
+      const badgeRow = document.createElement('div');
+      badgeRow.className = 'row';
+      badgeRow.style.gap = '6px';
+
+      const hashBadge = document.createElement('span');
+      hashBadge.className = 'badge';
+      hashBadge.textContent = (cp.commitHash || '').slice(0, 7) || 'ref';
+      badgeRow.appendChild(hashBadge);
+
+      if (cp.autoGuard) {
+        const autoBadge = document.createElement('span');
+        autoBadge.className = 'badge vid';
+        autoBadge.textContent = '自动守护';
+        badgeRow.appendChild(autoBadge);
+      }
+      head.append(titleWrap, badgeRow);
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'fork-tree-meta';
+      const filesCount = Array.isArray(cp.changedFiles) ? cp.changedFiles.length : 0;
+      const metaParts = [
+        cp.branchName ? `分支 ${cp.branchName}` : 'Git',
+        `相对 HEAD ${filesCount} 个变更文件`,
+      ];
+      if (cp.turnIndex > 0) metaParts.push(`第 ${cp.turnIndex} 轮`);
+      metaEl.textContent = metaParts.join(' · ');
+
+      const actions = document.createElement('div');
+      actions.className = 'fork-tree-actions';
+
+      const diffBtn = document.createElement('button');
+      diffBtn.type = 'button';
+      diffBtn.className = 'btn-sm';
+      diffBtn.textContent = '🔍 查看 Diff';
+      diffBtn.onclick = async () => {
+        const res = await api.previewGitCheckpointDiff(cp.id);
+        if (res) applyState(res);
+        const r = res?.checkpointResult;
+        if (r?.ok && diffBox) {
+          diffBox.dataset.checkpointId = cp.id;
+          diffBox.textContent = `[检查点 ${r.label} · ${r.commitHash} · ${r.branchName}]\n--- 相对 HEAD ---\n${r.vsBaseStat}\n\n--- 相对当前工作区 ---\n${r.vsCurrentStat}\n\n${r.vsCurrentDiff}`;
+          diffBox.hidden = false;
+          toast(`已加载检查点「${cp.label}」Diff`);
+        } else {
+          toast(r?.error || '生成检查点 Diff 失败');
+        }
+      };
+
+      const restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'btn-sm';
+      restoreBtn.textContent = '⏪ 安全回滚';
+      restoreBtn.onclick = async () => {
+        const res = await api.restoreGitCheckpoint(cp.id, { createBackup: true });
+        if (res) applyState(res);
+        const r = res?.checkpointResult;
+        if (r?.ok) {
+          toast(`已安全回滚至「${cp.label}」（回滚前已自动创建保护备份）`);
+        } else {
+          toast(r?.error || '回滚检查点失败');
+        }
+      };
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-sm';
+      delBtn.textContent = '🗑 删除';
+      delBtn.onclick = async () => {
+        const res = await api.deleteGitCheckpoint(cp.id);
+        if (res) applyState(res);
+        if (res?.checkpointResult?.ok && diffBox && diffBox.dataset.checkpointId === cp.id) {
+          diffBox.hidden = true;
+          diffBox.textContent = '';
+          delete diffBox.dataset.checkpointId;
+        }
+        toast(res?.checkpointResult?.ok ? `已删除检查点「${cp.label}」` : (res?.checkpointResult?.error || '删除检查点失败'));
+      };
+
+      actions.append(diffBtn, restoreBtn, delBtn);
+
+      if (filesCount > 0) {
+        const filesEl = document.createElement('div');
+        filesEl.className = 'checkpoint-files-line';
+        const preview = cp.changedFiles.slice(0, 5).map((f) => `${f.status} ${f.path}`).join(' | ');
+        filesEl.textContent = filesCount > 5 ? `${preview} (+${filesCount - 5})` : preview;
+        card.append(head, metaEl, filesEl, actions);
+      } else {
+        card.append(head, metaEl, actions);
+      }
+
+      listEl.appendChild(card);
+    }
+  }
+
   function saveSkinDebounced(patch) {
     clearTimeout(saveDebounce);
     saveDebounce = setTimeout(async () => {
@@ -2618,6 +2778,18 @@
       const next = await api.restoreWorkspacePreset();
       if (next) applyState(next);
       toast('↩ 已无损恢复进入预设前的装饰开关');
+    };
+  }
+  if ($('preset-quick-statusline-toggle')) {
+    $('preset-quick-statusline-toggle').onchange = async (e) => {
+      const next = await api.saveSkin({ proStatuslineEnabled: e.target.checked });
+      if (next) applyState(next);
+    };
+  }
+  if ($('preset-quick-palette-toggle')) {
+    $('preset-quick-palette-toggle').onchange = async (e) => {
+      const next = await api.saveSkin({ commandPaletteEnabled: e.target.checked });
+      if (next) applyState(next);
     };
   }
   if ($('preset-quick-fork-toggle')) {
@@ -3039,6 +3211,45 @@
         $('enhance-compact-stats').textContent = `已注入结构化 /compact（原约 ${cr.currentTokens} → 压缩后 ${cr.projectedTokens} tokens，预计省流 ${cr.savedPercent}%）`;
       }
       toast(cr?.ok ? '已生成并注入结构化 /compact 指令' : (cr?.error || '注入失败'));
+    };
+  }
+  if ($('enhance-pro-statusline')) {
+    $('enhance-pro-statusline').onchange = async (e) => {
+      applyState(await api.saveSkin({ proStatuslineEnabled: e.target.checked }));
+      toast(e.target.checked ? '已在宿主输入框上方挂载工程状态细条' : '已隐藏工程状态细条');
+    };
+  }
+  if ($('enhance-cmd-palette')) {
+    $('enhance-cmd-palette').onchange = async (e) => {
+      applyState(await api.saveSkin({ commandPaletteEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启宿主 Alt+K / Ctrl+Shift+K 快速命令面板' : '已关闭快速命令面板');
+    };
+  }
+  if ($('enhance-git-cp-auto')) {
+    $('enhance-git-cp-auto').onchange = async (e) => {
+      applyState(await api.saveSkin({ gitCheckpointAutoEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启每轮完成自动创建隔离索引 Git 检查点' : '已关闭自动轮次 Git 检查点');
+    };
+  }
+  if ($('checkpoint-create-btn')) {
+    $('checkpoint-create-btn').onclick = async () => {
+      const label = $('checkpoint-label-input')?.value?.trim() || '';
+      const res = await api.createGitCheckpoint({ label });
+      if (res) applyState(res);
+      const r = res?.checkpointResult;
+      if (r?.ok) {
+        if ($('checkpoint-label-input')) $('checkpoint-label-input').value = '';
+        toast(`已创建检查点「${r.checkpoint?.label || label}」`);
+      } else {
+        toast(r?.error || '创建 Git 检查点失败');
+      }
+    };
+  }
+  if ($('workbench-open-palette-btn')) {
+    $('workbench-open-palette-btn').onclick = async () => {
+      const res = await api.toggleHostCommandPalette();
+      if (res) applyState(res);
+      toast(res?.workbenchResult?.ok ? '已呼出宿主命令面板（也可直接在宿主按 Alt+K）' : '宿主未连接或未启用命令面板');
     };
   }
   if ($('sched-task-mode')) {

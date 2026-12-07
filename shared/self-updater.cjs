@@ -396,7 +396,7 @@ function syncAppFilesWithRollback(sourceRoot, targetRoot, backupDir, options = {
  */
 function createSelfUpdaterService(options = {}) {
   const repoRoot = path.resolve(options.repoRoot || process.cwd());
-  const currentVersion = normalizeReleaseVersion(options.currentVersion) || String(options.currentVersion || '0.6.0');
+  const currentVersion = normalizeReleaseVersion(options.currentVersion) || String(options.currentVersion || '0.7.0');
   const fetchFn = typeof options.fetchFn === 'function'
     ? options.fetchFn
     : (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);

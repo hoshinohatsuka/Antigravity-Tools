@@ -22,7 +22,7 @@ const {
 
 const STARTUP_ASAR_MARK_START = "'__AGY_TOOLS_0MS_START__';";
 const STARTUP_ASAR_MARK_END = "'__AGY_TOOLS_0MS_END__';";
-const STARTUP_ASAR_VERSION = '0.6.0';
+const STARTUP_ASAR_VERSION = '0.7.0';
 
 function buildZeroMsSplashBlock() {
   const fn = function __agyToolsSetup0msSplash() {
