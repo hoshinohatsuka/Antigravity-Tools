@@ -1805,6 +1805,77 @@ body[data-hub-mode="pro"] .nav-btn[data-track-dream="1"][aria-selected="true"] {
   border-color: #e5e4df;
   color: #6b6964;
 }
+.mock-cc-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #737373;
+  margin-bottom: 4px;
+}
+.mock-cc-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(128, 128, 128, 0.14);
+}
+.mock-cc-seg i {
+  font-style: normal;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+.mock-cc-seg i.is-on {
+  background: #ffffff;
+  color: #1f2328;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.mock-cc-breadcrumb {
+  font-size: 11px;
+  color: #737373;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+.mock-cc-breadcrumb strong {
+  color: inherit;
+  font-weight: 600;
+}
+.mock-cc-edit-chip {
+  font-size: 11.5px;
+  color: #737373;
+  margin-top: -4px;
+}
+.mock-cc-edit-chip strong { color: inherit; font-weight: 600; }
+.mock-cc-edit-chip .cc-add { color: #16a34a; font-weight: 600; }
+.mock-cc-edit-chip .cc-del { color: #dc2626; font-weight: 600; }
+.mock-cc-composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 0;
+  font-size: 11px;
+  color: #737373;
+}
+.mock-app[data-preset="claude-code-desktop"] .mock-brand-dot {
+  display: none !important;
+}
+.mock-app[data-preset="claude-code-desktop"][data-theme="light"] .mock-nav-item.active {
+  background: #eaeaea !important;
+  color: #1f2328 !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+.mock-app[data-preset="claude-code-desktop"][data-theme="dark"] .mock-nav-item.active {
+  background: #252529 !important;
+  color: #ececef !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
 .mock-app[data-preset="claude-code-desktop"] .mock-bubble {
   border: none !important;
   background: transparent !important;
@@ -1812,28 +1883,65 @@ body[data-hub-mode="pro"] .nav-btn[data-track-dream="1"][aria-selected="true"] {
   padding-right: 2px !important;
 }
 .mock-app[data-preset="claude-code-desktop"][data-theme="dark"] {
-  color: #eceae4;
+  color: #ececef;
+}
+.mock-app[data-preset="claude-code-desktop"][data-theme="dark"] .mock-cc-seg i.is-on {
+  background: #2e2e34;
+  color: #ececef;
+}
+.mock-app[data-preset="claude-code-desktop"][data-theme="dark"] .mock-cc-breadcrumb strong {
+  color: #ececef;
 }
 .mock-app[data-preset="claude-code-desktop"][data-theme="dark"] .mock-user-bubble {
-  background: #333330;
-  border-color: #3d3c38;
-  color: #eceae4;
+  width: fit-content;
+  max-width: 84%;
+  background: #1b2e4b;
+  border-color: transparent;
+  color: #93c5fd;
 }
 .mock-app[data-preset="claude-code-desktop"][data-theme="dark"] .mock-tool-chip {
-  background: #30302e;
-  border-color: #3d3c38;
-  color: #a3a097;
+  background: transparent;
+  border-color: transparent;
+  color: #929299;
+  padding: 2px 0;
 }
 .mock-app[data-preset="claude-code-desktop"][data-theme="light"] {
-  color: #1f1e1d;
+  color: #1f2328;
+}
+.mock-app[data-preset="claude-code-desktop"][data-theme="light"] .mock-cc-breadcrumb strong {
+  color: #1f2328;
 }
 .mock-app[data-preset="claude-code-desktop"][data-theme="light"] .mock-user-bubble {
-  background: #f0eee6;
-  border-color: #e5e4df;
-  color: #1f1e1d;
+  width: fit-content;
+  max-width: 84%;
+  background: #e8f1fd;
+  border-color: transparent;
+  color: #2563eb;
+}
+.mock-app[data-preset="claude-code-desktop"][data-theme="light"] .mock-tool-chip {
+  background: transparent;
+  border-color: transparent;
+  color: #737373;
+  padding: 2px 0;
 }
 .mock-app[data-preset="claude-code-desktop"] .mock-composer {
-  border-radius: 14px !important;
+  background: #1f1f23 !important;
+  border-color: #2c2c31 !important;
+  border-radius: 13px !important;
+  padding: 11px 14px !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24) !important;
+}
+.mock-app[data-preset="claude-code-desktop"][data-theme="light"] .mock-composer {
+  background: #ffffff !important;
+  border-color: #e5e5e7 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+}
+.mock-app[data-preset="claude-code-desktop"] .mock-send {
+  background: transparent !important;
+  color: #737373 !important;
+  width: auto !important;
+  height: auto !important;
+  font-size: 13px !important;
 }
 .mock-app[data-preset="linear-cursor-minimal"] .mock-bubble {
   border: none !important;

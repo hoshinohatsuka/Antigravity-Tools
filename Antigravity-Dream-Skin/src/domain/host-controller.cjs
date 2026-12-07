@@ -598,10 +598,17 @@ class HostController {
         const base = useParamsOnly
           ? this.loader.paramsPayload(settings, loadOpts)
           : this.loader.payload(settings, loadOpts);
+        const wbCtx = settings.activeWorkspacePreset === "claude-code-desktop"
+          ? (this.getProWorkbenchContext() || {})
+          : null;
         const companionCfg = base.hiveCompanion ? { ...base.hiveCompanion, enabled: wantsCompanion } : null;
         const epoch3Cfg = base.hiveEpoch3 ? { ...base.hiveEpoch3 } : null;
         const payload = {
           ...base,
+          ...(wbCtx ? {
+            ccWorkspaceName: String(wbCtx.workspaceName || ""),
+            ccContextPercent: Number.isFinite(Number(wbCtx.contextPercent)) ? Number(wbCtx.contextPercent) : null,
+          } : {}),
           mediaOrigin: this.mediaServer?.port ? `http://127.0.0.1:${this.mediaServer.port}` : "",
           mediaToken: this.mediaServer?.token || "",
           wallpaperEnabled: Boolean(settings.enabled && settings.wallpaperEnabled !== false),

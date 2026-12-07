@@ -1,117 +1,343 @@
 /**
  * @name        Claude Code Desktop
- * @description Warm Alabaster & Warm Charcoal editorial IDE preset inspired by Claude Code Desktop. Pure CSS tokens + structural markers, zero relational selectors.
+ * @description Authentic Claude Code Desktop UI reconstruction: #FFFFFF/#18181A pure canvas, #F7F7F7 sidebar with segmented Chat/Code toggle, workspace/title breadcrumb, left-aligned ice-blue #E8F1FD user bubble, flat unboxed assistant prose & muted diff rows, and two-tier composer with context donut ring. Zero relational selectors.
  * @author      Antigravity-tools
- * @version     1.0.0
+ * @version     2.0.0
  * @source      builtin:claude-code-desktop
  */
 
 /* ==========================================================================
-   1. Warm Charcoal Dark Palette (Default Root) & Warm Alabaster Light Palette
+   1. Crisp Light Palette (Authentic Default) & Matched Neutral Dark Palette
    ========================================================================== */
-:root,
-:root[data-agy-tools-theme="dark"],
-:root[data-agy-workspace-preset="claude-code-desktop"] {
-  --cc-bg: #262624;
-  --cc-sidebar: #1f1e1d;
-  --cc-surface: #30302e;
-  --cc-surface-hover: #383734;
-  --cc-user-card: #333330;
-  --cc-composer-bg: #2e2e2b;
-  --cc-border: #3d3c38;
-  --cc-border-subtle: rgba(236, 234, 228, 0.08);
-  --cc-ink: #eceae4;
-  --cc-ink-muted: #a3a097;
-  --cc-accent: #d97757;
-  --cc-accent-hover: #e38769;
+:root[data-agy-workspace-preset="claude-code-desktop"],
+:root[data-agy-tools-theme="light"][data-agy-workspace-preset="claude-code-desktop"],
+:root[data-agy-tools-theme="light"] {
+  --cc-bg: #ffffff;
+  --cc-sidebar: #f7f7f7;
+  --cc-sidebar-active: #eaeaea;
+  --cc-sidebar-hover: #efefef;
+  --cc-surface: #ffffff;
+  --cc-surface-muted: #f4f4f5;
+  --cc-border: #e5e5e7;
+  --cc-border-subtle: #ededef;
+  --cc-ink: #1f2328;
+  --cc-ink-muted: #737373;
+  --cc-ink-faint: #9ca3af;
+  --cc-user-bg: #e8f1fd;
+  --cc-user-ink: #2563eb;
+  --cc-accent: #2563eb;
+  --cc-accent-hover: #1d4ed8;
+  --cc-accent-soft: rgba(37, 99, 235, 0.12);
   --cc-accent-fg: #ffffff;
-  --cc-code-bg: #1b1b19;
-  --cc-diff-add-bg: rgba(46, 160, 67, 0.16);
-  --cc-diff-add-ink: #7ee787;
-  --cc-diff-del-bg: rgba(248, 81, 73, 0.16);
-  --cc-diff-del-ink: #ffa198;
-  --cc-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.24);
-  --cc-measure: 780px;
+  --cc-code-bg: #f4f4f5;
+  --cc-code-border: #e5e5e7;
+  --cc-diff-add: #16a34a;
+  --cc-diff-del: #dc2626;
+  --cc-composer-bg: #ffffff;
+  --cc-composer-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 4px 12px rgba(0, 0, 0, 0.025);
+  --cc-seg-track: #ececee;
+  --cc-seg-active: #ffffff;
+  --cc-measure: 740px;
 
   --background: var(--cc-bg) !important;
   --foreground: var(--cc-ink) !important;
   --primary: var(--cc-accent) !important;
   --primary-foreground: var(--cc-accent-fg) !important;
-  --secondary: var(--cc-surface) !important;
+  --secondary: var(--cc-surface-muted) !important;
   --secondary-foreground: var(--cc-ink) !important;
-  --muted: var(--cc-surface) !important;
+  --muted: var(--cc-surface-muted) !important;
   --muted-foreground: var(--cc-ink-muted) !important;
   --border: var(--cc-border) !important;
   --card: var(--cc-surface) !important;
   --card-foreground: var(--cc-ink) !important;
 }
 
-:root[data-agy-tools-theme="light"][data-agy-workspace-preset="claude-code-desktop"],
-:root[data-agy-tools-theme="light"] {
-  --cc-bg: #faf9f5;
-  --cc-sidebar: #f5f4ef;
-  --cc-surface: #ffffff;
-  --cc-surface-hover: #f2f0e8;
-  --cc-user-card: #f0eee6;
-  --cc-composer-bg: #ffffff;
-  --cc-border: #e5e4df;
-  --cc-border-subtle: rgba(31, 30, 29, 0.07);
-  --cc-ink: #1f1e1d;
-  --cc-ink-muted: #6b6964;
-  --cc-accent: #d97757;
-  --cc-accent-hover: #c66647;
+:root[data-agy-tools-theme="dark"][data-agy-workspace-preset="claude-code-desktop"] {
+  --cc-bg: #18181a;
+  --cc-sidebar: #131315;
+  --cc-sidebar-active: #252529;
+  --cc-sidebar-hover: #1e1e22;
+  --cc-surface: #1f1f23;
+  --cc-surface-muted: #242428;
+  --cc-border: #2c2c31;
+  --cc-border-subtle: #252529;
+  --cc-ink: #ececef;
+  --cc-ink-muted: #929299;
+  --cc-ink-faint: #6c6c75;
+  --cc-user-bg: #1b2e4b;
+  --cc-user-ink: #93c5fd;
+  --cc-accent: #3b82f6;
+  --cc-accent-hover: #60a5fa;
+  --cc-accent-soft: rgba(59, 130, 246, 0.18);
   --cc-accent-fg: #ffffff;
-  --cc-code-bg: #f3f1ea;
-  --cc-diff-add-bg: #e6f4ea;
-  --cc-diff-add-ink: #1e6b3a;
-  --cc-diff-del-bg: #fce8e6;
-  --cc-diff-del-ink: #a52822;
-  --cc-shadow: 0 8px 24px rgba(31, 30, 29, 0.08), 0 1px 3px rgba(31, 30, 29, 0.05);
+  --cc-code-bg: #242428;
+  --cc-code-border: #323238;
+  --cc-diff-add: #4ade80;
+  --cc-diff-del: #f87171;
+  --cc-composer-bg: #1f1f23;
+  --cc-composer-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --cc-seg-track: #202024;
+  --cc-seg-active: #2e2e34;
+
+  --background: var(--cc-bg) !important;
+  --foreground: var(--cc-ink) !important;
+  --primary: var(--cc-accent) !important;
+  --primary-foreground: var(--cc-accent-fg) !important;
+  --secondary: var(--cc-surface-muted) !important;
+  --secondary-foreground: var(--cc-ink) !important;
+  --muted: var(--cc-surface-muted) !important;
+  --muted-foreground: var(--cc-ink-muted) !important;
+  --border: var(--cc-border) !important;
+  --card: var(--cc-surface) !important;
+  --card-foreground: var(--cc-ink) !important;
 }
 
 /* ==========================================================================
-   2. Canvas & Sidebar Surface Alignment
+   2. Canvas Reset & Pure Matte Surfaces (Zero Wallpaper/Blur Noise)
    ========================================================================== */
 html[data-agy-workspace-preset="claude-code-desktop"],
-html[data-agy-workspace-preset="claude-code-desktop"] body {
+html[data-agy-workspace-preset="claude-code-desktop"] body,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="main"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-view"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-view-scroll-container"],
+html[data-agy-workspace-preset="claude-code-desktop"] .agy-sheet {
   background-color: var(--cc-bg) !important;
+  background-image: none !important;
   color: var(--cc-ink) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
 }
 
-[data-agy-cc-role="sidebar"],
-aside[data-agy-cc-role="sidebar"],
-nav[data-agy-cc-role="sidebar"],
+/* ==========================================================================
+   3. Minimal Sidebar (#F7F7F7) & Top Segmented Chat/Code Switcher
+   ========================================================================== */
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-list-sidebar"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="sidebar"],
 html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-agy-dream-chrome] {
   background: var(--cc-sidebar) !important;
   background-color: var(--cc-sidebar) !important;
   background-image: none !important;
-  border-right: 1px solid var(--cc-border) !important;
+  border-right: 1px solid var(--cc-border-subtle) !important;
   color: var(--cc-ink) !important;
   backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   --agy-ui-surface: var(--cc-sidebar);
   --agy-ui-sidebar-bg-img: none;
 }
 
-html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] .nav-pill.active,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="section-header"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="project-header"] {
+  color: var(--cc-ink-faint) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+  padding-top: 10px !important;
+  padding-bottom: 3px !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-row-sidebar"] {
+  position: relative !important;
+  border-radius: 8px !important;
+  padding: 5px 10px 5px 22px !important;
+  margin: 1px 6px !important;
+  color: var(--cc-ink-muted) !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  font-size: 13px !important;
+  line-height: 1.38 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"]::before {
+  content: "" !important;
+  position: absolute !important;
+  left: 8px !important;
+  top: 50% !important;
+  width: 5px !important;
+  height: 5px !important;
+  margin-top: -2.5px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--cc-ink-faint) !important;
+  background: transparent !important;
+  pointer-events: none !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][data-agy-cc-unread="1"]::before {
+  border-color: var(--cc-accent) !important;
+  background: var(--cc-accent) !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"]:hover,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-row-sidebar"]:hover {
+  background: var(--cc-sidebar-hover) !important;
+  color: var(--cc-ink) !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][aria-selected="true"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][aria-current="true"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"].active,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][data-state="active"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="conversation-row-sidebar"][aria-selected="true"],
 html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar"] [aria-selected="true"] {
-  background: var(--cc-surface-hover) !important;
+  background: var(--cc-sidebar-active) !important;
   background-image: none !important;
   color: var(--cc-ink) !important;
+  font-weight: 500 !important;
   box-shadow: none !important;
 }
 
-[data-agy-cc-role="main"] {
-  background-color: var(--cc-bg) !important;
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][aria-selected="true"]::before,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][aria-current="true"]::before,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"].active::before,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row"][data-state="active"]::before {
+  border-color: var(--cc-ink) !important;
+  background: var(--cc-ink) !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="sidebar-row-text"] {
+  display: block !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  -webkit-mask-image: linear-gradient(90deg, #000 84%, transparent 100%) !important;
+  mask-image: linear-gradient(90deg, #000 84%, transparent 100%) !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="sidebar-footer"] {
+  border-top: 1px solid var(--cc-border-subtle) !important;
+  background: var(--cc-sidebar) !important;
   color: var(--cc-ink) !important;
 }
 
+#agy-cc-sidebar-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 10px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+  color: var(--cc-ink-muted);
+}
+#agy-cc-sidebar-topbar .agy-cc-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+#agy-cc-sidebar-topbar .agy-cc-icon-btn {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cc-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+#agy-cc-sidebar-topbar .agy-cc-icon-btn:hover {
+  background: var(--cc-sidebar-active);
+  color: var(--cc-ink);
+}
+#agy-cc-sidebar-topbar .agy-cc-mode-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--cc-seg-track);
+  border: 1px solid var(--cc-border-subtle);
+  gap: 2px;
+}
+#agy-cc-sidebar-topbar .agy-cc-mode-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cc-ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+#agy-cc-sidebar-topbar .agy-cc-mode-btn[aria-pressed="true"] {
+  background: var(--cc-seg-active);
+  color: var(--cc-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
 /* ==========================================================================
-   3. Centered Editorial Conversation Column (780px) & Turn Contrast
+   4. Top Breadcrumb & Subtle Native Header Cleanup
    ========================================================================== */
-[data-agy-cc-role="turn-user"],
-[data-agy-cc-role="turn-assistant"],
-[data-message-author-role="user"],
-[data-message-author-role="assistant"] {
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="native-toolbar"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="pane-titlebar-toolbar"] {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+#agy-cc-breadcrumb {
+  width: 100%;
+  max-width: var(--cc-measure);
+  margin: 0 auto 12px;
+  padding: 12px 4px 4px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: var(--cc-ink-muted);
+  flex-shrink: 0;
+}
+#agy-cc-breadcrumb .agy-cc-bc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  padding: 3px 6px;
+  margin-left: -6px;
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+#agy-cc-breadcrumb .agy-cc-bc-btn:hover {
+  background: var(--cc-surface-muted);
+}
+#agy-cc-breadcrumb .agy-cc-bc-ws {
+  font-weight: 650;
+  color: var(--cc-ink);
+  white-space: nowrap;
+}
+#agy-cc-breadcrumb .agy-cc-bc-sep {
+  color: var(--cc-ink-faint);
+}
+#agy-cc-breadcrumb .agy-cc-bc-title {
+  color: var(--cc-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   5. Centered Reading Column (740px), Ice-Blue User Bubble & Flat Prose
+   ========================================================================== */
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="reading-col"] {
   max-width: var(--cc-measure) !important;
   width: 100% !important;
   margin-left: auto !important;
@@ -119,93 +345,258 @@ html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] [data-
   box-sizing: border-box !important;
 }
 
-[data-agy-cc-role="turn-user"],
-[data-message-author-role="user"] {
-  background-color: var(--cc-user-card) !important;
-  border: 1px solid var(--cc-border) !important;
-  border-radius: 14px !important;
-  padding: 12px 16px !important;
-  color: var(--cc-ink) !important;
-  box-shadow: none !important;
-}
-
-[data-agy-cc-role="turn-assistant"],
-[data-message-author-role="assistant"] {
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-assistant"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-message-author-role="assistant"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-response"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-turn"] {
+  max-width: var(--cc-measure) !important;
+  width: 100% !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  background: transparent !important;
   background-color: transparent !important;
   border: none !important;
   border-radius: 0 !important;
-  padding: 10px 4px !important;
+  padding: 8px 4px !important;
   color: var(--cc-ink) !important;
   box-shadow: none !important;
+  font-size: 14.5px !important;
+  line-height: 1.62 !important;
+  box-sizing: border-box !important;
 }
 
-[data-agy-cc-role="turn-assistant"] .markdown-body,
-[data-message-author-role="assistant"] .markdown-body {
-  line-height: 1.68 !important;
-  color: var(--cc-ink) !important;
-}
-
-/* ==========================================================================
-   4. Compact Tool-Call & Diff Collapsible Chips
-   ========================================================================== */
-[data-agy-cc-role="tool-card"] {
-  background-color: var(--cc-surface) !important;
-  border: 1px solid var(--cc-border) !important;
-  border-radius: 8px !important;
-  padding: 6px 10px !important;
-  margin: 6px 0 !important;
-  color: var(--cc-ink-muted) !important;
-  font-size: 12.5px !important;
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-user"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-message-author-role="user"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="user-input-step"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="user-message"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="user-message-bubble"] {
+  width: fit-content !important;
+  max-width: min(560px, 84%) !important;
+  margin: 4px auto 12px 0 !important;
+  align-self: flex-start !important;
+  background: var(--cc-user-bg) !important;
+  background-color: var(--cc-user-bg) !important;
+  color: var(--cc-user-ink) !important;
+  border: none !important;
+  border-radius: 12px !important;
+  padding: 11px 16px !important;
+  font-size: 14px !important;
+  line-height: 1.48 !important;
+  font-weight: 450 !important;
   box-shadow: none !important;
+  box-sizing: border-box !important;
 }
 
-/* ==========================================================================
-   5. Elevated 16px Composer & Terracotta Primary Action
-   ========================================================================== */
-[data-agy-cc-role="composer"],
-[data-testid="agent-input-box"],
-.surface-composer {
-  max-width: var(--cc-measure) !important;
-  background-color: var(--cc-composer-bg) !important;
-  border: 1px solid var(--cc-border) !important;
-  border-radius: 16px !important;
-  box-shadow: var(--cc-shadow) !important;
-  backdrop-filter: none !important;
-}
-
-[data-agy-cc-role="composer"] textarea,
-[data-testid="agent-input-box"] textarea,
-html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] textarea {
-  background: transparent !important;
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-user"] *,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-message-author-role="user"] * {
   background-color: transparent !important;
+  border-color: transparent !important;
+  color: var(--cc-user-ink) !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-assistant"] .markdown-body,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-message-author-role="assistant"] .markdown-body {
+  line-height: 1.62 !important;
   color: var(--cc-ink) !important;
 }
 
 html[data-agy-workspace-preset="claude-code-desktop"] .markdown-body code,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="turn-assistant"] code,
 html[data-agy-workspace-preset="claude-code-desktop"] code[data-agy-dream-protect] {
   background-color: var(--cc-code-bg) !important;
+  border: 1px solid var(--cc-code-border) !important;
   color: var(--cc-ink) !important;
-  padding: 1px 5px !important;
-  border-radius: 4px !important;
+  padding: 1px 6px !important;
+  border-radius: 5px !important;
+  font-size: 0.875em !important;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace !important;
 }
 
-[data-agy-cc-role="send-btn"] {
-  background-color: var(--cc-accent) !important;
-  color: var(--cc-accent-fg) !important;
-  border-color: var(--cc-accent) !important;
-  border-radius: 999px !important;
+/* ==========================================================================
+   6. Borderless Minimalist Tool / Agent / Diff Summary Rows
+   ========================================================================== */
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="tool-card"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="thinking-collapsible-trigger"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="worked-for-collapsible"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="tool-group-collapsible"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="tool-call-header"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="run-command-step"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="changed-files-card"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="files-changed-summary"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="trajectory-file-changes"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 3px 0 !important;
+  margin: 4px 0 !important;
+  color: var(--cc-ink-muted) !important;
+  font-size: 13.5px !important;
+  line-height: 1.45 !important;
+  box-shadow: none !important;
 }
 
-[data-agy-cc-role="send-btn"]:hover {
-  background-color: var(--cc-accent-hover) !important;
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="tool-card"]:hover {
+  color: var(--cc-ink) !important;
 }
 
-/* Fork button subtle restraint in Claude Code mode */
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-diff="add"] {
+  color: var(--cc-diff-add) !important;
+  font-weight: 600 !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-diff="del"] {
+  color: var(--cc-diff-del) !important;
+  font-weight: 600 !important;
+}
+
+/* ==========================================================================
+   7. Two-Tier Minimalist Composer + Subdued Return (↵) + Context Donut Ring
+   ========================================================================== */
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-input-box"],
+html[data-agy-workspace-preset="claude-code-desktop"] .surface-composer {
+  max-width: var(--cc-measure) !important;
+  width: 100% !important;
+  margin: 0 auto 12px !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  box-sizing: border-box !important;
+}
+
+/* Single-wrapper fallback when host composer has no separate input-row wrapper */
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"][data-agy-cc-single-tier="1"] {
+  background: var(--cc-composer-bg) !important;
+  background-color: var(--cc-composer-bg) !important;
+  border: 1px solid var(--cc-border) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--cc-composer-shadow) !important;
+  padding: 10px 14px !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer-input-row"] {
+  width: 100% !important;
+  background: var(--cc-composer-bg) !important;
+  background-color: var(--cc-composer-bg) !important;
+  border: 1px solid var(--cc-border) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--cc-composer-shadow) !important;
+  padding: 11px 14px !important;
+  min-height: 46px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  box-sizing: border-box !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer-input-row"]:focus-within {
+  border-color: #cbd5e1 !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer-toolbar"] {
+  width: 100% !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 2px 6px 0 !important;
+  min-height: 26px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  color: var(--cc-ink-muted) !important;
+  font-size: 12.5px !important;
+  box-sizing: border-box !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer-toolbar"] button,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer-toolbar"] [role="button"] {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--cc-ink-muted) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  padding: 2px 6px !important;
+  border-radius: 6px !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer-toolbar"] button:hover,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer-toolbar"] [role="button"]:hover {
+  background: var(--cc-surface-muted) !important;
+  color: var(--cc-ink) !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"] textarea,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="composer"] [contenteditable="true"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="agent-input-box"] textarea,
+html.agy-dream-active-v2[data-agy-workspace-preset="claude-code-desktop"] textarea {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--cc-ink) !important;
+  border: none !important;
+  outline: none !important;
+  font-size: 14px !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="send-btn"],
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="send-button"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--cc-ink-muted) !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 7px !important;
+  padding: 4px 7px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  font-size: 14px !important;
+}
+
+html[data-agy-workspace-preset="claude-code-desktop"] [data-agy-cc-role="send-btn"]:hover,
+html[data-agy-workspace-preset="claude-code-desktop"] [data-testid="send-button"]:hover {
+  background: var(--cc-surface-muted) !important;
+  color: var(--cc-ink) !important;
+}
+
+#agy-cc-context-ring {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  border-radius: 999px;
+}
+#agy-cc-context-ring:hover {
+  background: var(--cc-surface-muted);
+}
+
+/* ==========================================================================
+   8. Fork & Workbench Restraint (Crisp Editorial Surfaces)
+   ========================================================================== */
 html[data-agy-workspace-preset="claude-code-desktop"] .agy-fork-turn-btn {
-  background: var(--cc-surface) !important;
+  background: var(--cc-surface-muted) !important;
   border: 1px solid var(--cc-border) !important;
   color: var(--cc-ink-muted) !important;
-  border-radius: 7px !important;
+  border-radius: 6px !important;
   box-shadow: none !important;
 }
 

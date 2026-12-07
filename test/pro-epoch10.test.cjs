@@ -260,7 +260,7 @@ test("E10-1: workspace-presets lists all 4 presets, auto-cleans decorations, and
   assert.equal(ccApp.skinPatch.horizonOrbEnabled, false);
   assert.equal(ccApp.skinPatch.forkChatEnabled, true);
   assert.equal(ccApp.skinPatch.enhancedCompactEnabled, true);
-  assert.equal(ccApp.skinPatch.willowMaxWidthPx, 780);
+  assert.equal(ccApp.skinPatch.willowMaxWidthPx, 740);
   assert.deepEqual(ccApp.skinPatch.activeCssThemes, ["builtin:claude-code-desktop"]);
   assert.equal(ccApp.labsPatch.composerGlowEnabled, false);
   assert.equal(ccApp.labsPatch.shaderEnabled, false);
@@ -320,9 +320,11 @@ test("E10-2: claude-code-desktop & linear-cursor-minimal CSS compile cleanly wit
     assert.equal(compiledCc.activeCount, 1);
     assert.equal(compiledCc.hasRewrittenCount, 0);
     assert.equal(compiledCc.css.includes(forbiddenHas), false);
-    assert.ok(compiledCc.css.includes("#faf9f5"), "Light mode warm alabaster canvas missing");
-    assert.ok(compiledCc.css.includes("#262624"), "Dark mode warm charcoal canvas missing");
-    assert.ok(compiledCc.css.includes("#d97757"), "Terracotta accent missing");
+    assert.ok(compiledCc.css.includes("#ffffff"), "Light mode pure white canvas missing");
+    assert.ok(compiledCc.css.includes("#f7f7f7"), "Light mode #F7F7F7 sidebar missing");
+    assert.ok(compiledCc.css.includes("#e8f1fd"), "Light mode ice-blue user prompt bubble missing");
+    assert.ok(compiledCc.css.includes("#2563eb"), "Light mode blue prompt accent missing");
+    assert.ok(compiledCc.css.includes("#18181a"), "Dark mode neutral charcoal canvas missing");
 
     const compiledLin = mgr.compileActiveThemes(["builtin:linear-cursor-minimal"]);
     assert.equal(compiledLin.activeCount, 1);
@@ -393,7 +395,16 @@ test("E10-5: host runtime theme.cjs tags Claude Code / Linear structural roles a
   const sidebar = new MEl("ASIDE");
   sidebar.setAttribute("data-testid", "conversation-list-sidebar");
   sidebar._rect = { left: 0, top: 0, width: 240, height: 820, right: 240, bottom: 820 };
-  sidebar.appendChild(new MText("Sidebar"));
+  const sbProject = new MEl("DIV");
+  sbProject.setAttribute("data-testid", "project-header");
+  sbProject.appendChild(new MText("acme-storefront"));
+  const sbRow = new MEl("DIV");
+  sbRow.setAttribute("data-testid", "conversation-row-sidebar");
+  sbRow.setAttribute("aria-selected", "true");
+  const sbRowTxt = new MEl("SPAN");
+  sbRowTxt.appendChild(new MText("Fix double-charge bug in checkout"));
+  sbRow.appendChild(sbRowTxt);
+  sidebar.append(sbProject, sbRow);
 
   const userTurn = new MEl("DIV");
   userTurn.setAttribute("data-message-author-role", "user");
@@ -403,7 +414,12 @@ test("E10-5: host runtime theme.cjs tags Claude Code / Linear structural roles a
   asstTurn.setAttribute("data-message-author-role", "assistant");
   const toolCard = new MEl("DETAILS");
   toolCard.setAttribute("data-testid", "tool-call-card");
-  toolCard.appendChild(new MText("Read theme.cjs"));
+  toolCard.appendChild(new MText("Edited charges.ts "));
+  const addSpan = new MEl("SPAN");
+  addSpan.appendChild(new MText("+9"));
+  const delSpan = new MEl("SPAN");
+  delSpan.appendChild(new MText("-3"));
+  toolCard.append(addSpan, delSpan);
   const bodyMd = new MEl("DIV");
   bodyMd.className = "markdown-body";
   bodyMd.appendChild(new MText("Assistant reply"));
@@ -412,10 +428,20 @@ test("E10-5: host runtime theme.cjs tags Claude Code / Linear structural roles a
   const composer = new MEl("DIV");
   composer.setAttribute("data-testid", "agent-input-box");
   composer._rect = { left: 260, top: 700, width: 760, height: 90, right: 1020, bottom: 790 };
+  const inputRow = new MEl("DIV");
+  const ta = new MEl("TEXTAREA");
   const sendBtn = new MEl("BUTTON");
   sendBtn.setAttribute("type", "submit");
   sendBtn.setAttribute("data-testid", "send-button");
-  composer.appendChild(sendBtn);
+  inputRow.append(ta, sendBtn);
+  const toolbarRow = new MEl("DIV");
+  const autoBtn = new MEl("BUTTON");
+  autoBtn.appendChild(new MText("Auto"));
+  const modelBtn = new MEl("BUTTON");
+  modelBtn.setAttribute("data-testid", "model-selector-trigger");
+  modelBtn.appendChild(new MText("Opus"));
+  toolbarRow.append(autoBtn, modelBtn);
+  composer.append(inputRow, toolbarRow);
 
   rootApp.append(sidebar, userTurn, asstTurn, composer);
   doc.body.appendChild(rootApp);
@@ -485,15 +511,27 @@ test("E10-5: host runtime theme.cjs tags Claude Code / Linear structural roles a
   assert.equal(st.activeWorkspacePreset, "claude-code-desktop");
   assert.equal(doc.documentElement.getAttribute("data-agy-workspace-preset"), "claude-code-desktop");
   assert.equal(doc.querySelector('[data-agy-cc-role="sidebar"]')?.tagName, "ASIDE");
+  assert.ok(doc.getElementById("agy-cc-sidebar-topbar"), "Claude Code sidebar topbar [💬|</>] mounted");
+  assert.ok(doc.getElementById("agy-cc-breadcrumb"), "Claude Code breadcrumb header mounted");
+  assert.ok(doc.getElementById("agy-cc-context-ring"), "Claude Code circular context ring mounted");
+  assert.ok(doc.querySelector('[data-agy-cc-role="sidebar-row"]'));
   assert.ok(doc.querySelector('[data-agy-cc-role="turn-user"]'));
   assert.ok(doc.querySelector('[data-agy-cc-role="turn-assistant"]'));
   assert.ok(doc.querySelector('[data-agy-cc-role="tool-card"]'));
+  assert.equal(doc.querySelector('[data-agy-cc-diff="add"]')?.textContent, "+9");
+  assert.equal(doc.querySelector('[data-agy-cc-diff="del"]')?.textContent, "-3");
   assert.ok(doc.querySelector('[data-agy-cc-role="composer"]'));
+  assert.ok(doc.querySelector('[data-agy-cc-role="composer-input-row"]'));
+  assert.ok(doc.querySelector('[data-agy-cc-role="composer-toolbar"]'));
   assert.ok(doc.querySelector('[data-agy-cc-role="send-btn"]'));
 
   await gWindow.__agyDreamSkinV2.update({ ...baseCfg, skinEnabled: true, activeWorkspacePreset: "" });
   assert.equal(doc.documentElement.getAttribute("data-agy-workspace-preset"), null);
   assert.equal(doc.querySelectorAll("[data-agy-cc-role]").length, 0);
+  assert.equal(doc.querySelectorAll("[data-agy-cc-diff]").length, 0);
+  assert.equal(doc.getElementById("agy-cc-sidebar-topbar"), null);
+  assert.equal(doc.getElementById("agy-cc-breadcrumb"), null);
+  assert.equal(doc.getElementById("agy-cc-context-ring"), null);
 
   await gWindow.__agyDreamSkinV2.update({ ...baseCfg, skinEnabled: true, activeWorkspacePreset: "linear-cursor-minimal" });
   assert.equal(doc.documentElement.getAttribute("data-agy-workspace-preset"), "linear-cursor-minimal");
@@ -501,6 +539,7 @@ test("E10-5: host runtime theme.cjs tags Claude Code / Linear structural roles a
   gWindow.__agyDreamSkinV2.destroy();
   assert.equal(doc.documentElement.getAttribute("data-agy-workspace-preset"), null);
   assert.equal(doc.querySelectorAll("[data-agy-cc-role]").length, 0);
+  assert.equal(doc.getElementById("agy-cc-sidebar-topbar"), null);
 });
 
 test("E10-6: preload sandbox safety, 0.7.0 lock, verify-installers tab count & static redlines", () => {

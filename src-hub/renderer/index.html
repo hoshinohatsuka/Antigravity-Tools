@@ -1203,6 +1203,10 @@
 
       <div class="mock-app" id="mock-app" data-theme="dark" data-view="welcome">
         <div class="mock-sidebar" id="mock-sidebar">
+          <div class="mock-cc-topbar" id="mock-cc-topbar" hidden>
+            <span class="mock-cc-nav">◫ ← →</span>
+            <span class="mock-cc-seg"><i class="is-on">💬</i><i>&lt;/&gt;</i></span>
+          </div>
           <div class="mock-brand-dot">A</div>
           <div class="mock-nav-item active" id="mock-active-item">✦ New Conversation</div>
           <div class="mock-nav-item" id="mock-nav-projects">📁 Projects</div>
@@ -1247,6 +1251,10 @@
               <span id="mock-composer-text">Ask anything...</span>
               <span class="mock-send" id="mock-send">↑</span>
             </div>
+            <div class="mock-cc-composer-bar" id="mock-cc-composer-bar" hidden>
+              <span>+ &nbsp;Auto</span>
+              <span>Opus &nbsp;Extra high &nbsp;◔</span>
+            </div>
           </div>
 
           <div class="mock-companion-pets" id="mock-companion-pets" hidden>
@@ -1259,12 +1267,14 @@
           </div>
 
           <div class="mock-chat" id="mock-chat" hidden>
+            <div class="mock-cc-breadcrumb" id="mock-cc-breadcrumb" hidden><strong>acme-storefront</strong><span>/</span><span>Fix the double-charge bug in checkout ⌄</span></div>
             <div class="mock-user-bubble" id="mock-user-bubble">请帮我把当前上下文重构并切出独立分析分支。</div>
             <div class="mock-tool-chip" id="mock-tool-chip"><span>▸ Read workspace-presets.cjs · Patch theme.cjs</span><span>0.4s</span></div>
             <div class="mock-bubble" id="mock-reading-card">
               <strong>Antigravity</strong>
               <p id="mock-chat-body">Wallpaper, UI colors, global fonts &amp; multi-language translation are active; editor &amp; terminal stay protected.</p>
             </div>
+            <div class="mock-cc-edit-chip" id="mock-cc-edit-chip" hidden>Edited <strong>charges.ts</strong> <span class="cc-add">+9</span> <span class="cc-del">-3</span> &gt;</div>
             <pre class="mock-code">// 编辑器与终端区域始终受保护，不被壁纸或自定义文字色污染
 export function greet(user: string) {
   return `Welcome to Antigravity-tools, ${user}`;

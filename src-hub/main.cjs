@@ -3314,6 +3314,7 @@ if (!app.requestSingleInstanceLock()) {
           const ctxSnap = contextMonitor.snapshot;
           const activePreset = skinSettings.get('activeWorkspacePreset') || hubCfg.activeWorkspacePreset || '';
           return {
+            workspaceName: path.basename(liveToolWatcher?.activeWorkspace || ROOT),
             branchName: gitSt.branchName || '',
             dirtyCount: gitSt.dirtyCount || 0,
             isGitRepo: Boolean(gitSt.isGitRepo),

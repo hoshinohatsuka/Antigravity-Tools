@@ -247,7 +247,7 @@
     const s = data?.skin?.settings || {};
     const activeWp = String(s.activeWorkspacePreset || hub.activeWorkspacePreset || '');
     const presetAccentMap = {
-      'claude-code-desktop': '#d97757',
+      'claude-code-desktop': '#2563eb',
       'linear-cursor-minimal': '#5e6ad2',
       'catppuccin-dev-pro': isLight ? '#8839ef' : '#cba6f7',
     };
@@ -1325,7 +1325,9 @@
       imgEl.style.opacity = opacityCss;
     }
 
-    $('preview-scrim').style.background = `rgba(18,13,30,${((s.scrim ?? 12) / 100).toFixed(2)})`;
+    $('preview-scrim').style.background = wallVisible
+      ? `rgba(18,13,30,${((s.scrim ?? 12) / 100).toFixed(2)})`
+      : 'none';
     syncPreviewAtmo(wallVisible ? (s.wallpaperAtmosphere || 'off') : 'off');
 
     // Palette preview (workspace preset aware)
@@ -1333,9 +1335,20 @@
     mockApp.dataset.preset = activePresetId;
     const wpList = Array.isArray(data.workspacePresets) ? data.workspacePresets : [];
     const activeWpObj = wpList.find((p) => p.id === activePresetId);
-    const isClaudeOrLinear = activePresetId === 'claude-code-desktop' || activePresetId === 'linear-cursor-minimal';
+    const isClaudeDesktop = activePresetId === 'claude-code-desktop';
+    const isClaudeOrLinear = isClaudeDesktop || activePresetId === 'linear-cursor-minimal';
     if ($('mock-user-bubble')) $('mock-user-bubble').hidden = !isClaudeOrLinear;
     if ($('mock-tool-chip')) $('mock-tool-chip').hidden = !isClaudeOrLinear;
+    if ($('mock-cc-topbar')) $('mock-cc-topbar').hidden = !isClaudeDesktop;
+    if ($('mock-cc-breadcrumb')) $('mock-cc-breadcrumb').hidden = !isClaudeDesktop;
+    if ($('mock-cc-edit-chip')) $('mock-cc-edit-chip').hidden = !isClaudeDesktop;
+    if ($('mock-cc-composer-bar')) $('mock-cc-composer-bar').hidden = !isClaudeDesktop;
+    if ($('mock-send')) $('mock-send').textContent = isClaudeDesktop ? '↵' : '↑';
+    if ($('mock-tool-chip')) {
+      $('mock-tool-chip').textContent = isClaudeDesktop
+        ? 'Read 3 files, searched the checkout flow  ›'
+        : '▸ Read workspace-presets.cjs · Patch theme.cjs (0.4s)';
+    }
 
     if (activeWpObj && activeWpObj.autoClean && activeWpObj.swatches) {
       const sw = previewTheme === 'dark' ? activeWpObj.swatches.dark : activeWpObj.swatches.light;
