@@ -632,6 +632,45 @@ const DEFAULT_FALLBACK_ROSTER = Object.freeze([
   { id: 'orchestrator', baseName: 'Orchestrator', short: '编排总管', family: 'orchestrator', sprite: 'neon-thinking.png', isOrchestrator: true, statusTag: '', element: 'Or', desc: '总管调度规划 · 自动分配子模型' },
 ]);
 
+function harvestNativeModelCatalog(doc, fallbackRoster = DEFAULT_FALLBACK_ROSTER) {
+  const roster = [];
+  const seen = new Set();
+  const elemMap = { neon: 'Ne', hydrogen: 'H', carbon: 'C', claude: 'Cl', gpt: 'G', argon: 'Ar', flash: 'Fl', orchestrator: 'Or' };
+  const spriteMap = { neon: 'neon-idle.png', hydrogen: 'hydrogen-idle.png', carbon: 'carbon-idle.png', claude: 'claude-idle.png', gpt: 'gpt-idle.png', argon: 'hydrogen-idle.png', flash: 'hydrogen-idle.png', orchestrator: 'neon-thinking.png' };
+  const descMap = { neon: '炫彩首席 · 全能高阶推演', hydrogen: '轻快高响应 · 适合快速排障', carbon: '深邃稳重 · 架构重构首选', claude: '精准审校 · 复杂推理推演', gpt: '逻辑锐利 · 工程协同专家', orchestrator: '总管调度规划 · 自动分配子模型' };
+
+  try {
+    const nodes = doc?.querySelectorAll?.('[role="menuitem"], [role="option"], [data-testid="model-selector-item"], [data-testid="model-selector-orchestrator"]') || [];
+    for (const el of nodes) {
+      if (el.closest?.('[data-agy-mr-own="1"], [data-agy-tools-ui="1"]')) continue;
+      const rawText = String(el.getAttribute?.('data-model-base') || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!rawText || rawText.length > 90) continue;
+      const info = parseModelTriggerInfo(rawText);
+      const fam = info.family || classifyModelFamily(rawText);
+      if (!fam) continue;
+      const baseName = info.modelBaseName || rawText;
+      const key = baseName.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      roster.push({
+        id: key.replace(/[^a-z0-9]+/g, '-'),
+        baseName,
+        short: baseName.replace(/^Gemini\s+/i, '').slice(0, 18),
+        family: fam,
+        sprite: spriteMap[fam] || 'neon-idle.png',
+        isOrchestrator: fam === 'orchestrator',
+        statusTag: classifyModelStatusTag(rawText),
+        element: elemMap[fam] || 'Ai',
+        desc: descMap[fam] || '原生探测模型',
+        harvested: true,
+      });
+    }
+  } catch {}
+
+  if (roster.length >= 2) return roster;
+  return Array.isArray(fallbackRoster) ? fallbackRoster : [];
+}
+
 function buildHostModelReasoningRuntimeSource() {
   const overlaySnippet = buildHostOverlayHelpersSnippet();
   return `(function initAgyModelReasoning(payload) {
@@ -675,6 +714,7 @@ function buildHostModelReasoningRuntimeSource() {
   ${computeModelSelectorLayout.toString()}
   ${resolveModelSpriteUrl.toString()}
   ${matchNativeModelRow.toString()}
+  ${harvestNativeModelCatalog.toString()}
   ${createSerialDriveQueue.toString()}
 
 ${overlaySnippet}
@@ -689,6 +729,7 @@ ${overlaySnippet}
   let stopped = false;
   let selectorOpen = false;
   let reasoningOpen = false;
+  let fanOffset = 0;
   let currentEffort = (() => { try { return localStorage.getItem(EFFORT_STORAGE_KEY) || ''; } catch { return ''; } })();
   let selectedModelName = (() => { try { return localStorage.getItem(MODEL_STORAGE_KEY) || ''; } catch { return ''; } })();
   let wheelDebounceTimer = null;
@@ -796,17 +837,121 @@ ${overlaySnippet}
 #\${MODEL_POP_ID}[data-ms-renderer="aurora-stream"] {
   border-color: rgba(52, 211, 153, 0.45);
 }
-#\${MODEL_POP_ID}[data-ms-renderer="element-matrix"] .agy-ms-grid,
+#\${MODEL_POP_ID}[data-ms-renderer="element-matrix"] .agy-ms-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+#\${MODEL_POP_ID}[data-ms-renderer="element-matrix"] .agy-ms-card {
+  flex-direction: column;
+  align-items: flex-start;
+  border-color: rgba(56, 189, 248, 0.44);
+  background: linear-gradient(155deg, rgba(14, 165, 233, 0.14), rgba(15, 23, 42, 0.88));
+}
 #\${MODEL_POP_ID}[data-ms-renderer="character-roster"] .agy-ms-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-#\${MODEL_POP_ID}[data-ms-renderer="aurora-stream"] .agy-ms-grid,
+#\${MODEL_POP_ID}[data-ms-renderer="aurora-stream"] .agy-ms-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#\${MODEL_POP_ID}[data-ms-renderer="aurora-stream"] .agy-ms-card {
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.18), rgba(56, 189, 248, 0.16), rgba(30, 41, 59, 0.65));
+  border-color: rgba(52, 211, 153, 0.44);
+}
 #\${MODEL_POP_ID}[data-ms-renderer="floating-silk"] .agy-ms-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 7px;
+}
+#\${MODEL_POP_ID}[data-ms-renderer="floating-silk"] .agy-ms-card {
+  width: 82%;
+  border-radius: 16px 4px 16px 4px;
+  border-color: rgba(244, 114, 182, 0.42);
+  background: linear-gradient(115deg, rgba(139, 92, 246, 0.22), rgba(236, 72, 153, 0.14));
+}
+#\${MODEL_POP_ID}[data-ms-renderer="prism-fan"] .agy-ms-grid {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 4px 6px;
+  overflow-x: auto;
+}
+#\${MODEL_POP_ID}[data-ms-renderer="prism-fan"] .agy-ms-card {
+  min-width: 112px;
+  flex-direction: column;
+  text-align: center;
+  transform-origin: bottom center;
+}
+#\${MODEL_POP_ID}[data-ms-renderer="orbital-halo"] .agy-ms-orbit-stage,
+#\${MODEL_POP_ID}[data-ms-renderer="celestial-arc"] .agy-ms-orbit-stage,
+#\${MODEL_POP_ID}[data-ms-renderer="galaxy-map"] .agy-ms-orbit-stage,
+#\${MODEL_POP_ID}[data-ms-renderer="constellation-tree"] .agy-ms-orbit-stage {
+  position: relative;
+  width: 100%;
+  height: 212px;
+  margin-top: 6px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  background: radial-gradient(circle at 50% 50%, rgba(30, 41, 82, 0.55), rgba(6, 9, 22, 0.88));
+}
+.agy-ms-orbit-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.agy-ms-orbit-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(167, 139, 250, 0.48);
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.agy-ms-orbit-node:hover, .agy-ms-orbit-node[data-selected="1"] {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.26);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+.agy-ms-orbit-node img { width: 22px; height: 22px; object-fit: contain; border-radius: 999px; }
+.agy-mr-crystals {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+  height: 76px;
+  padding: 6px 0;
+}
+.agy-mr-pillar {
+  width: 34px;
+  border-radius: 8px 8px 4px 4px;
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  background: rgba(30, 41, 59, 0.72);
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 5px;
+  transition: transform 140ms ease, background 140ms ease;
+}
+.agy-mr-pillar[aria-pressed="true"] {
+  background: linear-gradient(180deg, rgba(244, 114, 182, 0.65), rgba(139, 92, 246, 0.65));
+  border-color: #f472b6;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(244, 114, 182, 0.52);
 }
 .agy-ms-grid {
   display: grid;
@@ -1086,34 +1231,35 @@ ${overlaySnippet}
 
     const stage = document.createElement('div');
     stage.className = 'agy-mr-stage';
+    stage.setAttribute('data-mr-diagram', reasoningStyle);
+    const activeIdx = Math.max(0, info.levels.indexOf(info.currentEffort));
     const gemUrl = resolveModelSpriteUrl(mediaOrigin, 'reasoning-star-gem.png', mediaToken);
-    if (gemUrl && (reasoningStyle === 'astrolabe-arc' || reasoningStyle === 'gravity-core')) {
-      const gemImg = document.createElement('img');
-      gemImg.className = 'agy-mr-gem';
-      gemImg.alt = styleMeta.label;
-      gemImg.src = gemUrl;
-      gemImg.onerror = () => { try { gemImg.style.display = 'none'; } catch {} };
-      stage.appendChild(gemImg);
-    }
 
     if (reasoningStyle === 'constellation') {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', '0 0 268 108');
       svg.setAttribute('width', '240');
       svg.setAttribute('height', '86');
-      const activeIdx = Math.max(0, info.levels.indexOf(info.currentEffort));
       const pts = CONSTELLATION_SLOT_POINTS.slice(0, info.levels.length);
-      for (let i = 0; i < pts.length - 1; i++) {
+      for (let i = 0; i < pts.length - 1; i += 1) {
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         line.setAttribute('x1', String(pts[i].x));
         line.setAttribute('y1', String(pts[i].y));
         line.setAttribute('x2', String(pts[i + 1].x));
         line.setAttribute('y2', String(pts[i + 1].y));
         line.setAttribute('stroke', i < activeIdx ? '#38bdf8' : 'rgba(148,163,184,0.35)');
-        line.setAttribute('stroke-width', '2');
+        line.setAttribute('stroke-width', '2.2');
         svg.appendChild(line);
       }
       pts.forEach((pt, idx) => {
+        if (idx === activeIdx) {
+          const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          halo.setAttribute('cx', String(pt.x));
+          halo.setAttribute('cy', String(pt.y));
+          halo.setAttribute('r', '13');
+          halo.setAttribute('fill', 'rgba(56, 189, 248, 0.24)');
+          svg.appendChild(halo);
+        }
         const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         c.setAttribute('cx', String(pt.x));
         c.setAttribute('cy', String(pt.y));
@@ -1124,6 +1270,88 @@ ${overlaySnippet}
         svg.appendChild(c);
       });
       stage.appendChild(svg);
+    } else if (reasoningStyle === 'astrolabe-arc') {
+      if (gemUrl) {
+        const gemImg = document.createElement('img');
+        gemImg.className = 'agy-mr-gem';
+        gemImg.alt = styleMeta.label;
+        gemImg.src = gemUrl;
+        gemImg.onerror = () => { try { gemImg.style.display = 'none'; } catch {} };
+        stage.appendChild(gemImg);
+      }
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 240 84');
+      svg.setAttribute('width', '236');
+      svg.setAttribute('height', '78');
+      const arcPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      arcPath.setAttribute('d', 'M 32 72 A 104 104 0 0 1 208 72');
+      arcPath.setAttribute('fill', 'none');
+      arcPath.setAttribute('stroke', 'rgba(56, 189, 248, 0.42)');
+      arcPath.setAttribute('stroke-width', '3');
+      svg.appendChild(arcPath);
+      const frac = info.levels.length > 1 ? activeIdx / (info.levels.length - 1) : 0.5;
+      const degRad = ((-62 + frac * 124) * Math.PI) / 180;
+      const nx = 120 + Math.sin(degRad) * 66;
+      const ny = 78 - Math.cos(degRad) * 66;
+      const needle = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      needle.setAttribute('x1', '120'); needle.setAttribute('y1', '78');
+      needle.setAttribute('x2', String(Math.round(nx))); needle.setAttribute('y2', String(Math.round(ny)));
+      needle.setAttribute('stroke', '#38bdf8');
+      needle.setAttribute('stroke-width', '2.5');
+      svg.appendChild(needle);
+      info.levels.forEach((lvl, idx) => {
+        const t = info.levels.length > 1 ? idx / (info.levels.length - 1) : 0.5;
+        const rad = ((-62 + t * 124) * Math.PI) / 180;
+        const px = 120 + Math.sin(rad) * 84;
+        const py = 78 - Math.cos(rad) * 62;
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('cx', String(Math.round(px)));
+        c.setAttribute('cy', String(Math.round(py)));
+        c.setAttribute('r', idx === activeIdx ? '7' : '4.5');
+        c.setAttribute('fill', idx <= activeIdx ? '#38bdf8' : '#334155');
+        c.style.cursor = 'pointer';
+        c.addEventListener('click', () => applyEffortSelection(lvl, true));
+        svg.appendChild(c);
+      });
+      stage.appendChild(svg);
+    } else if (reasoningStyle === 'gravity-core') {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 220 96');
+      svg.setAttribute('width', '220');
+      svg.setAttribute('height', '90');
+      info.levels.forEach((lvl, idx) => {
+        const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        ring.setAttribute('cx', '110');
+        ring.setAttribute('cy', '48');
+        ring.setAttribute('r', String(14 + idx * 9));
+        ring.setAttribute('fill', 'none');
+        ring.setAttribute('stroke', idx <= activeIdx ? 'rgba(168, 85, 247, 0.85)' : 'rgba(148, 163, 184, 0.25)');
+        ring.setAttribute('stroke-width', idx === activeIdx ? '2.5' : '1.3');
+        ring.style.cursor = 'pointer';
+        ring.addEventListener('click', () => applyEffortSelection(lvl, true));
+        svg.appendChild(ring);
+      });
+      const core = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      core.setAttribute('cx', '110');
+      core.setAttribute('cy', '48');
+      core.setAttribute('r', String(7 + activeIdx * 2));
+      core.setAttribute('fill', '#a855f7');
+      svg.appendChild(core);
+      stage.appendChild(svg);
+    } else if (reasoningStyle === 'crystal-array') {
+      const box = document.createElement('div');
+      box.className = 'agy-mr-crystals';
+      info.levels.forEach((lvl, idx) => {
+        const pillar = document.createElement('button');
+        pillar.type = 'button';
+        pillar.className = 'agy-mr-pillar';
+        pillar.style.height = (26 + idx * 12) + 'px';
+        pillar.setAttribute('aria-pressed', idx <= activeIdx ? 'true' : 'false');
+        pillar.textContent = formatEffortLabel(lvl, isZhHost());
+        pillar.onclick = () => applyEffortSelection(lvl, true);
+        box.appendChild(pillar);
+      });
+      stage.appendChild(box);
     }
 
     const lvlBar = document.createElement('div');
@@ -1167,19 +1395,40 @@ ${overlaySnippet}
       pop = document.createElement('div');
       pop.id = MODEL_POP_ID;
       pop.setAttribute('data-agy-mr-own', '1');
+      pop.addEventListener('wheel', (e) => {
+        if (selectorRenderer === 'prism-fan' || selectorRenderer === 'orbital-halo') {
+          e.preventDefault();
+          fanOffset = (fanOffset + (e.deltaY > 0 ? 1 : -1) + 6) % 6;
+          renderModelSelectorPopover();
+        }
+      }, { passive: false });
       document.body.appendChild(pop);
     }
+    const layoutKindMap = {
+      'character-roster': 'roster-cards',
+      'element-matrix': 'periodic-grid',
+      'galaxy-map': 'star-map',
+      'prism-fan': 'fanned-cards',
+      'celestial-arc': 'sundial-160',
+      'constellation-tree': 'star-tree',
+      'floating-silk': 'silk-stairs',
+      'orbital-halo': 'saturn-ring',
+      'aurora-stream': 'aurora-lanes',
+    };
     pop.setAttribute('data-ms-renderer', selectorRenderer);
+    pop.setAttribute('data-ms-layout', layoutKindMap[selectorRenderer] || 'roster-cards');
     pop.style.left = layout.left + 'px';
     pop.style.bottom = layout.bottom + 'px';
     pop.replaceChildren();
+
+    const roster = harvestNativeModelCatalog(document, DEFAULT_ROSTER);
 
     const hdr = document.createElement('div');
     hdr.className = 'agy-ms-hdr';
     const meta = MODEL_SELECTOR_RENDERER_META.find((m) => m.id === selectorRenderer) || MODEL_SELECTOR_RENDERER_META[0];
     const title = document.createElement('span');
     title.className = 'agy-ms-title';
-    title.textContent = meta.icon + ' 模型选择器 · ' + meta.label;
+    title.textContent = meta.icon + ' 模型选择器 · ' + meta.label + (roster.some((r) => r.harvested) ? ' (原生实时捕获)' : '');
     const nativeBtn = document.createElement('button');
     nativeBtn.type = 'button';
     nativeBtn.className = 'agy-mr-btn';
@@ -1208,14 +1457,114 @@ ${overlaySnippet}
       tabs.appendChild(tb);
     });
 
+    const isSpatial = selectorRenderer === 'orbital-halo'
+      || selectorRenderer === 'celestial-arc'
+      || selectorRenderer === 'galaxy-map'
+      || selectorRenderer === 'constellation-tree';
+
+    if (isSpatial) {
+      const stage = document.createElement('div');
+      stage.className = 'agy-ms-orbit-stage';
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'agy-ms-orbit-svg');
+      svg.setAttribute('viewBox', '0 0 520 212');
+      const ns = 'http://www.w3.org/2000/svg';
+
+      if (selectorRenderer === 'orbital-halo') {
+        const ringOuter = document.createElementNS(ns, 'ellipse');
+        ringOuter.setAttribute('cx', '260'); ringOuter.setAttribute('cy', '108');
+        ringOuter.setAttribute('rx', '215'); ringOuter.setAttribute('ry', '66');
+        ringOuter.setAttribute('transform', 'rotate(-8 260 108)');
+        ringOuter.setAttribute('fill', 'none'); ringOuter.setAttribute('stroke', 'rgba(56, 189, 248, 0.48)'); ringOuter.setAttribute('stroke-width', '1.8');
+        const ringInner = document.createElementNS(ns, 'ellipse');
+        ringInner.setAttribute('cx', '260'); ringInner.setAttribute('cy', '108');
+        ringInner.setAttribute('rx', '132'); ringInner.setAttribute('ry', '42');
+        ringInner.setAttribute('transform', 'rotate(6 260 108)');
+        ringInner.setAttribute('fill', 'none'); ringInner.setAttribute('stroke', 'rgba(167, 139, 250, 0.42)'); ringInner.setAttribute('stroke-width', '1.4');
+        const core = document.createElementNS(ns, 'circle');
+        core.setAttribute('cx', '260'); core.setAttribute('cy', '108'); core.setAttribute('r', '14');
+        core.setAttribute('fill', 'rgba(56, 189, 248, 0.72)');
+        svg.append(ringOuter, ringInner, core);
+      } else if (selectorRenderer === 'celestial-arc') {
+        const dial = document.createElementNS(ns, 'path');
+        dial.setAttribute('d', 'M 52 178 A 212 162 0 0 1 468 178');
+        dial.setAttribute('fill', 'none'); dial.setAttribute('stroke', 'rgba(250, 204, 21, 0.45)'); dial.setAttribute('stroke-width', '2.2');
+        const innerDial = document.createElementNS(ns, 'path');
+        innerDial.setAttribute('d', 'M 118 182 A 145 108 0 0 1 402 182');
+        innerDial.setAttribute('fill', 'none'); innerDial.setAttribute('stroke', 'rgba(56, 189, 248, 0.32)'); innerDial.setAttribute('stroke-dasharray', '4 4');
+        svg.append(dial, innerDial);
+      } else if (selectorRenderer === 'constellation-tree') {
+        const trunk = document.createElementNS(ns, 'path');
+        trunk.setAttribute('d', 'M 260 28 L 260 182 M 260 66 L 112 94 M 260 66 L 408 94 M 260 130 L 112 158 M 260 130 L 408 158');
+        trunk.setAttribute('fill', 'none'); trunk.setAttribute('stroke', 'rgba(167, 139, 250, 0.52)'); trunk.setAttribute('stroke-width', '2');
+        svg.appendChild(trunk);
+      } else {
+        const spiral = document.createElementNS(ns, 'path');
+        spiral.setAttribute('d', 'M 60 160 Q 170 40 260 106 T 460 52');
+        spiral.setAttribute('fill', 'none'); spiral.setAttribute('stroke', 'rgba(56, 189, 248, 0.42)'); spiral.setAttribute('stroke-width', '2');
+        svg.appendChild(spiral);
+      }
+      stage.appendChild(svg);
+
+      const nItems = roster.length;
+      roster.forEach((item, idx) => {
+        let px = 50;
+        let py = 50;
+        if (selectorRenderer === 'orbital-halo') {
+          const ang = ((idx + fanOffset) / Math.max(1, nItems)) * Math.PI * 2 - Math.PI / 2;
+          px = 50 + Math.cos(ang) * 38;
+          py = 50 + Math.sin(ang) * 32;
+        } else if (selectorRenderer === 'celestial-arc') {
+          const frac = nItems > 1 ? idx / (nItems - 1) : 0.5;
+          const ang = ((-80 + frac * 160) * Math.PI) / 180;
+          px = 50 + Math.sin(ang) * 39;
+          py = 82 - Math.cos(ang) * 58;
+        } else if (selectorRenderer === 'constellation-tree') {
+          const slots = [[50, 18], [22, 44], [78, 44], [22, 74], [78, 74], [50, 86]];
+          const p = slots[idx % slots.length];
+          px = p[0]; py = p[1];
+        } else {
+          const slots = [[20, 74], [34, 34], [50, 52], [68, 28], [82, 66], [48, 84]];
+          const p = slots[idx % slots.length];
+          px = p[0]; py = p[1];
+        }
+
+        const node = document.createElement('button');
+        node.type = 'button';
+        node.className = 'agy-ms-orbit-node';
+        node.style.left = Math.round(px) + '%';
+        node.style.top = Math.round(py) + '%';
+        node.setAttribute('data-selected', selectedModelName === item.baseName ? '1' : '0');
+        const img = document.createElement('img');
+        img.alt = item.short;
+        const url = resolveModelSpriteUrl(mediaOrigin, item.sprite, mediaToken);
+        if (url) img.src = url;
+        img.onerror = () => { try { img.style.display = 'none'; } catch {} };
+        const lb = document.createElement('span');
+        lb.textContent = (selectorRenderer === 'galaxy-map' ? '[' + item.element + '] ' : '') + item.short;
+        node.append(img, lb);
+        node.onclick = () => applyModelChoice(item);
+        stage.appendChild(node);
+      });
+
+      pop.append(hdr, tabs, stage);
+      return;
+    }
+
     const grid = document.createElement('div');
     grid.className = 'agy-ms-grid';
-    DEFAULT_ROSTER.forEach((item) => {
+    roster.forEach((item, idx) => {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'agy-ms-card';
       card.setAttribute('data-family', item.family);
       card.setAttribute('data-selected', selectedModelName === item.baseName ? '1' : '0');
+      if (selectorRenderer === 'prism-fan') {
+        const rel = ((idx - fanOffset + roster.length) % roster.length) - Math.floor(roster.length / 2);
+        card.style.transform = 'rotate(' + (rel * 4) + 'deg) translateY(' + Math.abs(rel) * 3 + 'px)';
+      } else if (selectorRenderer === 'floating-silk') {
+        card.style.marginLeft = (idx % 3) * 24 + 'px';
+      }
       const img = document.createElement('img');
       img.className = 'agy-ms-avatar';
       img.alt = item.short;
@@ -1226,7 +1575,7 @@ ${overlaySnippet}
       const txtCol = document.createElement('div');
       const nm = document.createElement('div');
       nm.className = 'agy-ms-name';
-      nm.textContent = (item.element ? '[' + item.element + '] ' : '') + item.baseName;
+      nm.textContent = (selectorRenderer === 'element-matrix' ? '[' + item.element + ' · #' + (idx + 1) + '] ' : (item.element ? '[' + item.element + '] ' : '')) + item.baseName;
       const ds = document.createElement('div');
       ds.className = 'agy-ms-desc';
       ds.textContent = item.desc;
@@ -1379,6 +1728,7 @@ module.exports = {
   computeModelSelectorLayout,
   resolveModelSpriteUrl,
   matchNativeModelRow,
+  harvestNativeModelCatalog,
   createSerialDriveQueue,
   buildHostModelReasoningRuntimeSource,
   buildHostModelReasoningBootstrapScript,

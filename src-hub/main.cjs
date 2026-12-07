@@ -1525,7 +1525,9 @@ if (!app.requestSingleInstanceLock()) {
       'hiveRoleMode', 'hiveCharacterSkin', 'hiveCustomSkinDir', 'hiveDockSide',
       'hiveDockLocked', 'hiveDockPosition', 'hiveVoiceVolume', 'hiveVoiceMuted',
       'hiveSfxMuted', 'hiveEasterEggsEnabled', 'hiveUnlockedEggs', 'hiveAutoAvoidCatOverlap',
-      'hivePrivacyMode', 'hiveLightCrystalMode', 'hiveStartupEnabled', 'hiveStartupStyle', 'hiveStartupVideoPath',
+      'hivePrivacyMode', 'hiveLightCrystalMode', 'hiveStartupEnabled', 'hiveStartupAudioEnabled',
+      'hiveHomeEmblemEnabled', 'hiveNightLampEnabled', 'hiveCodeFoldEnabled', 'willowShortModelPillEnabled',
+      'hiveStartupStyle', 'hiveStartupVideoPath',
     ];
     const clean = Object.fromEntries(Object.entries(partial || {}).filter(([k]) => allowedKeys.includes(k)));
     if ('hiveCustomSkinDir' in clean && clean.hiveCustomSkinDir) {

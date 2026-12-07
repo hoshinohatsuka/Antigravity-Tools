@@ -270,6 +270,9 @@ html[data-hub-theme="light"] .card {
   font-weight: 600;
 }
 .toggle.compact { font-weight: 500; font-size: 12px; }
+.field-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 12px; font-weight: 500; }
+.field-row > span { flex-shrink: 0; color: var(--subtext); }
+.field-row > select { flex: 1; min-width: 0; }
 input[type="checkbox"] { accent-color: var(--accent-strong); width: 16px; height: 16px; cursor: pointer; }
 .toggle input[type="checkbox"],
 .quick-switch input[type="checkbox"],

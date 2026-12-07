@@ -41,6 +41,11 @@ const HOST_PROFILE_SKIN_BOOL_KEYS = [
   'composerQuickBtnEnabled',
   'hivePrivacyMode',
   'hiveStartupEnabled',
+  'hiveStartupAudioEnabled',
+  'hiveHomeEmblemEnabled',
+  'hiveNightLampEnabled',
+  'hiveCodeFoldEnabled',
+  'willowShortModelPillEnabled',
 ];
 
 const HOST_PROFILE_LABS_BOOL_KEYS = [
@@ -167,6 +172,11 @@ function countActiveHostFeatures(profile) {
   if (p.skin.hivePrivacyMode) count++;
   if (p.skin.hiveLightCrystalMode && p.skin.hiveLightCrystalMode !== 'off') count++;
   if (p.skin.hiveStartupEnabled) count++;
+  if (p.skin.hiveStartupAudioEnabled) count++;
+  if (p.skin.hiveHomeEmblemEnabled) count++;
+  if (p.skin.hiveNightLampEnabled) count++;
+  if (p.skin.hiveCodeFoldEnabled) count++;
+  if (p.skin.willowShortModelPillEnabled) count++;
   if (p.labs.shaderEnabled) count++;
   if (p.labs.pixelRtsEnabled) count++;
   if (p.labs.petParkourEnabled) count++;

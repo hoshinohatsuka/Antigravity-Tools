@@ -469,6 +469,10 @@ class HostController {
         settings.composerQuickBtnEnabled ||
         settings.shaderEnabled ||
         settings.composerGlowEnabled ||
+        settings.hiveHomeEmblemEnabled ||
+        settings.hiveNightLampEnabled ||
+        settings.hiveCodeFoldEnabled ||
+        settings.willowShortModelPillEnabled ||
         Number(settings.composerOffsetY || 0) > 0
       );
       if (!hostModActive) {
@@ -578,6 +582,8 @@ class HostController {
         const epoch3Cfg = base.hiveEpoch3 ? { ...base.hiveEpoch3 } : null;
         const payload = {
           ...base,
+          mediaOrigin: this.mediaServer?.port ? `http://127.0.0.1:${this.mediaServer.port}` : "",
+          mediaToken: this.mediaServer?.token || "",
           wallpaperEnabled: Boolean(settings.enabled && settings.wallpaperEnabled !== false),
           uiColorCustomEnabled: Boolean(settings.enabled && settings.uiColorCustomEnabled),
           skinEnabled: Boolean(settings.enabled),
@@ -728,12 +734,18 @@ class HostController {
       privacyMode: Boolean(settings.hivePrivacyMode),
       lightCrystalMode: settings.hiveLightCrystalMode || "off",
       startupEnabled: Boolean(settings.hiveStartupEnabled),
+      startupAudioEnabled: Boolean(settings.hiveStartupAudioEnabled),
       startupStyle: settings.hiveStartupStyle || "starlight-sketch",
       startupVideoReady: Boolean(settings.hiveStartupVideoPath),
+      voiceVolume: Math.max(0, Math.min(100, Math.round(Number(settings.hiveVoiceVolume ?? 75)))),
+      voiceMuted: Boolean(settings.hiveVoiceMuted),
+      sfxMuted: Boolean(settings.hiveSfxMuted),
+      performanceGuardEnabled: Boolean(settings.performanceGuardEnabled),
       zeroBlur: false,
       widgetSlots: settings.widgetSlots || {},
     };
     const slots = cfg.widgetSlots || {};
+    const resolvedRole = cfg.roleMode === "auto" ? "neon" : cfg.roleMode;
     const mediaOrigin = this.mediaServer?.port ? `http://127.0.0.1:${this.mediaServer.port}` : "";
     const mediaToken = this.mediaServer?.token || "";
     const wantMr = (slots["model-selector"] && slots["model-selector"] !== "native") || (slots["reasoning-control"] && slots["reasoning-control"] !== "native");
@@ -759,7 +771,7 @@ class HostController {
     const scripts = [];
     const own = JSON.stringify(this.owner);
     if (wantMr) {
-      scripts.push(buildHostModelReasoningBootstrapScript({ owner: this.owner, mediaOrigin, mediaToken, widgetSlots: slots }));
+      scripts.push(buildHostModelReasoningBootstrapScript({ owner: this.owner, mediaOrigin, mediaToken, widgetSlots: slots, performanceGuardEnabled: Boolean(cfg.performanceGuardEnabled) }));
     } else if (e3.mr) {
       scripts.push(`(window.__agyModelReasoningV1?.owner===${own}?window.__agyModelReasoningV1.destroy():null)`);
     }
@@ -770,7 +782,7 @@ class HostController {
     }
     if (wantTd) {
       const overview = this.mediaServer?.getTelemetryOverview ? this.mediaServer.getTelemetryOverview({}) : null;
-      scripts.push(buildHostTelemetryDeckBootstrapScript({ owner: this.owner, mediaOrigin, mediaToken, role: cfg.roleMode === "auto" ? "neon" : cfg.roleMode, widgetSlots: slots, overview }));
+      scripts.push(buildHostTelemetryDeckBootstrapScript({ owner: this.owner, mediaOrigin, mediaToken, role: resolvedRole, widgetSlots: slots, overview, performanceGuardEnabled: Boolean(cfg.performanceGuardEnabled) }));
     } else if (e3.td) {
       scripts.push(`(window.__agyTelemetryDeckV1?.owner===${own}?window.__agyTelemetryDeckV1.destroy():null)`);
     }
@@ -780,12 +792,27 @@ class HostController {
       scripts.push(`(window.__agyPrivacyShowcaseV1?.owner===${own}?window.__agyPrivacyShowcaseV1.destroy():null)`);
     }
     if (wantLc) {
-      scripts.push(buildHostLightCrystalBootstrapScript({ owner: this.owner, mode: cfg.lightCrystalMode, zeroBlur: Boolean(cfg.zeroBlur) }));
+      scripts.push(buildHostLightCrystalBootstrapScript({ owner: this.owner, mode: cfg.lightCrystalMode, zeroBlur: Boolean(cfg.zeroBlur), performanceGuardEnabled: Boolean(cfg.performanceGuardEnabled) }));
     } else if (e3.lc) {
       scripts.push(`(window.__agyLightCrystalV1?.owner===${own}?window.__agyLightCrystalV1.destroy():null)`);
     }
     if (wantSt) {
-      scripts.push(buildHostStartupBootstrapScript({ owner: this.owner, mediaOrigin, mediaToken, enabled: Boolean(cfg.startupEnabled), style: cfg.startupStyle, renderer: slots["startup-stage"], startupVideoReady: cfg.startupVideoReady, autoPlay: Boolean(cfg.startupEnabled) }));
+      scripts.push(buildHostStartupBootstrapScript({
+        owner: this.owner,
+        mediaOrigin,
+        mediaToken,
+        enabled: Boolean(cfg.startupEnabled),
+        audioEnabled: Boolean(cfg.startupAudioEnabled),
+        voiceMuted: Boolean(cfg.voiceMuted),
+        sfxMuted: Boolean(cfg.sfxMuted),
+        voiceVolume: Math.max(0, Math.min(100, Math.round(Number(cfg.voiceVolume ?? 75)))),
+        role: resolvedRole,
+        style: cfg.startupStyle,
+        renderer: slots["startup-stage"],
+        startupVideoReady: cfg.startupVideoReady,
+        performanceGuardEnabled: Boolean(cfg.performanceGuardEnabled),
+        autoPlay: Boolean(cfg.startupEnabled),
+      }));
     } else if (e3.st) {
       scripts.push(`(window.__agyStartupRuntimeV1?.owner===${own}?window.__agyStartupRuntimeV1.destroy():null)`);
     }

@@ -57,8 +57,10 @@ function buildHostEasterEggsRuntimeSnippet() {
     const TOAST_ID = 'agy-hive-egg-toast';
     const FX_CLASS = 'agy-egg-temp-fx';
     const CATALOG = ${JSON.stringify(EASTER_EGG_CATALOG)};
+    const CRYSTAL_STORY = ${JSON.stringify(CRYSTAL_STORY_CHAPTERS[0])};
     const CATALOG_MAP = new Map(CATALOG.map((it) => [it.id, it]));
     const PUBLIC_CATALOG = CATALOG.filter((it) => !it.secret);
+    const PUBLIC_ID_SET = new Set(PUBLIC_CATALOG.map((it) => it.id));
 
     const mediaOrigin = String(ctx?.mediaOrigin || '');
     const mediaToken = String(ctx?.mediaToken || '');
@@ -75,7 +77,11 @@ function buildHostEasterEggsRuntimeSnippet() {
     let spinoTimer = null;
     let maodieTimer = null;
     let crystalClicks = 0;
+    let crystalLastTapAt = 0;
+    let quoteBubbleHits = [];
+    let composerFocusHits = [];
     let chubbyCount = 0;
+    let paradeShown = false;
 
     const FORTUNE_QUOTES = [
       '上上签：今日代码零报错，南北绿豆浆管饱 🫛',
@@ -216,8 +222,53 @@ function buildHostEasterEggsRuntimeSnippet() {
   outline: 2.5px solid #f59e0b !important;
   box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25) !important;
 }
+.agy-egg-supreme-stage {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: var(--agy-z-modal, ${OVERLAY_Z_TOKENS.modal || 2147483580});
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 24px;
+  border-radius: 22px;
+  background: radial-gradient(circle at 50% 25%, rgba(46, 26, 92, 0.96), rgba(11, 14, 30, 0.98));
+  border: 2px solid rgba(251, 191, 36, 0.72);
+  box-shadow: 0 24px 64px rgba(139, 92, 246, 0.55);
+  color: #f8fafc;
+  pointer-events: none;
+  animation: agyEggToastIn 0.36s cubic-bezier(.22,1.35,.36,1);
+}
+.agy-egg-bean-banner {
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b, #ec4899, #8b5cf6);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.agy-egg-supreme-trio, .agy-egg-supreme-cast {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+}
+.agy-egg-supreme-trio img { width: 82px; height: 82px; object-fit: contain; }
+.agy-egg-supreme-trio img.is-king { width: 108px; height: 108px; filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.7)); }
+.agy-egg-supreme-cast img { width: 52px; height: 52px; object-fit: contain; }
+.agy-egg-crystal-spark {
+  position: fixed;
+  z-index: var(--agy-z-popover, ${OVERLAY_Z_TOKENS.popover});
+  pointer-events: none;
+  color: #7dd3fc;
+  font-size: 14px;
+  animation: agyEggFloatUp 0.9s ease-out forwards;
+}
 @media (prefers-reduced-motion: reduce) {
-  #\${TOAST_ID}, .agy-egg-spino-wave, .agy-egg-paw-step, .agy-egg-chubby-badge, .agy-egg-liquid-stretch, .agy-egg-mambo-dance .agy-home-actor {
+  #\${TOAST_ID}, .agy-egg-spino-wave, .agy-egg-paw-step, .agy-egg-chubby-badge, .agy-egg-liquid-stretch, .agy-egg-mambo-dance .agy-home-actor, .agy-egg-supreme-stage, .agy-egg-crystal-spark {
     animation: none !important;
     transition: none !important;
   }
@@ -226,10 +277,11 @@ function buildHostEasterEggsRuntimeSnippet() {
       document.head.appendChild(st);
     }
 
-    function playEggSfx(kind, mp3RelPath = '') {
-      if (!isSoundOn()) return;
+    function playEggSfx(kind, mp3RelPath = '', isVoice = false) {
+      const soundAllowed = isVoice ? Boolean(audioHelpers?.isTrackEnabled?.('voice')) : isSoundOn();
+      if (!soundAllowed || document.hidden) return;
       const key = 'egg:' + String(kind || 'sfx');
-      const handle = { kind: 'sfx', key };
+      const handle = { kind: isVoice ? 'voice' : 'sfx', key };
       if (!audioHelpers.pool.acquire(key, handle)) return;
       activePoolHandles.add(handle);
       const release = () => {
@@ -240,8 +292,10 @@ function buildHostEasterEggsRuntimeSnippet() {
       if (mp3Url && typeof Audio === 'function') {
         try {
           const audio = new Audio(mp3Url);
-          audio.playbackRate = audioHelpers.computeSfxPlaybackRate(1);
-          const untrack = audioHelpers.registerSfxAudio(audio, 0.78);
+          audio.playbackRate = isVoice ? 1 : audioHelpers.computeSfxPlaybackRate(1);
+          const untrack = isVoice
+            ? audioHelpers.registerVoiceAudio(audio, 0.85)
+            : audioHelpers.registerSfxAudio(audio, 0.78);
           activeAudios.add(audio);
           const done = () => {
             activeAudios.delete(audio);
@@ -251,13 +305,14 @@ function buildHostEasterEggsRuntimeSnippet() {
           audio.addEventListener('ended', done, { once: true });
           audio.addEventListener('error', () => {
             done();
-            playSynthTone();
+            if (!isVoice) playSynthTone();
           }, { once: true });
-          audio.play().catch(() => { done(); playSynthTone(); });
+          audio.play().catch(() => { done(); if (!isVoice) playSynthTone(); });
           return;
         } catch {}
       }
-      playSynthTone();
+      if (!isVoice) playSynthTone();
+      else release();
 
       function playSynthTone() {
         try {
@@ -283,6 +338,25 @@ function buildHostEasterEggsRuntimeSnippet() {
       }
     }
 
+    function spawnCrystalSparks(cx, cy, count = 8) {
+      if (!document.body) return;
+      ensureStyle();
+      const baseX = Number.isFinite(Number(cx)) ? Number(cx) : ((window.innerWidth || 1280) * 0.5);
+      const baseY = Number.isFinite(Number(cy)) ? Number(cy) : ((window.innerHeight || 800) * 0.35);
+      for (let i = 0; i < Math.min(12, count); i += 1) {
+        const sp = document.createElement('span');
+        sp.className = 'agy-egg-crystal-spark ' + FX_CLASS;
+        sp.setAttribute('data-agy-hive-own', '1');
+        sp.textContent = i % 2 === 0 ? '✦' : '💎';
+        const angle = (Math.PI * 2 * i) / count;
+        const dist = 16 + (i % 3) * 14;
+        sp.style.left = Math.round(baseX + Math.cos(angle) * dist) + 'px';
+        sp.style.top = Math.round(baseY + Math.sin(angle) * dist) + 'px';
+        document.body.appendChild(sp);
+        setManagedTimeout(() => { if (sp.isConnected) sp.remove(); }, 950);
+      }
+    }
+
     function showEggToast(egg) {
       if (!egg || !document.body) return;
       ensureStyle();
@@ -291,11 +365,60 @@ function buildHostEasterEggsRuntimeSnippet() {
       const toast = document.createElement('div');
       toast.id = TOAST_ID;
       toast.setAttribute('data-agy-hive-own', '1');
-      toast.textContent = '✨ 彩蛋解锁 [' + unlockedSet.size + '/' + PUBLIC_CATALOG.length + ']：' + egg.title;
+      const publicCount = Array.from(unlockedSet).filter((id) => PUBLIC_ID_SET.has(id)).length;
+      toast.textContent = '✨ 彩蛋解锁 [' + publicCount + '/' + PUBLIC_CATALOG.length + ']：' + egg.title;
       document.body.appendChild(toast);
       setManagedTimeout(() => {
         if (toast.isConnected) toast.remove();
       }, 3200);
+    }
+
+    function triggerSupremeParade(source = 'host') {
+      if (!isAllowed() && source === 'auto') return false;
+      if (!document.body) return false;
+      ensureStyle();
+      document.querySelectorAll('.agy-egg-supreme-stage').forEach((n) => n.remove());
+      const stage = document.createElement('div');
+      stage.className = 'agy-egg-supreme-stage ' + FX_CLASS;
+      stage.setAttribute('data-agy-hive-own', '1');
+
+      const banner = document.createElement('div');
+      banner.className = 'agy-egg-bean-banner';
+      banner.textContent = '👑 12/12 全彩蛋收集完成 · 至尊圆头耄耋星河大阅兵 👑';
+      stage.appendChild(banner);
+
+      const trio = document.createElement('div');
+      trio.className = 'agy-egg-supreme-trio';
+      [
+        { file: 'egg-spinosaurus-hiss.png', alt: '脊背龙', cls: '' },
+        { file: 'egg-maodie-boss.png', alt: '至尊圆头耄耋', cls: 'is-king' },
+        { file: 'neko-queen.png', alt: '星穹女皇', cls: 'is-king' },
+        { file: 'egg-greenbean-soy.png', alt: '南北绿豆浆', cls: '' },
+      ].forEach((sp) => {
+        const im = document.createElement('img');
+        im.alt = sp.alt;
+        if (sp.cls) im.className = sp.cls;
+        im.src = tokenUrl('hive-sprites/' + sp.file);
+        im.addEventListener('error', () => { im.style.display = 'none'; }, { once: true });
+        trio.appendChild(im);
+      });
+      stage.appendChild(trio);
+
+      const cast = document.createElement('div');
+      cast.className = 'agy-egg-supreme-cast';
+      ['neon', 'hydrogen', 'carbon', 'claude', 'gpt'].forEach((rk) => {
+        const im = document.createElement('img');
+        im.alt = rk;
+        im.src = tokenUrl('hive-sprites/' + rk + '-idle.png');
+        im.addEventListener('error', () => { im.style.display = 'none'; }, { once: true });
+        cast.appendChild(im);
+      });
+      stage.appendChild(cast);
+      document.body.appendChild(stage);
+      setManagedTimeout(() => { if (stage.isConnected) stage.remove(); }, 4800);
+      playEggSfx('supreme', 'hive-audio/egg-mambo-choir.mp3');
+      ctx?.playVoice?.({ triggerKind: 'achievement', role: 'neon', voiceId: 'ach-all-chorus', bypassCooldown: true });
+      return true;
     }
 
     function unlockEgg(eggId) {
@@ -308,6 +431,11 @@ function buildHostEasterEggsRuntimeSnippet() {
         try {
           ctx?.onUnlockEgg?.(eggId, Array.from(unlockedSet));
         } catch {}
+        const publicCount = Array.from(unlockedSet).filter((id) => PUBLIC_ID_SET.has(id)).length;
+        if (publicCount >= PUBLIC_CATALOG.length && !paradeShown) {
+          paradeShown = true;
+          triggerSupremeParade('auto');
+        }
       }
       return true;
     }
@@ -335,9 +463,38 @@ function buildHostEasterEggsRuntimeSnippet() {
       return card;
     }
 
-    function triggerById(eggId, anchorEl = null) {
+    function triggerById(eggId, anchorEl = null, opts = {}) {
       if (!isAllowed() || !CATALOG_MAP.has(eggId)) return false;
       ensureStyle();
+
+      if (eggId === 'emblem-crystal-rescue') {
+        const needed = Number(CRYSTAL_STORY?.requiredClicks || 10);
+        const now = Date.now();
+        if (opts && opts.countTap) {
+          if (now - crystalLastTapAt > 1800) crystalClicks = 0;
+          crystalLastTapAt = now;
+          crystalClicks += 1;
+        } else {
+          crystalClicks = needed;
+        }
+        const rect = anchorEl?.getBoundingClientRect?.();
+        spawnCrystalSparks(rect ? rect.left + rect.width / 2 : opts.x, rect ? rect.top + rect.height / 2 : opts.y, crystalClicks >= needed ? 12 : 5);
+        playEggSfx('crystal', 'hive-audio/' + (CRYSTAL_STORY?.rattleAudio || 'crystal-rattle.mp3'));
+        if (crystalClicks < needed) {
+          ctx?.showBubble?.('💎 晶中微语轻叩 (' + crystalClicks + '/' + needed + ')：再多点几次唤醒她吧~', 2200, { role: 'neon' });
+          return true;
+        }
+        crystalClicks = 0;
+        unlockEgg('emblem-crystal-rescue');
+        const pool = Array.isArray(CRYSTAL_STORY?.voiceAudios) && CRYSTAL_STORY.voiceAudios.length
+          ? CRYSTAL_STORY.voiceAudios
+          : ['crystal-ch1-help.mp3', 'crystal-ch1-sleep-pout.mp3'];
+        const picked = pool[Math.floor(Math.random() * pool.length)] || 'crystal-ch1-help.mp3';
+        playEggSfx('crystal-whisper', 'hive-audio/' + picked, true);
+        ctx?.showBubble?.('💎 第 1 章 · 晶中梦呓：「' + (CRYSTAL_STORY?.bubbleText || '主人，喵喵在睡觉呀') + '」', 4200, { role: 'neon' });
+        return true;
+      }
+
       unlockEgg(eggId);
 
       if (eggId === 'dock-spinosaurus') {
@@ -396,6 +553,7 @@ function buildHostEasterEggsRuntimeSnippet() {
 
       if (eggId === 'code-knead-stamp') {
         playEggSfx('stamp');
+        ctx?.playVoice?.({ triggerKind: 'easterEgg', role: 'claude', voiceId: 'code-knead-stamp', bypassCooldown: true });
         const targetPre = anchorEl || document.querySelector('pre');
         if (targetPre && !targetPre.querySelector('.agy-egg-code-stamp')) {
           const stamp = document.createElement('span');
@@ -404,23 +562,23 @@ function buildHostEasterEggsRuntimeSnippet() {
           targetPre.prepend(stamp);
           setManagedTimeout(() => stamp.remove(), 3500);
         }
-        ctx?.showBubble?.('💮 踩奶质检完成，这行代码很顺滑喵~', 2600, { role: 'claude' });
         return true;
       }
 
       if (eggId === 'minibar-cyber-rave') {
         playEggSfx('rave');
+        ctx?.playVoice?.({ triggerKind: 'easterEgg', role: 'neon', voiceId: 'minibar-cyber-rave', bypassCooldown: true });
         const dock = anchorEl || document.getElementById('agy-hive-composer-dock');
         if (dock) {
           dock.classList.add('agy-egg-rave-mode');
           setManagedTimeout(() => dock.classList.remove('agy-egg-rave-mode'), 3200);
         }
-        ctx?.showBubble?.('🎧 霓虹电音派对模式已开启！', 2800, { role: 'neon' });
         return true;
       }
 
       if (eggId === 'ctx-dingdong-box') {
         playEggSfx('fortune');
+        ctx?.playVoice?.({ triggerKind: 'easterEgg', role: 'neon', voiceId: 'ctx-dingdong-box', bypassCooldown: true });
         const line = FORTUNE_QUOTES[Math.floor(Math.random() * FORTUNE_QUOTES.length)];
         spawnTempCard('agy-egg-fortune-card', '🫛 叮咚鸡签筒：' + line, 'hive-sprites/egg-greenbean-soy.png', 4000);
         return true;
@@ -441,7 +599,7 @@ function buildHostEasterEggsRuntimeSnippet() {
 
       if (eggId === 'sidecar-zoomies') {
         playEggSfx('zoomies', 'hive-audio/egg-dried-fish.mp3');
-        ctx?.showBubble?.('💨 凌晨三点哈基米跑酷冲刺中——拦不住喵！', 3000, { role: 'hydrogen' });
+        ctx?.playVoice?.({ triggerKind: 'easterEgg', role: 'hydrogen', voiceId: 'sidecar-zoomies', bypassCooldown: true });
         return true;
       }
 
@@ -453,14 +611,7 @@ function buildHostEasterEggsRuntimeSnippet() {
 
       if (eggId === 'workshop-alchemy') {
         playEggSfx('alchemy');
-        ctx?.showBubble?.('⚗️ 炼丹炉出货：今日幸运皮肤是星冕礼服喵~', 3000, { role: 'claude' });
-        return true;
-      }
-
-      if (eggId === 'emblem-crystal-rescue') {
-        crystalClicks += 1;
-        playEggSfx('crystal', 'hive-audio/crystal-rattle.mp3');
-        ctx?.showBubble?.('💎 晶中微语（第 ' + crystalClicks + ' 次轻叩）：主人，喵喵在里面加油呢~', 3200, { role: 'neon' });
+        ctx?.playVoice?.({ triggerKind: 'easterEgg', role: 'claude', voiceId: 'workshop-alchemy', bypassCooldown: true });
         return true;
       }
 
@@ -476,6 +627,40 @@ function buildHostEasterEggsRuntimeSnippet() {
         mamboHits = [];
         triggerById('stage-mambo-choir');
       }
+    }
+
+    function onHomeEmblemTap(info = {}) {
+      if (!isAllowed()) return false;
+      return triggerById('emblem-crystal-rescue', info.el || null, { countTap: true, x: info.x, y: info.y });
+    }
+
+    function onQuoteBubbleTap(role = 'neon') {
+      if (!isAllowed()) return false;
+      const now = Date.now();
+      quoteBubbleHits = quoteBubbleHits.filter((ts) => now - ts <= 1800);
+      quoteBubbleHits.push(now);
+      if (quoteBubbleHits.length >= 3) {
+        quoteBubbleHits = [];
+        const secretId = 'secret-line-' + (Math.floor(Math.random() * 4) + 1);
+        ctx?.playVoice?.({ triggerKind: 'easterEgg', role, voiceId: secretId, bypassCooldown: true });
+        triggerById('stage-mambo-choir');
+        return true;
+      }
+      return false;
+    }
+
+    function onComposerFocusCombo(role = 'neon') {
+      if (!isAllowed()) return false;
+      const now = Date.now();
+      composerFocusHits = composerFocusHits.filter((ts) => now - ts <= 2600);
+      composerFocusHits.push(now);
+      if (composerFocusHits.length >= 5) {
+        composerFocusHits = [];
+        const secretId = 'secret-line-' + (Math.floor(Math.random() * 4) + 1);
+        ctx?.playVoice?.({ triggerKind: 'easterEgg', role, voiceId: secretId, bypassCooldown: true });
+        return true;
+      }
+      return false;
     }
 
     function updateConfig(nextCfg) {
@@ -494,6 +679,8 @@ function buildHostEasterEggsRuntimeSnippet() {
       return {
         unlocked: Array.from(unlockedSet),
         totalPublic: PUBLIC_CATALOG.length,
+        crystalClicks,
+        paradeShown,
       };
     }
 
@@ -522,7 +709,11 @@ function buildHostEasterEggsRuntimeSnippet() {
       CATALOG,
       PUBLIC_CATALOG,
       triggerById,
+      triggerSupremeParade,
       recordHomeStageHit,
+      onHomeEmblemTap,
+      onQuoteBubbleTap,
+      onComposerFocusCombo,
       updateConfig,
       getState,
       unmount,

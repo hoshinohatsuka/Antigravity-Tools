@@ -221,8 +221,12 @@ ${quotaSnippet}
   let mediaToken = String(initObj.mediaToken || '');
   let renderer = normalizeTelemetryDeckRenderer(initObj.renderer || initObj.widgetSlots?.['telemetry-deck']);
   let roleId = /^(neon|hydrogen|carbon|claude|gpt)$/.test(String(initObj.role || '')) ? String(initObj.role) : 'neon';
+  let performanceGuardEnabled = Boolean(initObj.performanceGuardEnabled);
   let panelOpen = false;
   let prismFacet = 0;
+  let prismYaw = 0;
+  let prismPitch = 0;
+  let prismDrag = null;
   let stopped = false;
   let pollTimer = null;
   let coneRaf = 0;
@@ -422,35 +426,38 @@ ${quotaSnippet}
     return { left: Math.max(12, vw - 188), top: Math.max(24, vh - 96) };
   }
 
+  const isHoloCanvasParadigm = (r) => r === 'holo-cone' || r === 'holo-prism' || r === 'holo-nebula';
+
   function startConeAnimation() {
     stopConeLoop();
-    if (!panelOpen || document.hidden || renderer !== 'holo-cone') return;
+    const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) || performanceGuardEnabled;
+    if (!panelOpen || document.hidden || !isHoloCanvasParadigm(renderer)) return;
     const canvas = document.getElementById(CONE_CANVAS_ID);
     if (!canvas) return;
     const ctx2d = canvas.getContext('2d');
     if (!ctx2d) return;
     if (particles.length === 0) {
-      for (let i = 0; i < 22; i++) {
-        particles.push({ x: (i * 0.045) % 1, y: (i * 0.13) % 1, vy: 0.004 + (i % 4) * 0.0015, r: 1.4 + (i % 3) * 0.8 });
+      for (let i = 0; i < 24; i += 1) {
+        particles.push({ x: (i * 0.043) % 1, y: (i * 0.13) % 1, vy: 0.004 + (i % 4) * 0.0015, r: 1.3 + (i % 3) * 0.7 });
       }
     }
-    const draw = (ts) => {
-      coneRaf = 0;
-      if (stopped || !panelOpen || document.hidden || renderer !== 'holo-cone') return;
-      if (ts - coneLastDraw >= 33) {
-        coneLastDraw = ts;
-        const w = canvas.clientWidth || 580;
-        const h = canvas.clientHeight || 360;
-        const dpr = canvasPerf.clampDpr ? canvasPerf.clampDpr(window.devicePixelRatio || 1, 2) : Math.min(2, window.devicePixelRatio || 1);
-        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-          canvas.width = Math.round(w * dpr);
-          canvas.height = Math.round(h * dpr);
-        }
-        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx2d.clearRect(0, 0, w, h);
+
+    const drawFrame = (tsSec) => {
+      const w = canvas.clientWidth || 580;
+      const h = canvas.clientHeight || 360;
+      const dprMax = performanceGuardEnabled ? 1.25 : 2;
+      const dpr = canvasPerf.clampDpr ? canvasPerf.clampDpr(window.devicePixelRatio || 1, dprMax) : Math.min(dprMax, window.devicePixelRatio || 1);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx2d.clearRect(0, 0, w, h);
+
+      if (renderer === 'holo-cone') {
         const grad = ctx2d.createLinearGradient(w * 0.5, h, w * 0.5, 0);
-        grad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
-        grad.addColorStop(0.55, 'rgba(139, 92, 246, 0.09)');
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+        grad.addColorStop(0.55, 'rgba(139, 92, 246, 0.10)');
         grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
         ctx2d.fillStyle = grad;
         ctx2d.beginPath();
@@ -460,15 +467,116 @@ ${quotaSnippet}
         ctx2d.lineTo(w * 0.06, 0);
         ctx2d.closePath();
         ctx2d.fill();
-        ctx2d.fillStyle = 'rgba(125, 211, 252, 0.55)';
-        for (let i = 0; i < particles.length; i++) {
+
+        // Interference horizontal scanlines
+        ctx2d.strokeStyle = 'rgba(125, 211, 252, 0.10)';
+        ctx2d.lineWidth = 1;
+        for (let sy = 14; sy < h; sy += 18) {
+          ctx2d.beginPath();
+          ctx2d.moveTo(w * 0.08, sy);
+          ctx2d.lineTo(w * 0.92, sy);
+          ctx2d.stroke();
+        }
+
+        ctx2d.fillStyle = 'rgba(125, 211, 252, 0.58)';
+        for (let i = 0; i < particles.length; i += 1) {
           const p = particles[i];
-          p.y -= p.vy;
-          if (p.y < 0) p.y = 1;
+          if (!reduced) {
+            p.y -= p.vy;
+            if (p.y < 0) p.y = 1;
+          }
           ctx2d.beginPath();
           ctx2d.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
           ctx2d.fill();
         }
+      } else if (renderer === 'holo-prism') {
+        // 3D wireframe Pepper's Ghost 4-sided crystal prism rotated by prismYaw & prismPitch + auto drift
+        const yaw = ((prismYaw || 0) * Math.PI) / 180 + (reduced ? 0 : tsSec * 0.45);
+        const pitch = ((prismPitch || 14) * Math.PI) / 180;
+        const cx = w * 0.5;
+        const cy = h * 0.52;
+        const size = Math.min(w, h) * 0.38;
+        const verts = [
+          [0, -1.05, 0],
+          [0, 1.05, 0],
+          [0.95, 0, 0],
+          [0, 0, 0.95],
+          [-0.95, 0, 0],
+          [0, 0, -0.95],
+        ].map(([vx, vy, vz]) => {
+          const cosY = Math.cos(yaw);
+          const sinY = Math.sin(yaw);
+          const rx = vx * cosY - vz * sinY;
+          const rz = vx * sinY + vz * cosY;
+          const cosP = Math.cos(pitch);
+          const sinP = Math.sin(pitch);
+          const ry = vy * cosP - rz * sinP;
+          const rz2 = vy * sinP + rz * cosP;
+          const persp = 3.2 / Math.max(1.2, 3.2 - rz2 * 0.8);
+          return [cx + rx * size * persp, cy + ry * size * persp];
+        });
+        const edges = [
+          [0, 2], [0, 3], [0, 4], [0, 5],
+          [1, 2], [1, 3], [1, 4], [1, 5],
+          [2, 3], [3, 4], [4, 5], [5, 2],
+        ];
+        ctx2d.strokeStyle = 'rgba(196, 181, 253, 0.34)';
+        ctx2d.lineWidth = 1.4;
+        for (let i = 0; i < edges.length; i += 1) {
+          const [a, b] = edges[i];
+          ctx2d.beginPath();
+          ctx2d.moveTo(verts[a][0], verts[a][1]);
+          ctx2d.lineTo(verts[b][0], verts[b][1]);
+          ctx2d.stroke();
+        }
+        const facetGlow = ctx2d.createRadialGradient(cx, cy, 8, cx, cy, size * 1.1);
+        facetGlow.addColorStop(0, 'rgba(167, 139, 250, 0.16)');
+        facetGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx2d.fillStyle = facetGlow;
+        ctx2d.beginPath();
+        ctx2d.arc(cx, cy, size * 1.1, 0, Math.PI * 2);
+        ctx2d.fill();
+      } else if (renderer === 'holo-nebula') {
+        // Laser tether beam from bottom-right trigger corner to orbital nebula field
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+        const anchorX = w * 0.84;
+        const anchorY = h;
+        const tetherGrad = ctx2d.createLinearGradient(anchorX, anchorY, cx, cy);
+        tetherGrad.addColorStop(0, 'rgba(52, 211, 153, 0.52)');
+        tetherGrad.addColorStop(1, 'rgba(56, 189, 248, 0.08)');
+        ctx2d.strokeStyle = tetherGrad;
+        ctx2d.lineWidth = 2;
+        ctx2d.beginPath();
+        ctx2d.moveTo(anchorX, anchorY);
+        ctx2d.lineTo(cx, cy);
+        ctx2d.stroke();
+
+        for (let rIdx = 0; rIdx < 2; rIdx += 1) {
+          const rx = w * (0.28 + rIdx * 0.14);
+          const ry = h * (0.22 + rIdx * 0.12);
+          ctx2d.save();
+          ctx2d.translate(cx, cy);
+          ctx2d.rotate((reduced ? 0 : tsSec * (rIdx ? -0.18 : 0.24)) + rIdx * 0.4);
+          ctx2d.strokeStyle = rIdx ? 'rgba(52, 211, 153, 0.28)' : 'rgba(56, 189, 248, 0.26)';
+          ctx2d.lineWidth = 1.2;
+          ctx2d.beginPath();
+          ctx2d.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx2d.stroke();
+          ctx2d.restore();
+        }
+      }
+    };
+
+    drawFrame(0);
+    if (reduced) return;
+
+    const draw = (ts) => {
+      coneRaf = 0;
+      if (stopped || !panelOpen || document.hidden || !isHoloCanvasParadigm(renderer) || performanceGuardEnabled) return;
+      if (ts - coneLastDraw >= 33) {
+        coneLastDraw = ts;
+        drawFrame(ts * 0.001);
       }
       coneRaf = requestAnimationFrame(draw);
     };
@@ -637,9 +745,35 @@ ${quotaSnippet}
           renderPanel();
         }
       }, { passive: false });
+      panel.addEventListener('pointerdown', (e) => {
+        if (renderer !== 'holo-prism' || e.target?.closest?.('button')) return;
+        prismDrag = { x: Number(e.clientX) || 0, y: Number(e.clientY) || 0, startYaw: prismYaw, startPitch: prismPitch };
+      });
+      panel.addEventListener('pointermove', (e) => {
+        if (!prismDrag || renderer !== 'holo-prism') return;
+        const dx = (Number(e.clientX) || 0) - prismDrag.x;
+        const dy = (Number(e.clientY) || 0) - prismDrag.y;
+        prismYaw = Math.max(-42, Math.min(42, Math.round(prismDrag.startYaw + dx * 0.28)));
+        prismPitch = Math.max(-18, Math.min(18, Math.round(prismDrag.startPitch - dy * 0.16)));
+        panel.style.transform = 'perspective(860px) rotateX(' + prismPitch + 'deg) rotateY(' + prismYaw + 'deg)';
+      });
+      const finishPrismDrag = (e) => {
+        if (!prismDrag) return;
+        const dx = (Number(e?.clientX) || prismDrag.x) - prismDrag.x;
+        prismDrag = null;
+        if (Math.abs(dx) >= 48) {
+          prismFacet = (prismFacet + (dx < 0 ? 1 : 3)) % 4;
+          renderPanel();
+        }
+      };
+      panel.addEventListener('pointerup', finishPrismDrag);
+      panel.addEventListener('pointercancel', () => { prismDrag = null; });
       document.body.appendChild(panel);
     }
     panel.setAttribute('data-td-renderer', renderer);
+    panel.style.transform = renderer === 'holo-prism'
+      ? ('perspective(860px) rotateX(' + prismPitch + 'deg) rotateY(' + prismYaw + 'deg)')
+      : '';
     const trig = document.getElementById(TRIGGER_ID);
     const tRect = trig ? trig.getBoundingClientRect() : { left: 620, top: 680, right: 780, bottom: 710, width: 160, height: 30 };
     const vw = window.innerWidth || 1280;
@@ -658,7 +792,7 @@ ${quotaSnippet}
     panel.style.top = pos.top + 'px';
     panel.replaceChildren();
 
-    if (renderer === 'holo-cone') {
+    if (isHoloCanvasParadigm(renderer)) {
       const cvs = document.createElement('canvas');
       cvs.id = CONE_CANVAS_ID;
       panel.appendChild(cvs);
@@ -817,7 +951,7 @@ ${quotaSnippet}
       panel.style.top = Math.round(clampedT) + 'px';
     } catch {}
 
-    if (renderer === 'holo-cone') startConeAnimation();
+    if (isHoloCanvasParadigm(renderer)) startConeAnimation();
     else stopConeLoop();
   }
 
@@ -834,7 +968,7 @@ ${quotaSnippet}
       stopPollTimer();
     } else {
       syncPolling();
-      if (panelOpen && renderer === 'holo-cone') startConeAnimation();
+      if (panelOpen && isHoloCanvasParadigm(renderer)) startConeAnimation();
     }
   }
 
@@ -843,6 +977,7 @@ ${quotaSnippet}
     if (typeof p.mediaOrigin === 'string') mediaOrigin = p.mediaOrigin;
     if (typeof p.mediaToken === 'string') mediaToken = p.mediaToken;
     if (p.overview && typeof p.overview === 'object') model = p.overview;
+    if (p.performanceGuardEnabled !== undefined) performanceGuardEnabled = Boolean(p.performanceGuardEnabled);
     renderer = normalizeTelemetryDeckRenderer(p.renderer || p.widgetSlots?.['telemetry-deck']);
     if (/^(neon|hydrogen|carbon|claude|gpt)$/.test(String(p.role || ''))) roleId = String(p.role);
     if (renderer === 'native') panelOpen = false;
@@ -859,6 +994,9 @@ ${quotaSnippet}
       renderer,
       panelOpen,
       prismFacet,
+      prismYaw,
+      prismPitch,
+      performanceGuardEnabled,
       triggerMounted: Boolean(document.getElementById(TRIGGER_ID)),
       panelMounted: Boolean(document.getElementById(PANEL_ID)),
       pollingActive: Boolean(pollTimer),
@@ -868,6 +1006,7 @@ ${quotaSnippet}
   function destroy() {
     stopped = true;
     panelOpen = false;
+    prismDrag = null;
     stopConeLoop();
     stopPollTimer();
     document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -883,6 +1022,12 @@ ${quotaSnippet}
     owner,
     update,
     setRenderer: (r) => { renderer = normalizeTelemetryDeckRenderer(r); if (renderer === 'native') panelOpen = false; renderTrigger(); renderPanel(); syncPolling(); return status(); },
+    setPrismAngles: (yaw, pitch) => {
+      prismYaw = Math.max(-42, Math.min(42, Math.round(Number(yaw) || 0)));
+      prismPitch = Math.max(-18, Math.min(18, Math.round(Number(pitch) || 0)));
+      if (panelOpen && renderer === 'holo-prism') renderPanel();
+      return status();
+    },
     openPanel: () => { if (renderer === 'native') renderer = 'holo-cone'; panelOpen = true; renderTrigger(); renderPanel(); syncPolling(); return status(); },
     closePanel: () => { panelOpen = false; renderPanel(); syncPolling(); return status(); },
     togglePanel: () => { panelOpen = !panelOpen; if (panelOpen && renderer === 'native') renderer = 'holo-cone'; renderTrigger(); renderPanel(); syncPolling(); return status(); },

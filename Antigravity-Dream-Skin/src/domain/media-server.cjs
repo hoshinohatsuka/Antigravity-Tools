@@ -799,9 +799,16 @@ class LoopbackMediaServer {
           return;
         }
         const rawRel = url.pathname.replace(/^\/(?:hive-audio|gemineko-audio)\//, '');
-        const resolved = this.hiveAssetsDir
-          ? resolveContainedAssetPath(path.join(this.hiveAssetsDir, 'audio'), rawRel, AUDIO_MIMES)
+        const audioRoot = this.hiveAssetsDir ? path.join(this.hiveAssetsDir, 'audio') : '';
+        let resolved = audioRoot
+          ? resolveContainedAssetPath(audioRoot, rawRel, AUDIO_MIMES)
           : null;
+        if (!resolved && audioRoot) {
+          const roleMatch = rawRel.match(/^voices\/(?:hydrogen|carbon|claude|gpt)\/([a-z0-9-]+\.mp3)$/i);
+          if (roleMatch) {
+            resolved = resolveContainedAssetPath(audioRoot, `voices/neon/${roleMatch[1]}`, AUDIO_MIMES);
+          }
+        }
         if (!resolved) {
           res.writeHead(404, { 'Content-Type': 'text/plain' });
           res.end('Not Found');

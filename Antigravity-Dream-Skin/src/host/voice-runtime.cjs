@@ -5,10 +5,18 @@
  * Note: Uses `.textContent` exclusively (never innerText) and keeps `playbackRate === 1.0` on all voice tracks.
  */
 
+const {
+  VOICE_LINES_72,
+  VOICE_KEYWORD_RULES,
+  VOICE_FESTIVAL_DATES,
+  STARTUP_RELAY_VOICES,
+} = require('./voice-catalog-data.cjs');
+
 const GLOBAL_PASSIVE_COOLDOWN_MS = 90_000;
 const KEYWORD_GROUP_COOLDOWN_MS = 600_000;
 const HYDRATE_INTERVAL_MS = 7_200_000;
 const LONG_THINKING_MS = 60_000;
+const VOICE_AUDIO_IDS = Object.freeze(Object.keys(VOICE_LINES_72));
 
 function isLateNightHour(nowDate = new Date()) {
   const h = nowDate instanceof Date ? nowDate.getHours() : new Date(nowDate).getHours();
@@ -258,53 +266,42 @@ function makeAllRoleLine(zh, en) {
   };
 }
 
+function pickVoiceVariant(prefix, count = 3, lastVariantByPrefix = null, rng = Math.random) {
+  const safeCount = Math.max(1, Math.round(Number(count) || 3));
+  const prev = lastVariantByPrefix && typeof lastVariantByPrefix === 'object' ? Number(lastVariantByPrefix[prefix] || 0) : 0;
+  const candidates = [];
+  for (let i = 1; i <= safeCount; i += 1) {
+    if (i !== prev) candidates.push(i);
+  }
+  const pool = candidates.length > 0 ? candidates : [1];
+  const r = typeof rng === 'function' ? rng() : Math.random();
+  const safeR = Number.isFinite(r) ? Math.max(0, Math.min(0.999999, r)) : 0;
+  const picked = pool[Math.floor(safeR * pool.length)] || 1;
+  if (lastVariantByPrefix && typeof lastVariantByPrefix === 'object') {
+    lastVariantByPrefix[prefix] = picked;
+  }
+  return `${prefix}-${picked}`;
+}
+
 const DEFAULT_VOICE_CATALOG = Object.freeze({
-  lines: {
-    'ask-question-1': makeAllRoleLine('主人，这边需要你拍板定一下方案喵~', 'Master, please pick an option here~'),
-    'long-thinking-1': makeAllRoleLine('正在认真推演代码路径，马上就有结果啦！', 'Thinking deeply through the code path, almost ready!'),
-    'context-high-1': makeAllRoleLine('注意喵，当前会话上下文占用已经很高啦，记得及时压缩~', 'Heads up: context window usage is high, consider compacting soon~'),
-    'quota-low-1': makeAllRoleLine('提示一下，本组模型额度已经不多了喵~', 'Heads up: remaining quota for this model pool is getting low~'),
-    'quota-reset-1': makeAllRoleLine('元气恢复！模型配额已经重新充满啦~', 'Energy restored! Model quota has reset~'),
-    'code-knead-stamp': makeAllRoleLine('踩奶质检盖章通过，代码块工整度满分~', 'Code block kneading inspection passed with flying colors!'),
-    'ctx-dingdong-box': makeAllRoleLine('叮咚鸡签筒晃一晃，今天写代码一定一遍过~', 'Fortune box shaken: smooth coding ahead today!'),
-    'minibar-cyber-rave': makeAllRoleLine('灯光霓虹全开，私人电音派对时间到！', 'Neon lights up, private rave mode activated!'),
-    'kw-cheer': makeAllRoleLine('加把劲喵！这一波一定能一次跑通~', 'You got this! Let us ship it cleanly~'),
-    'kw-hachimi': makeAllRoleLine('哈基米曼波！全员精神抖擞待命喵~', 'Hachimi mambo! All five companions ready~'),
-    'kw-morning': makeAllRoleLine('早安主人！新的一天从零报错开始喵~', 'Good morning! Starting the day with zero bugs~'),
-    'kw-night': makeAllRoleLine('夜深了早点休息喵，剩下的明天继续也能行~', 'Getting late—rest well and save your energy for tomorrow~'),
-    'kw-thanks': makeAllRoleLine('不客气喵，随时为你保驾护航~', 'Anytime! Always glad to help~'),
-    'time-late-night': makeAllRoleLine('已经深夜啦，注意护眼休息一下吧喵~', 'Late night hours detected—take a short break for your eyes~'),
-    'time-friday': makeAllRoleLine('周五傍晚啦！收好代码准备迎接周末~', 'Friday evening vibes—wrap up cleanly for the weekend!'),
-    'time-monday': makeAllRoleLine('周一早安，新一周也要能量满满喵~', 'Monday morning—fresh week, full focus!'),
-    'ach-all-chorus': makeAllRoleLine('全图鉴集齐！星河大阅兵全体起立致敬喵！', 'Full collection unlocked! Supreme starry parade salute!'),
-  },
-  keywordRules: [
-    { id: 'kw-hachimi', groupKey: 'hachimi', patterns: ['哈基米', 'hachimi', '曼波', 'mambo', '耄耋'] },
-    { id: 'kw-morning', groupKey: 'greeting-am', patterns: ['早安', '早上好', 'good morning'] },
-    { id: 'kw-night', groupKey: 'greeting-pm', patterns: ['晚安', 'good night', '睡觉'] },
-    { id: 'kw-thanks', groupKey: 'thanks', patterns: ['谢谢', '感谢', 'thank you', 'thanks'] },
-    { id: 'kw-cheer', groupKey: 'cheer', patterns: ['加油', '冲鸭', '一遍过'] },
-  ],
-  festivalDates: {
-    solar: {
-      '01-01': 'fest-spring',
-      '02-14': 'fest-valentine',
-      '10-24': 'fest-1024',
-      '10-31': 'fest-halloween',
-      '12-25': 'fest-christmas',
-    },
-    lunarByYear: {},
-  },
+  lines: VOICE_LINES_72,
+  keywordRules: VOICE_KEYWORD_RULES,
+  festivalDates: VOICE_FESTIVAL_DATES,
 });
 
 function buildHostVoiceRuntimeSnippet() {
   return `  function createAgyVoiceRuntime(ctx, audioHelpers) {
     const GLOBAL_PASSIVE_COOLDOWN_MS = ${GLOBAL_PASSIVE_COOLDOWN_MS};
     const KEYWORD_GROUP_COOLDOWN_MS = ${KEYWORD_GROUP_COOLDOWN_MS};
+    const HYDRATE_INTERVAL_MS = ${HYDRATE_INTERVAL_MS};
+    const LONG_THINKING_MS = ${LONG_THINKING_MS};
     const isLateNightHour = ${isLateNightHour.toString()};
+    const matchKeywordRule = ${matchKeywordRule.toString()};
+    const resolveTimeFestivalVoiceId = ${resolveTimeFestivalVoiceId.toString()};
     const resolveVoicePackMode = ${resolveVoicePackMode.toString()};
     const HEADPAT_LINES = ${JSON.stringify(HEADPAT_LINES)};
     const pickHeadpatVariant = ${pickHeadpatVariant.toString()};
+    const pickVoiceVariant = ${pickVoiceVariant.toString()};
     const resolveHeadpatPlayback = ${resolveHeadpatPlayback.toString()};
     const DEFAULT_CATALOG = ${JSON.stringify(DEFAULT_VOICE_CATALOG)};
 
@@ -322,7 +319,12 @@ function buildHostVoiceRuntimeSnippet() {
     let currentDuckToken = null;
     let currentUntrack = null;
     let finishTimer = null;
+    let lastHydrateAt = 0;
+    let thinkingStartedAt = 0;
+    let longThinkFiredForTurn = false;
+    let lastDailyTimeTag = '';
     const lastHeadpatVariantByRole = {};
+    const lastVoiceVariantByPrefix = {};
     const keywordCooldowns = new Map();
 
     function tokenUrl(relPath) {
@@ -359,7 +361,7 @@ function buildHostVoiceRuntimeSnippet() {
 
     function playUrlWithPool({ audioUrl, voiceKey, volume, role, subtitle }) {
       if (subtitle && typeof ctx?.showBubble === 'function') {
-        try { ctx.showBubble(subtitle, 3600, { role }); } catch {}
+        try { ctx.showBubble(subtitle, 3800, { role }); } catch {}
       }
       if (!audioUrl || !audioHelpers?.isTrackEnabled?.('voice') || document.hidden || volume <= 0) {
         return;
@@ -421,7 +423,7 @@ function buildHostVoiceRuntimeSnippet() {
       return decision;
     }
 
-    function playVoice({ triggerKind = 'event', role = activeRole, voiceId = '', groupKey = '', bypassCooldown = false } = {}) {
+    function playVoice({ triggerKind = 'event', role = activeRole, voiceId = '', groupKey = '', bypassCooldown = false, isEnglish = false } = {}) {
       if (stopped || cfg.enabled === false || cfg.focusMode === true) return null;
       const vp = resolveVoicePackMode(cfg);
       if (vp.renderer === 'native') return null;
@@ -449,7 +451,8 @@ function buildHostVoiceRuntimeSnippet() {
       const rawVol = Number.isFinite(Number(vCfg.volume)) ? Math.max(0, Math.min(1, Number(vCfg.volume))) : 0.75;
       const vol = Number(Math.max(0, Math.min(1, rawVol * (isLateNightHour(new Date(now)) ? 0.45 : 1) * vp.volumeScale)).toFixed(2));
       const shouldPlayAudio = vp.renderer === 'subtitle-only' ? false : Boolean(masterOn && vol > 0);
-      const localUrl = tokenUrl('hive-audio/voices/neon/' + encodeURIComponent(voiceId) + '.mp3');
+      const subtitle = isEnglish ? (lineObj.en || lineObj.zh) : lineObj.zh;
+      const localUrl = tokenUrl('hive-audio/voices/' + safeRole + '/' + encodeURIComponent(voiceId) + '.mp3');
       const remoteUrl = vp.audioBaseUrl ? (vp.audioBaseUrl + '/' + safeRole + '/' + encodeURIComponent(voiceId) + '.mp3') : '';
 
       playUrlWithPool({
@@ -457,9 +460,79 @@ function buildHostVoiceRuntimeSnippet() {
         voiceKey: 'voice:' + voiceId,
         volume: vol,
         role: safeRole,
-        subtitle: lineObj.zh,
+        subtitle,
       });
-      return { role: safeRole, voiceId, subtitle: lineObj.zh, shouldPlayAudio, volume: vol };
+      return { role: safeRole, voiceId, subtitle, shouldPlayAudio, volume: vol };
+    }
+
+    function playKeywordCheck(text, role = activeRole) {
+      if (stopped || !text) return null;
+      const rule = matchKeywordRule(text, DEFAULT_CATALOG.keywordRules);
+      if (!rule) return null;
+      return playVoice({ triggerKind: 'keyword', role, voiceId: rule.id, groupKey: rule.groupKey });
+    }
+
+    function checkTimeAndFestival(nowDate = new Date(), role = activeRole) {
+      if (stopped) return null;
+      const nowMs = nowDate.getTime();
+      const dayKey = nowDate.toISOString().slice(0, 10);
+      const festOrDay = resolveTimeFestivalVoiceId(nowDate, cfg.voice?.birthday || '', DEFAULT_CATALOG.festivalDates);
+      if (festOrDay && lastDailyTimeTag !== dayKey + ':' + festOrDay) {
+        lastDailyTimeTag = dayKey + ':' + festOrDay;
+        return playVoice({ triggerKind: 'time', role, voiceId: festOrDay });
+      }
+      if (isLateNightHour(nowDate) && lastDailyTimeTag !== dayKey + ':night') {
+        lastDailyTimeTag = dayKey + ':night';
+        return playVoice({ triggerKind: 'time', role, voiceId: 'time-late-night' });
+      }
+      if (!lastHydrateAt) lastHydrateAt = nowMs;
+      if (nowMs - lastHydrateAt >= HYDRATE_INTERVAL_MS) {
+        lastHydrateAt = nowMs;
+        return playVoice({ triggerKind: 'time', role, voiceId: 'time-hydrate' });
+      }
+      return null;
+    }
+
+    function checkActivityTransition(prevAct, nextAct, effectiveRole = activeRole) {
+      if (stopped || !nextAct) return null;
+      const now = Date.now();
+      const prevRole = prevAct?.role || 'neon';
+      const nextRole = effectiveRole || nextAct?.role || 'neon';
+      activeRole = nextRole;
+
+      if (prevAct && prevAct.role && nextAct.role && prevAct.role !== nextAct.role) {
+        const outId = pickVoiceVariant('switch-in', 3, lastVoiceVariantByPrefix);
+        return playVoice({ triggerKind: 'event', role: nextRole, voiceId: outId });
+      }
+      if (nextAct.quotaState === 'low' && prevAct?.quotaState !== 'low') {
+        return playVoice({ triggerKind: 'event', role: nextRole, voiceId: pickVoiceVariant('quota-low', 3, lastVoiceVariantByPrefix) });
+      }
+      if (nextAct.quotaState === 'reset' && prevAct?.quotaState !== 'reset') {
+        return playVoice({ triggerKind: 'event', role: nextRole, voiceId: pickVoiceVariant('quota-reset', 3, lastVoiceVariantByPrefix) });
+      }
+      if (Number(nextAct.contextPct || 0) >= 85 && Number(prevAct?.contextPct || 0) < 85) {
+        return playVoice({ triggerKind: 'event', role: nextRole, voiceId: pickVoiceVariant('context-high', 3, lastVoiceVariantByPrefix) });
+      }
+      if (nextAct.hasError && !prevAct?.hasError) {
+        return playVoice({ triggerKind: 'event', role: nextRole, voiceId: pickVoiceVariant('tool-error', 3, lastVoiceVariantByPrefix) });
+      }
+      if (nextAct.active && nextAct.action === 'asking' && prevAct?.action !== 'asking') {
+        return playVoice({ triggerKind: 'event', role: nextRole, voiceId: pickVoiceVariant('ask-question', 3, lastVoiceVariantByPrefix) });
+      }
+      if (nextAct.active && nextAct.action === 'thinking') {
+        if (!thinkingStartedAt) thinkingStartedAt = now;
+        if (!longThinkFiredForTurn && now - thinkingStartedAt >= LONG_THINKING_MS) {
+          longThinkFiredForTurn = true;
+          return playVoice({ triggerKind: 'event', role: nextRole, voiceId: pickVoiceVariant('long-thinking', 3, lastVoiceVariantByPrefix) });
+        }
+      } else {
+        thinkingStartedAt = 0;
+        longThinkFiredForTurn = false;
+      }
+      if (prevAct?.active && !nextAct.active) {
+        return playVoice({ triggerKind: 'event', role: nextRole, voiceId: pickVoiceVariant('task-done', 3, lastVoiceVariantByPrefix) });
+      }
+      return null;
     }
 
     function updateConfig(nextCfg) {
@@ -477,6 +550,10 @@ function buildHostVoiceRuntimeSnippet() {
     return {
       playHeadpat,
       playVoice,
+      playKeywordCheck,
+      checkTimeAndFestival,
+      checkActivityTransition,
+      getCatalogCount: () => Object.keys(DEFAULT_CATALOG.lines || {}).length,
       updateConfig,
       stopCurrentAudio,
       destroy,
@@ -489,6 +566,9 @@ module.exports = {
   KEYWORD_GROUP_COOLDOWN_MS,
   HYDRATE_INTERVAL_MS,
   LONG_THINKING_MS,
+  VOICE_AUDIO_IDS,
+  STARTUP_RELAY_VOICES,
+  VOICE_FESTIVAL_DATES,
   isLateNightHour,
   matchKeywordRule,
   resolveTimeFestivalVoiceId,
@@ -496,6 +576,7 @@ module.exports = {
   createVoiceScheduler,
   HEADPAT_LINES,
   pickHeadpatVariant,
+  pickVoiceVariant,
   resolveHeadpatPlayback,
   DEFAULT_VOICE_CATALOG,
   buildHostVoiceRuntimeSnippet,

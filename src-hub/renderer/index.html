@@ -253,6 +253,8 @@
           <div id="willow-color-grid" class="swatch-grid" role="group" aria-label="Willow 工作区色板"></div>
           <label class="toggle compact" style="margin-top:6px"><span>Willow 首页柔和极光光晕</span><input type="checkbox" id="willow-home-glow"></label>
           <label class="toggle compact"><span>AI 流式回复 610ms 渐显动效</span><input type="checkbox" id="willow-stream-reveal"></label>
+          <label class="toggle compact"><span>长代码块吸顶折叠 / 一键复制条（&gt;= 32 行）</span><input type="checkbox" id="hive-code-fold"></label>
+          <label class="toggle compact"><span>Willow 精简模型胶囊名称（如 4 Pro / Opus 4.6）</span><input type="checkbox" id="willow-short-model-pill"></label>
         </div>
 
         <div class="card">
@@ -566,8 +568,8 @@
           </div>
         </div>
         <div class="card">
-          <h3>Epoch 3 · 隐私护盾 · 光影水晶卡 · 开屏演出 (G-011)</h3>
-          <label class="switch-row"><span>隐私演播室模式（一键脱敏侧边栏与项目名称）</span><input id="hive-privacy-mode" type="checkbox"></label>
+          <h3>Epoch 3 &amp; 7 · 隐私护盾 · 光影水晶卡 · 开屏与光效</h3>
+          <label class="toggle compact"><span>隐私演播室模式（一键脱敏侧边栏与项目名称）</span><input id="hive-privacy-mode" type="checkbox"></label>
           <p class="hint">自动跳过新建会话、设置与内置浏览器容器，不遮挡真实交互按键。</p>
           <div style="margin-top:8px">
             <span class="hint">光学水晶卡实验（当主壁纸透明度为 0% 时自动遵循零模糊底线）</span>
@@ -578,7 +580,10 @@
               <button type="button" data-crystal-mode="depth" aria-pressed="false">景深立体</button>
             </div>
           </div>
-          <label class="switch-row"><span>宿主启动开屏星图 / 自定义视频</span><input id="hive-startup-enabled" type="checkbox"></label>
+          <label class="toggle compact"><span>宿主启动开屏星图 / 自定义视频</span><input id="hive-startup-enabled" type="checkbox"></label>
+          <label class="toggle compact"><span>开屏演出联动角色音频 + 双语字幕</span><input id="hive-startup-audio" type="checkbox"></label>
+          <label class="toggle compact"><span>欢迎页 3D 水晶徽章 + 卡片光学边缘光晕</span><input id="hive-home-emblem" type="checkbox"></label>
+          <label class="toggle compact"><span>深夜暖光护眼台灯（23:00–05:00 自动亮起）</span><input id="hive-night-lamp" type="checkbox"></label>
           <label class="field-row"><span>开屏样式</span><select id="hive-startup-style">
             <option value="starlight-sketch">星轨线稿星座 (472 星 + 双生立绘)</option>
             <option value="quick-flash">极速星闪 (1.5s)</option>

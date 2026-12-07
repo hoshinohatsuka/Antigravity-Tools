@@ -2983,6 +2983,62 @@ const NEKO_PATTERN_REPL = {
   "^(\\d+)\\s+conversations?$": "$1 条喵聊",
   "^(\\d+)\\s+results?$": "$1 条结果喵",
   "^Orchestrator\\s+(.+)$": "总管编排喵 $1",
+  "^Welcome back,\\s*(.+?)\\.\\s*Where should we pick up\\?$": "欢迎回窝，$1！今天想从哪开工喵？",
+  "^Welcome back,\\s*(.+?)!?$": "欢迎回窝，$1 喵！",
+  "^Hey\\s+(.+?),\\s*what should we build today\\?$": "嗨 $1，今天带哈基米一起造点什么喵？",
+  "^Hey\\s+(.+?),\\s*what(?:\\s+are\\s+we|\\s+can\\s+I|\\s+would\\s+you\\s+like\\s+to)\\s+(.+?)\\?$": "嗨 $1，今天想让基米窝帮你搞定什么喵？",
+  "^Hi\\s+(.+?),\\s*what\\s+(.+?)\\?$": "喵呜 $1，今天先从哪里开工呀？",
+  "^Good to see you,\\s*(.+?)\\.\\s*What's next\\?$": "见到你真开心，$1 喵！接下来干点啥？",
+  "^Good to see you,\\s*(.+?)[.!?]?$": "见到你真开心，$1 喵！",
+  "^(?:Good\\s+(?:morning|afternoon|evening)),\\s*(.+?)[.!?]?$": "哈基米向你问好，$1 喵！",
+  "^Your plan:\\s*(.+)$": "当前猫窝方案：$1",
+  "^You can upgrade to a higher\\s+(.+?)\\s+plan to receive the highest rate limits\\.$": "升级更高档位 $1 方案即可解锁最高速率限额喵。",
+  "^Available AI credits:\\s*(.+)$": "可用 AI 额度：$1",
+  "^You have used some of your weekly limit,\\s*it will fully refresh in\\s+(.+?)\\.?$": "本周猫粮已消耗一部分，将在 $1 后满血补齐喵。",
+  "^You have used some of your 5-hour limit,\\s*it will fully refresh in\\s+(.+?)\\.?$": "5 小时猫粮已消耗一部分，将在 $1 后满血补齐喵。",
+  "^(?:Refreshes|Resets)\\s+in\\s+(.+?)\\.?$": "$1 后补满猫粮喵",
+  "^Explored\\s+(\\d+)\\s+files?$": "翻看了 $1 个文件喵",
+  "^Read\\s+(\\d+)\\s+files?$": "凑近看了 $1 个文件喵",
+  "^Viewed\\s+(\\d+)\\s+files?$": "端详了 $1 个文件喵",
+  "^Searched\\s+(\\d+)\\s+files?$": "嗅探了 $1 个文件喵",
+  "^Listed\\s+(\\d+)\\s+(?:files?|directories|directory|items?)$": "清点了 $1 项喵",
+  "^Created\\s+(\\d+)\\s+files?$": "新造了 $1 个文件喵",
+  "^Updated\\s+(\\d+)\\s+files?$": "刷新了 $1 个文件喵",
+  "^Deleted\\s+(\\d+)\\s+files?$": "清掉了 $1 个文件喵",
+  "^Modified\\s+(\\d+)\\s+files?$": "挠改了 $1 个文件喵",
+  "^Edited\\s+(\\d+)\\s+files?$": "爪子改了 $1 个文件",
+  "^Ran\\s+(\\d+)\\s+commands?$": "跑了 $1 条喵令",
+  "^(?:Used|Called)\\s+(\\d+)\\s+tools?$": "动用了 $1 个小工具喵",
+  "^Found\\s+(\\d+)\\s+(?:matches|match|results?)$": "嗅到 $1 条线索喵",
+  "^Worked\\s+for\\s+(.+)$": "猫猫打工 $1",
+  "^Thought for\\s+(.+)$": "转猫脑 $1",
+  "^Thinking for\\s+(.+)$": "猫脑运转 $1",
+  "^Step\\s+(\\d+)\\s+of\\s+(\\d+)$": "第 $1/$2 爪步",
+  "^(\\d+)\\s*/\\s*(\\d+)\\s*steps?$": "$1/$2 爪步",
+  "^(\\d+)\\s+steps?$": "$1 爪步",
+  "^(\\d+)\\s+of\\s+(\\d+)\\s+tasks?\\s+(?:done|completed)$": "搞定 $1/$2 个猫任务",
+  "^(\\d+)\\s+of\\s+(\\d+)\\s+(?:done|completed)$": "搞定 $1/$2 啦喵",
+  "^(\\d+)\\s+files?$": "$1 个文件",
+  "^(\\d+)\\s+changes?$": "$1 处爪印",
+  "^(\\d+)\\s+tasks?$": "$1 个猫任务",
+  "^(\\d+)\\s+(?:matches|match)$": "$1 条线索",
+  "^(\\d+)\\s+plugins?$": "$1 个猫窝插件",
+  "^(\\d+)\\s+tools?$": "$1 个小工具",
+  "^(\\d+)\\s+selected$": "叼中 $1 项喵",
+  "^(\\d+)\\s+running$": "$1 只狂奔中",
+  "^(\\d+)\\s+active$": "$1 只活跃中",
+  "^Show\\s+(\\d+)\\s+more$": "再看 $1 条喵",
+  "^Hide\\s+(\\d+)\\s+more$": "藏起 $1 条喵",
+  "^Show\\s+(\\d+)\\s+hidden$": "扒出藏着的 $1 项喵",
+  "^\\+(\\d+)\\s+more$": "还有 $1 项喵",
+  "^(\\d+(?:\\.\\d+)?)%\\s+used$": "猫脑已占 $1%",
+  "^(\\d+(?:\\.\\d+)?)%\\s+(?:remaining|left)$": "还剩 $1% 猫粮",
+  "^(\\d+)\\s*s(?:ecs?|econds?)?\\s+ago$": "$1 秒前喵",
+  "^(\\d+)\\s*m(?:ins?|inutes?)?\\s+ago$": "$1 分钟前喵",
+  "^(\\d+)\\s*h(?:rs?|ours?)?\\s+ago$": "$1 小时前喵",
+  "^(\\d+)\\s*d(?:ays?)?\\s+ago$": "$1 天前喵",
+  "^\\(Preview\\s*&\\s*Quota\\s+Heavy\\)\\s*Run a swarm:?\\s*.*$": "（预览 · 高猫粮）启动基米蜂巢：多只哈基米在共享猫窝并发协同干活喵",
+  "^Run a swarm:?\\s*.*$": "启动基米蜂巢：多只哈基米并行协同喵",
 };
 
 
@@ -3032,6 +3088,15 @@ function buildTranslationPayload(lang, customGlossaryRaw = "") {
     flags: spec.flags,
     repl: spec.repl[lang] || (isNekoZh ? (NEKO_PATTERN_REPL[spec.source] || spec.repl["zh-CN"]) : undefined),
   })).filter((p) => Boolean(p.repl));
+  if (isNekoZh) {
+    const seenSources = new Set(patterns.map((p) => p.source));
+    for (const [source, repl] of Object.entries(NEKO_PATTERN_REPL)) {
+      if (!seenSources.has(source) && repl) {
+        patterns.push({ source, flags: "i", repl });
+        seenSources.add(source);
+      }
+    }
+  }
 
   return {
     lang,
@@ -3237,6 +3302,7 @@ module.exports = {
   SETTINGS_ENTRIES,
   ALL_ENTRIES,
   NEKO_ZH_OVERRIDES,
+  NEKO_PATTERN_REPL,
   PATTERN_SPECS,
   parseCustomGlossary,
   buildTranslationPayload,

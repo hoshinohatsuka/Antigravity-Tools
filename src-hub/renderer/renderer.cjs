@@ -1162,6 +1162,9 @@
       b.setAttribute('aria-pressed', String(b.dataset.crystalMode === crystalMode));
     });
     if ($('hive-startup-enabled')) $('hive-startup-enabled').checked = Boolean(s.hiveStartupEnabled);
+    if ($('hive-startup-audio')) $('hive-startup-audio').checked = Boolean(s.hiveStartupAudioEnabled);
+    if ($('hive-home-emblem')) $('hive-home-emblem').checked = Boolean(s.hiveHomeEmblemEnabled);
+    if ($('hive-night-lamp')) $('hive-night-lamp').checked = Boolean(s.hiveNightLampEnabled);
     const stSel = $('hive-startup-style');
     if (stSel && document.activeElement !== stSel) {
       stSel.value = s.hiveStartupStyle || 'starlight-sketch';
@@ -1478,6 +1481,8 @@
     if ($('willow-color-enabled')) $('willow-color-enabled').checked = Boolean(s.willowColorEnabled);
     if ($('willow-home-glow')) $('willow-home-glow').checked = Boolean(s.willowHomeGlowEnabled);
     if ($('willow-stream-reveal')) $('willow-stream-reveal').checked = Boolean(s.willowStreamRevealEnabled);
+    if ($('hive-code-fold')) $('hive-code-fold').checked = Boolean(s.hiveCodeFoldEnabled);
+    if ($('willow-short-model-pill')) $('willow-short-model-pill').checked = Boolean(s.willowShortModelPillEnabled);
 
     const bgPresets = data.bettergravityPresets || {};
     const flavors = bgPresets.catppuccinFlavors || {};
@@ -1558,7 +1563,7 @@
     const bgBadges = $('bg-summary-badges');
     if (bgBadges) {
       const cssCount = (s.activeCssThemes || []).length;
-      const willowActive = Boolean(s.willowMaxWidthEnabled || s.willowTopAccentLine || s.willowSlimScrollbar || s.willowColorEnabled || s.willowHomeGlowEnabled || s.willowStreamRevealEnabled);
+      const willowActive = Boolean(s.willowMaxWidthEnabled || s.willowTopAccentLine || s.willowSlimScrollbar || s.willowColorEnabled || s.willowHomeGlowEnabled || s.willowStreamRevealEnabled || s.hiveCodeFoldEnabled || s.willowShortModelPillEnabled);
       bgBadges.innerHTML = '';
       const specs = [
         [`🎨 .css 主题已启用 ${cssCount} 个`, cssCount > 0 ? 'vid' : ''],
@@ -2275,6 +2280,18 @@
     $('willow-stream-reveal').onchange = async (e) => {
       applyState(await api.saveSkin({ willowStreamRevealEnabled: e.target.checked }));
       toast(e.target.checked ? '已开启流式回复 610ms 渐显动效' : '已关闭流式回复渐显动效');
+    };
+  }
+  if ($('hive-code-fold')) {
+    $('hive-code-fold').onchange = async (e) => {
+      applyState(await api.saveSkin({ hiveCodeFoldEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启长代码块吸顶折叠 / 复制条' : '已关闭长代码块折叠条');
+    };
+  }
+  if ($('willow-short-model-pill')) {
+    $('willow-short-model-pill').onchange = async (e) => {
+      applyState(await api.saveSkin({ willowShortModelPillEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启 Willow 精简模型胶囊名称' : '已还原完整模型名称');
     };
   }
 
@@ -3091,6 +3108,27 @@
       const next = await api.saveSkin({ hiveStartupEnabled: e.target.checked });
       if (next) applyState(next);
       toast(e.target.checked ? '已启用宿主开屏星图/视频' : '已关闭宿主开屏演出');
+    };
+  }
+  if ($('hive-startup-audio')) {
+    $('hive-startup-audio').onchange = async (e) => {
+      const next = await api.saveSkin({ hiveStartupAudioEnabled: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已开启开屏角色音频与双语字幕' : '已关闭开屏角色音频');
+    };
+  }
+  if ($('hive-home-emblem')) {
+    $('hive-home-emblem').onchange = async (e) => {
+      const next = await api.saveSkin({ hiveHomeEmblemEnabled: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已开启欢迎页 3D 水晶徽章与光学边缘光晕' : '已关闭欢迎页 3D 水晶徽章');
+    };
+  }
+  if ($('hive-night-lamp')) {
+    $('hive-night-lamp').onchange = async (e) => {
+      const next = await api.saveSkin({ hiveNightLampEnabled: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已开启深夜暖光护眼台灯（23:00–05:00）' : '已关闭深夜暖光护眼台灯');
     };
   }
   if ($('hive-startup-style')) {

@@ -108,6 +108,8 @@ ${eggsSnippet}
   let menuTitleClickAt = 0;
   let bubbleTimer = 0;
   let syncTimer = 0;
+  let kwDebounceTimer = 0;
+  let timeCheckTimer = 0;
 
   let askStageRef = null;
   let askOptListRef = null;
@@ -166,6 +168,9 @@ ${eggsSnippet}
       phaseLabel: String(a.phaseLabel || (a.phase === 'executor' ? '执行模式' : a.phase === 'planner' ? '编排模式' : '待机中')),
       model: String(a.model || 'gemini-4-neon'),
       lastTool: String(a.lastTool || ''),
+      hasError: Boolean(a.hasError),
+      contextPct: Number(a.contextPct || 0),
+      quotaState: String(a.quotaState || 'ok'),
     };
   }
 
@@ -277,6 +282,11 @@ ${eggsSnippet}
       el = document.createElement('div');
       el.id = BUBBLE_ID;
       el.setAttribute('data-agy-hive-own', '1');
+      el.title = '连点三次触发哈基米曼波彩蛋~';
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        eggsRuntime.onQuoteBubbleTap(resolveActiveRole());
+      });
       document.body.appendChild(el);
     }
     const pal = ROLE_PALETTES[opts.role || resolveActiveRole()] || ROLE_PALETTES.neon;
@@ -321,11 +331,21 @@ ${eggsSnippet}
     mediaToken,
     config: cfg,
     showBubble,
+    playVoice: (voiceOpts) => voiceRuntime.playVoice(voiceOpts),
     onUnlockEgg: (eggId, unlocked) => {
       cfg.easterEggs.unlocked = unlocked;
       sendHostAction({ type: 'hive-egg-unlock', eggId, unlocked });
     },
   }, audioHelpers);
+
+  window.__AGY_HIVE_EGG_API__ = {
+    owner,
+    onHomeEmblemTap: (info) => eggsRuntime.onHomeEmblemTap(info),
+    onQuoteBubbleTap: () => eggsRuntime.onQuoteBubbleTap(resolveActiveRole()),
+    onComposerFocusCombo: () => eggsRuntime.onComposerFocusCombo(resolveActiveRole()),
+    triggerById: (eggId, anchorEl, opts) => eggsRuntime.triggerById(eggId, anchorEl, opts),
+    triggerSupremeParade: (src) => eggsRuntime.triggerSupremeParade(src),
+  };
 
   function ensureStyle() {
     if (!document.head) return;
@@ -583,7 +603,8 @@ ${eggsSnippet}
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
   font-size: 12px;
   font-weight: 600;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
 .agy-hive-heart {
   position: fixed;
@@ -1283,6 +1304,13 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     }, 260);
   }
 
+  function applyNextActivity(parsed) {
+    const prev = activity;
+    activity = normalizeActivity(parsed);
+    voiceRuntime.checkActivityTransition(prev, activity, resolveActiveRole());
+    syncAllStages();
+  }
+
   function connectSse() {
     if (sseSource || typeof EventSource !== 'function' || !mediaOrigin || !mediaToken) return;
     try {
@@ -1291,13 +1319,20 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
         if (stopped) return;
         try {
           const parsed = JSON.parse(ev.data || '{}');
-          activity = normalizeActivity(parsed);
-          syncAllStages();
+          applyNextActivity(parsed);
         } catch {}
       });
       es.onerror = () => {};
       sseSource = es;
     } catch {}
+  }
+
+  function startTimeCheckLoop() {
+    if (timeCheckTimer) return;
+    timeCheckTimer = setInterval(() => {
+      if (stopped || document.hidden) return;
+      voiceRuntime.checkTimeAndFestival(new Date(), resolveActiveRole());
+    }, 900_000);
   }
 
   function bindGlobalListeners() {
@@ -1360,6 +1395,25 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       }
     }, opts);
 
+    document.addEventListener('input', (e) => {
+      if (stopped) return;
+      const comp = e.target?.closest?.('#antigravity\\.agentSidePanelInputBox, [data-testid="agent-input-box"], .surface-composer');
+      if (!comp) return;
+      const textVal = String(e.target?.value !== undefined ? e.target.value : (e.target?.textContent || '')).trim();
+      if (!textVal || textVal.length > 400) return;
+      clearTimeout(kwDebounceTimer);
+      kwDebounceTimer = setTimeout(() => {
+        if (!stopped) voiceRuntime.playKeywordCheck(textVal, resolveActiveRole());
+      }, 420);
+    }, opts);
+
+    document.addEventListener('focusin', (e) => {
+      if (stopped) return;
+      if (e.target?.closest?.('#antigravity\\.agentSidePanelInputBox, [data-testid="agent-input-box"], .surface-composer')) {
+        eggsRuntime.onComposerFocusCombo(resolveActiveRole());
+      }
+    }, opts);
+
     document.addEventListener('dblclick', (e) => {
       if (stopped || !e.target?.closest) return;
       if (e.target.closest('#agy-tools-timeline-rail, [data-testid="conversation-navigator"]')) {
@@ -1398,7 +1452,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     if (typeof p.mediaOrigin === 'string') mediaOrigin = p.mediaOrigin;
     if (typeof p.mediaToken === 'string') mediaToken = p.mediaToken;
     if (p.config) cfg = normalizeConfig(p.config);
-    if (p.activity) activity = normalizeActivity(p.activity);
+    if (p.activity) applyNextActivity(p.activity);
     voiceRuntime.updateConfig(cfg);
     eggsRuntime.updateConfig(cfg);
     syncAllStages();
@@ -1406,8 +1460,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
   }
 
   function setActivity(nextAct) {
-    activity = normalizeActivity(nextAct);
-    syncAllStages();
+    applyNextActivity(nextAct);
     return status();
   }
 
@@ -1450,6 +1503,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       activeRole: resolveActiveRole(),
       activeAction: resolveActiveAction(),
       unlockedEggs: eggsRuntime.getState().unlocked,
+      voiceCatalogCount: voiceRuntime.getCatalogCount(),
     };
   }
 
@@ -1458,6 +1512,8 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     clearTimeout(syncTimer); syncTimer = 0;
     clearTimeout(bubbleTimer); bubbleTimer = 0;
     clearTimeout(inlineClickTimer); inlineClickTimer = 0;
+    clearTimeout(kwDebounceTimer); kwDebounceTimer = 0;
+    if (timeCheckTimer) { clearInterval(timeCheckTimer); timeCheckTimer = 0; }
     if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
     dragState = null;
     clearAskStage();
@@ -1477,6 +1533,9 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     });
     document.querySelectorAll('[data-agy-hive-own="1"]').forEach((el) => el.remove());
     document.documentElement.removeAttribute('data-agy-hidden');
+    if (window.__AGY_HIVE_EGG_API__?.owner === owner) {
+      try { delete window.__AGY_HIVE_EGG_API__; } catch { window.__AGY_HIVE_EGG_API__ = undefined; }
+    }
     if (window[KEY]?.owner === owner) {
       delete window[KEY];
     }
@@ -1485,6 +1544,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
 
   bindGlobalListeners();
   connectSse();
+  startTimeCheckLoop();
   syncAllStages();
 
   const api = {
@@ -1492,6 +1552,9 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     update,
     setActivity,
     triggerEgg,
+    playVoice: (opts) => voiceRuntime.playVoice({ role: resolveActiveRole(), ...(opts || {}) }),
+    onHomeEmblemTap: (info) => eggsRuntime.onHomeEmblemTap(info),
+    triggerSupremeParade: (src) => eggsRuntime.triggerSupremeParade(src),
     headpat: (role) => voiceRuntime.playHeadpat(role || resolveActiveRole()),
     status,
     destroy,
