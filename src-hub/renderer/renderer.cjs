@@ -26,6 +26,7 @@
   let rollingGacha = false;
   let perfAsarBoxesInitialized = false;
   let lastHiveProgressSig = '';
+  let lastSchedTasksSig = '';
   let selectedTriviewRole = 'neon';
   let previewAtmoRaf = 0;
   let previewAtmoMode = 'off';
@@ -1838,6 +1839,7 @@
     renderPreview(data);
     renderEpoch4System(data);
     renderEpoch5System(data);
+    renderScheduledTasks(data);
     renderOnboardingCard(data.onboarding);
   }
 
@@ -1940,6 +1942,11 @@
       }
       if ($('mobile-bridge-enabled')) $('mobile-bridge-enabled').checked = Boolean(bridge.enabled);
       if ($('mobile-bridge-lan')) $('mobile-bridge-lan').checked = Boolean(bridge.lanEnabled);
+      const caps = bridge.capabilities || data.hub || {};
+      if ($('mobile-cap-sync-readonly')) $('mobile-cap-sync-readonly').checked = Boolean(caps.mobileSyncReadOnly);
+      if ($('mobile-cap-bidir-chat')) $('mobile-cap-bidir-chat').checked = Boolean(caps.mobileBidirectionalChat);
+      if ($('mobile-cap-remote-ctrl')) $('mobile-cap-remote-ctrl').checked = Boolean(caps.mobileRemoteControl);
+      if ($('mobile-cap-reverse-tunnel')) $('mobile-cap-reverse-tunnel').checked = Boolean(caps.mobileReverseTunnel);
       if ($('mobile-bridge-port') && document.activeElement !== $('mobile-bridge-port')) {
         $('mobile-bridge-port').value = bridge.port || 28016;
       }
@@ -2018,6 +2025,32 @@
       if ($('mobile-relay-remote-port') && document.activeElement !== $('mobile-relay-remote-port')) {
         $('mobile-relay-remote-port').value = relay.remotePort || 28016;
       }
+      if ($('mobile-relay-fingerprint') && document.activeElement !== $('mobile-relay-fingerprint')) {
+        $('mobile-relay-fingerprint').value = relay.hostFingerprint || '';
+      }
+      const tunnel = relay.tunnel || {};
+      if ($('mobile-relay-tunnel-badge')) {
+        const tLabels = {
+          connected: '隧道已连接',
+          connecting: '握手中…',
+          reconnecting: `重连中 (${tunnel.reconnectAttempts || 0})`,
+          error: '连接异常',
+          stopped: '未连接',
+        };
+        $('mobile-relay-tunnel-badge').textContent = tLabels[tunnel.state] || '未连接';
+        $('mobile-relay-tunnel-badge').className = 'badge' + (tunnel.state === 'connected' ? ' vid' : '');
+      }
+      if ($('mobile-relay-tunnel-note')) {
+        if (tunnel.error) {
+          $('mobile-relay-tunnel-note').textContent = tunnel.error;
+        } else if (tunnel.state === 'connected') {
+          $('mobile-relay-tunnel-note').textContent = `SSH 反向穿透运行中 · 已验证指纹：${relay.hostFingerprint || 'known_hosts'}`;
+        } else if (relay.hostFingerprint && relay.hasKnownHost) {
+          $('mobile-relay-tunnel-note').textContent = `已信任主机指纹 (${relay.hostFingerprint})，点击「核验指纹并连接隧道」可启动 ssh -R。`;
+        } else {
+          $('mobile-relay-tunnel-note').textContent = 'SSH 隧道未启动；连接前强制弹窗核验远程主机 SHA256 指纹（StrictHostKeyChecking=yes）。';
+        }
+      }
       if ($('mobile-relay-pubkey')) {
         $('mobile-relay-pubkey').textContent = relay.publicKey || '尚未生成 Ed25519 密钥对（私钥仅保存在本机 0600 文件，绝不显示）';
       }
@@ -2040,6 +2073,109 @@
       if ($('updater-latest-ver')) $('updater-latest-ver').textContent = updater.latestVersion ? `v${updater.latestVersion}` : '待检查';
       if ($('updater-source-label')) $('updater-source-label').textContent = updater.sourceLabel || '—';
       if ($('updater-message')) $('updater-message').textContent = updater.message || '';
+    }
+  }
+
+  function renderScheduledTasks(data) {
+    const sched = data?.scheduledTasks;
+    if (!sched) return;
+    const badge = $('sched-tasks-badge');
+    if (badge) {
+      const pauseNote = sched.pausedCount > 0 ? ' · 宿主离线暂停' : '';
+      badge.textContent = `${sched.enabledCount || 0} / ${sched.totalCount || 0} 启用${pauseNote}`;
+      badge.className = 'badge' + (sched.enabledCount > 0 && sched.pausedCount === 0 ? ' vid' : '');
+    }
+    const listEl = $('sched-tasks-list');
+    if (!listEl) return;
+    const tasks = Array.isArray(sched.tasks) ? sched.tasks : [];
+    const sig = JSON.stringify(tasks.map((t) => [t.id, t.name, t.prompt, t.mode, t.intervalMinutes, t.cronExpr, t.enabled, t.lastStatus, t.pausedByOffline, t.runCount]));
+    if (sig === lastSchedTasksSig) return;
+    lastSchedTasksSig = sig;
+
+    listEl.textContent = '';
+    if (!tasks.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.style.marginTop = '8px';
+      empty.textContent = '暂无定时任务；添加后仅在启用至少 1 个任务且宿主在线时自动投递。';
+      listEl.appendChild(empty);
+      return;
+    }
+
+    for (const task of tasks) {
+      const card = document.createElement('div');
+      card.className = 'sched-task-item';
+      card.dataset.taskId = task.id;
+
+      const head = document.createElement('div');
+      head.className = 'sched-task-head';
+
+      const title = document.createElement('span');
+      title.className = 'sched-task-title';
+      title.textContent = task.name || '定时任务';
+
+      const ctrlRow = document.createElement('div');
+      ctrlRow.className = 'row';
+      ctrlRow.style.gap = '6px';
+
+      const swWrap = document.createElement('label');
+      swWrap.className = 'toggle compact';
+      swWrap.style.margin = '0';
+      const swTxt = document.createElement('span');
+      swTxt.textContent = task.enabled ? '启用' : '停用';
+      const sw = document.createElement('input');
+      sw.type = 'checkbox';
+      sw.checked = Boolean(task.enabled);
+      sw.onchange = async (e) => {
+        const res = await api.toggleScheduledTask(task.id, e.target.checked);
+        if (res) applyState(res);
+        toast(e.target.checked ? `已启用定时任务「${task.name}」` : `已停用定时任务「${task.name}」`);
+      };
+      swWrap.append(swTxt, sw);
+
+      const runBtn = document.createElement('button');
+      runBtn.type = 'button';
+      runBtn.className = 'btn-sm';
+      runBtn.textContent = '▶ 立即执行';
+      runBtn.onclick = async () => {
+        const res = await api.runScheduledTaskNow(task.id);
+        if (res) applyState(res);
+        const r = res?.schedResult;
+        toast(r?.ok ? `已投递定时任务「${task.name}」` : (r?.error || '投递失败'));
+      };
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-sm';
+      delBtn.textContent = '删除';
+      delBtn.onclick = async () => {
+        const res = await api.deleteScheduledTask(task.id);
+        if (res) applyState(res);
+        toast(`已删除定时任务「${task.name}」`);
+      };
+
+      ctrlRow.append(swWrap, runBtn, delBtn);
+      head.append(title, ctrlRow);
+
+      const promptEl = document.createElement('div');
+      promptEl.className = 'sched-task-prompt';
+      promptEl.textContent = task.prompt || '';
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'sched-task-meta';
+      const cycleText = task.mode === 'cron' ? `Cron: ${task.cronExpr}` : `每 ${task.intervalMinutes} 分钟`;
+      const stateText = task.pausedByOffline
+        ? '状态：宿主未连接（已暂停）'
+        : `状态：${task.lastStatus || (task.enabled ? '待触发' : '已停用')}`;
+      const countText = `已执行 ${task.runCount || 0} 次`;
+      for (const piece of [cycleText, stateText, countText]) {
+        const sp = document.createElement('span');
+        sp.textContent = piece;
+        metaEl.appendChild(sp);
+      }
+
+      card.append(head, promptEl, metaEl);
+      listEl.appendChild(card);
     }
   }
 
@@ -2459,6 +2595,35 @@
         $('enhance-compact-stats').textContent = `已注入结构化 /compact（原约 ${cr.currentTokens} → 压缩后 ${cr.projectedTokens} tokens，预计省流 ${cr.savedPercent}%）`;
       }
       toast(cr?.ok ? '已生成并注入结构化 /compact 指令' : (cr?.error || '注入失败'));
+    };
+  }
+  if ($('sched-task-mode')) {
+    $('sched-task-mode').onchange = (e) => {
+      const isCron = e.target.value === 'cron';
+      if ($('sched-interval-wrap')) $('sched-interval-wrap').hidden = isCron;
+      if ($('sched-cron-wrap')) $('sched-cron-wrap').hidden = !isCron;
+    };
+  }
+  if ($('sched-task-add-btn')) {
+    $('sched-task-add-btn').onclick = async () => {
+      const name = ($('sched-task-name')?.value || '').trim();
+      const mode = $('sched-task-mode')?.value === 'cron' ? 'cron' : 'interval';
+      const intervalMinutes = Number($('sched-task-interval')?.value || 30);
+      const cronExpr = ($('sched-task-cron')?.value || '').trim();
+      const prompt = ($('sched-task-prompt')?.value || '').trim();
+      if (!prompt) {
+        toast('请先输入定时任务提示词');
+        return;
+      }
+      const res = await api.addScheduledTask({ name, mode, intervalMinutes, cronExpr, prompt, enabled: true });
+      if (res) applyState(res);
+      if (res?.schedResult?.ok) {
+        if ($('sched-task-name')) $('sched-task-name').value = '';
+        if ($('sched-task-prompt')) $('sched-task-prompt').value = '';
+        toast('已添加并启用定时任务');
+      } else {
+        toast(res?.schedResult?.error || '添加定时任务失败');
+      }
     };
   }
   async function runExport(format) {
@@ -3548,6 +3713,20 @@
       toast(e.target.checked ? '已允许局域网访问移动桥' : '已收紧为仅本机回环 127.0.0.1');
     };
   }
+  for (const [elId, capKey, label] of [
+    ['mobile-cap-sync-readonly', 'mobileSyncReadOnly', '只读同步镜像'],
+    ['mobile-cap-bidir-chat', 'mobileBidirectionalChat', '双向聊天 / 会话 / SSE / 15MB 上传'],
+    ['mobile-cap-remote-ctrl', 'mobileRemoteControl', '远程主题与 AGENTS.md 控制'],
+    ['mobile-cap-reverse-tunnel', 'mobileReverseTunnel', 'SSH 反向穿透隧道'],
+  ]) {
+    if ($(elId)) {
+      $(elId).onchange = async (e) => {
+        const next = await api.saveMobileConfig({ [capKey]: e.target.checked });
+        if (next) applyState(next);
+        toast(e.target.checked ? `已开启「${label}」` : `已关闭「${label}」`);
+      };
+    }
+  }
   if ($('mobile-port-apply-btn')) {
     $('mobile-port-apply-btn').onclick = async () => {
       const portVal = Number.parseInt($('mobile-bridge-port')?.value || '28016', 10);
@@ -3589,10 +3768,35 @@
         username: $('mobile-relay-user')?.value || 'ubuntu',
         port: Number($('mobile-relay-port')?.value || 22),
         remotePort: Number($('mobile-relay-remote-port')?.value || 28016),
+        hostFingerprint: $('mobile-relay-fingerprint')?.value?.trim() || '',
         enabled: Boolean(($('mobile-relay-host')?.value || '').trim()),
       });
       if (res) applyState(res);
       toast(res?.mobileRelayResult?.ok ? 'SSH 中继配置已校验并保存' : (res?.mobileRelayResult?.error || '保存中继配置失败'));
+    };
+  }
+  if ($('mobile-relay-connect-btn')) {
+    $('mobile-relay-connect-btn').onclick = async () => {
+      const host = ($('mobile-relay-host')?.value || '').trim();
+      const username = ($('mobile-relay-user')?.value || 'ubuntu').trim();
+      const port = Number($('mobile-relay-port')?.value || 22);
+      const remotePort = Number($('mobile-relay-remote-port')?.value || 28016);
+      if (host) {
+        await api.saveMobileRelay({ host, username, port, remotePort, enabled: true });
+      }
+      const res = await api.connectMobileRelay({ host, port });
+      if (res) applyState(res);
+      const r = res?.relayConnectResult;
+      if (r && !r.canceled) {
+        toast(r.ok ? `已验证指纹并建立 ssh -R 隧道 (${r.fingerprint || ''})` : (r.error || '建立 SSH 隧道失败'));
+      }
+    };
+  }
+  if ($('mobile-relay-disconnect-btn')) {
+    $('mobile-relay-disconnect-btn').onclick = async () => {
+      const res = await api.disconnectMobileRelay();
+      if (res) applyState(res);
+      toast('已断开 SSH 反向穿透隧道');
     };
   }
   if ($('mobile-relay-copy-cmd-btn')) {

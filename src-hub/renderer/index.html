@@ -443,6 +443,29 @@
         </div>
 
         <div class="card">
+          <div class="row-between">
+            <h2>Epoch 9 · 定时提示词任务调度器 (Scheduled Tasks)</h2>
+            <span class="badge" id="sched-tasks-badge">0 启用</span>
+          </div>
+          <p class="hint">配置仅保存于本机 <code>~/.antigravity-tools/scheduled-tasks.json</code>；无启用任务时零后台定时器，宿主断连期间自动安全暂停。</p>
+          <div class="sched-form-grid">
+            <label class="sub-label">任务名称<input id="sched-task-name" type="text" placeholder="例如：每日代码巡检"></label>
+            <label class="sub-label">触发周期<select id="sched-task-mode">
+              <option value="interval">固定间隔（分钟）</option>
+              <option value="cron">Cron 表达式（5 段）</option>
+            </select></label>
+            <label class="sub-label" id="sched-interval-wrap">间隔分钟<input id="sched-task-interval" type="number" min="1" max="1440" value="30"></label>
+            <label class="sub-label" id="sched-cron-wrap" hidden>Cron<input id="sched-task-cron" type="text" value="0 9 * * 1-5" placeholder="0 9 * * 1-5"></label>
+          </div>
+          <textarea id="sched-task-prompt" rows="2" placeholder="输入定时自动注入宿主输入框的提示词指令…" style="margin-top:6px"></textarea>
+          <div class="row" style="margin-top:6px;justify-content:space-between;align-items:center">
+            <span class="hint" style="margin:0">新建后可按任务独立开关、立即执行或删除</span>
+            <button id="sched-task-add-btn" type="button" class="btn-primary btn-sm">➕ 添加定时任务</button>
+          </div>
+          <div id="sched-tasks-list" class="sched-tasks-list"></div>
+        </div>
+
+        <div class="card">
           <h2>一键导出当前 Antigravity 对话</h2>
           <label class="toggle compact"><span>包含模型思考过程 (Thinking)</span><input type="checkbox" id="export-include-thinking" checked></label>
           <label class="toggle compact"><span>包含工具调用摘要 (Tool Calls)</span><input type="checkbox" id="export-include-tools" checked></label>
@@ -1008,6 +1031,13 @@
           <p class="hint">默认关闭、零端口监听；开启后仅暴露脱敏只读会话、异步流式资产与 6 位一次性配对码（5 次输错锁定），SSH 中继私钥绝不暴露至界面。</p>
           <label class="toggle compact"><span>开启手机互联桥监听</span><input type="checkbox" id="mobile-bridge-enabled"></label>
           <label class="toggle compact"><span>允许局域网接入（关闭时仅监听 127.0.0.1）</span><input type="checkbox" id="mobile-bridge-lan"></label>
+          <div class="mobile-caps-box">
+            <strong style="font-size:11.5px;display:block;margin-bottom:4px">Epoch 9 · 四大细粒度远程能力开关（默认全关，独立授权）</strong>
+            <label class="toggle compact"><span>👁️ 只读同步镜像 (对话/配额/文件只读)</span><input type="checkbox" id="mobile-cap-sync-readonly"></label>
+            <label class="toggle compact"><span>💬 双向聊天、新建会话、SSE 流与 15MB 上传</span><input type="checkbox" id="mobile-cap-bidir-chat"></label>
+            <label class="toggle compact"><span>🎛️ 远程主题/预设控制与 AGENTS.md 规则同步</span><input type="checkbox" id="mobile-cap-remote-ctrl"></label>
+            <label class="toggle compact"><span>🚇 SSH 反向穿透隧道 (ssh -R)</span><input type="checkbox" id="mobile-cap-reverse-tunnel"></label>
+          </div>
           <div class="row" style="margin-top:6px">
             <label class="inline-num" style="white-space:nowrap">端口<input id="mobile-bridge-port" type="number" min="1024" max="65535" value="28016"></label>
             <button id="mobile-port-apply-btn" type="button" class="btn-sm">应用端口</button>
@@ -1028,19 +1058,26 @@
           </div>
           <div id="mobile-devices-list" class="mobile-devices-list"></div>
           <div class="divider"></div>
-          <strong style="font-size:12px;display:block;margin-bottom:6px">SSH 反向中继配置（Ed25519 公钥部署）</strong>
+          <div class="row-between" style="margin-bottom:6px">
+            <strong style="font-size:12px">SSH 反向中继配置（指纹强校验 + 自动重连）</strong>
+            <span class="badge" id="mobile-relay-tunnel-badge">未连接</span>
+          </div>
           <div class="mobile-relay-grid">
             <label class="sub-label">公网服务器<input id="mobile-relay-host" type="text" placeholder="relay.example.com"></label>
             <label class="sub-label">SSH 用户<input id="mobile-relay-user" type="text" placeholder="ubuntu"></label>
             <label class="sub-label">SSH 端口<input id="mobile-relay-port" type="number" min="1" max="65535" value="22"></label>
             <label class="sub-label">远端转发端口<input id="mobile-relay-remote-port" type="number" min="1024" max="65535" value="28016"></label>
           </div>
+          <label class="sub-label" style="display:flex;flex-direction:column;gap:4px;margin-top:6px"><span>已核验服务器指纹（SHA256，首次连接前强制弹窗确认）</span><input id="mobile-relay-fingerprint" type="text" placeholder="SHA256:...（或点击下方连接时自动探测核验）"></label>
           <div class="row" style="margin-top:8px;flex-wrap:wrap">
             <button id="mobile-relay-keygen-btn" type="button" class="btn-sm">生成 Ed25519 密钥</button>
             <button id="mobile-relay-save-btn" type="button" class="btn-sm">保存中继参数</button>
             <button id="mobile-relay-copy-cmd-btn" type="button" class="btn-sm">复制服务器部署指令</button>
+            <button id="mobile-relay-connect-btn" type="button" class="btn-sm btn-primary">🔍 核验指纹并连接隧道</button>
+            <button id="mobile-relay-disconnect-btn" type="button" class="btn-sm">断开隧道</button>
           </div>
-          <p class="hint" style="margin-top:6px">公钥 / 状态：<code id="mobile-relay-pubkey" style="word-break:break-all;overflow-wrap:anywhere">尚未生成 Ed25519 密钥对</code></p>
+          <p class="hint" id="mobile-relay-tunnel-note" style="margin-top:6px">SSH 隧道未启动；默认强校验 known_hosts。</p>
+          <p class="hint" style="margin-top:4px">公钥 / 状态：<code id="mobile-relay-pubkey" style="word-break:break-all;overflow-wrap:anywhere">尚未生成 Ed25519 密钥对</code></p>
         </div>
 
         <div class="card">

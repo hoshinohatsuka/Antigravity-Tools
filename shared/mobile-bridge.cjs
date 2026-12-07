@@ -97,6 +97,14 @@ const LOCAL_PAIR_ADMIN_PATHS = new Set([
 ]);
 
 const DEVICE_ROLE_UPDATE_RE = /^\/api\/mobile\/devices\/([^/]+)\/role$/;
+const DESKTOP_SESSION_WRITE_RE = /^\/api\/mobile\/desktop\/sessions\/([^/]+)\/(?:message|stream)$/;
+const DESKTOP_SESSION_READ_RE = /^\/api\/mobile\/desktop\/sessions\/([^/]+)\/transcript$/;
+const CAPABILITY_NAMES = Object.freeze([
+  'mobileSyncReadOnly',
+  'mobileBidirectionalChat',
+  'mobileRemoteControl',
+  'mobileReverseTunnel',
+]);
 const EXTRA_VOICE_ROLES = new Set(['hydrogen', 'carbon', 'claude', 'gpt']);
 const VOICE_PACK_FILE_RE = /^audio\/voices\/(hydrogen|carbon|claude|gpt)\/([a-z0-9][a-z0-9_-]{0,60})\.mp3$/i;
 const DEVICE_ID_RE = /^[a-zA-Z0-9._:-]{2,80}$/;
@@ -367,6 +375,60 @@ function isSensitiveReadablePath(targetPath) {
     return true;
   }
   return false;
+}
+
+function parseMultipartFileUpload(contentType, bodyBuf) {
+  const ct = String(contentType || '');
+  const bm = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(ct);
+  if (!bm) {
+    return { ok: false, error: 'Missing multipart boundary' };
+  }
+  const boundary = (bm[1] || bm[2] || '').trim();
+  if (!boundary || !Buffer.isBuffer(bodyBuf) || bodyBuf.length === 0) {
+    return { ok: false, error: 'Invalid multipart upload body' };
+  }
+  const delim = Buffer.from(`--${boundary}`, 'latin1');
+  const crlfcrlf = Buffer.from('\r\n\r\n', 'latin1');
+
+  let pos = bodyBuf.indexOf(delim);
+  while (pos !== -1) {
+    pos += delim.length;
+    if (bodyBuf[pos] === 0x2d && bodyBuf[pos + 1] === 0x2d) break; // -- closing
+    if (bodyBuf[pos] === 0x0d && bodyBuf[pos + 1] === 0x0a) pos += 2;
+    else if (bodyBuf[pos] === 0x0a) pos += 1;
+
+    const headerEnd = bodyBuf.indexOf(crlfcrlf, pos);
+    if (headerEnd === -1) break;
+    const headerText = bodyBuf.subarray(pos, headerEnd).toString('utf8');
+    const dataStart = headerEnd + crlfcrlf.length;
+    const nextDelim = bodyBuf.indexOf(delim, dataStart);
+    if (nextDelim === -1) break;
+
+    let dataEnd = nextDelim;
+    if (dataEnd >= 2 && bodyBuf[dataEnd - 2] === 0x0d && bodyBuf[dataEnd - 1] === 0x0a) {
+      dataEnd -= 2;
+    } else if (dataEnd >= 1 && bodyBuf[dataEnd - 1] === 0x0a) {
+      dataEnd -= 1;
+    }
+
+    const starMatch = /filename\*\s*=\s*(?:utf-8''|UTF-8'')([^;\r\n]+)/i.exec(headerText);
+    const plainMatch = /filename\s*=\s*"([^"\r\n]+)"/i.exec(headerText) || /filename\s*=\s*([^;\r\n\s]+)/i.exec(headerText);
+    let rawName = '';
+    if (starMatch && starMatch[1]) {
+      try { rawName = decodeURIComponent(starMatch[1].trim()); } catch { rawName = starMatch[1].trim(); }
+    } else if (plainMatch && plainMatch[1]) {
+      rawName = plainMatch[1].trim();
+    }
+    if (rawName) {
+      return {
+        ok: true,
+        filename: rawName,
+        buffer: bodyBuf.subarray(dataStart, dataEnd),
+      };
+    }
+    pos = nextDelim;
+  }
+  return { ok: false, error: 'Multipart payload contains no file part' };
 }
 
 function sanitizeUploadFileName(rawName) {
@@ -696,6 +758,10 @@ function createMobileBridge(deps = {}) {
     getActiveConversationId = null,
     desktopLiveOptions = null,
     desktopLive: injectedDesktopLive = null,
+    desktopControl = null,
+    getCapabilities = null,
+    capabilities = null,
+    uploadsBaseDir = null,
   } = deps;
 
   const effectiveWidgetPackManager = widgetPackManager || createWidgetPackManager({ disableNetwork: true });
@@ -1256,6 +1322,7 @@ function createMobileBridge(deps = {}) {
       }
     } catch {}
 
+    const caps = resolveCapabilities();
     return {
       ok: true,
       version: String(serverVersion),
@@ -1263,7 +1330,8 @@ function createMobileBridge(deps = {}) {
       lanBound: Boolean(isLanBound()),
       lanUrls,
       bridgeProtocol: MOBILE_BRIDGE_PROTOCOL,
-      acpTunnelSupported: true,
+      acpTunnelSupported: Boolean(caps.mobileBidirectionalChat),
+      capabilities: caps,
       activeCharacter: String(live?.role || cfg?.hiveRoleMode || 'neon'),
       activeMood: String(live?.action || 'idle'),
       activeThemeId: String(cfg?.activeThemePackId || ''),
@@ -1275,6 +1343,46 @@ function createMobileBridge(deps = {}) {
       ...(quotaPools ? { quotaPools } : {}),
       ...(desktopLiveSummary ? { desktopLive: desktopLiveSummary } : {}),
     };
+  }
+
+  function resolveCapabilities() {
+    const raw = typeof getCapabilities === 'function'
+      ? (getCapabilities() || {})
+      : (capabilities && typeof capabilities === 'object' ? capabilities : {});
+    return {
+      mobileSyncReadOnly: Boolean(raw.mobileSyncReadOnly),
+      mobileBidirectionalChat: Boolean(raw.mobileBidirectionalChat),
+      mobileRemoteControl: Boolean(raw.mobileRemoteControl),
+      mobileReverseTunnel: Boolean(raw.mobileReverseTunnel),
+    };
+  }
+
+  function isCapEnabled(capName, legacyFallback = false) {
+    if (typeof getCapabilities === 'function') {
+      return Boolean(getCapabilities()?.[capName]);
+    }
+    if (capabilities && typeof capabilities === 'object' && capName in capabilities) {
+      return Boolean(capabilities[capName]);
+    }
+    return legacyFallback;
+  }
+
+  function sendCapabilityDenied(res, capName) {
+    sendJson(res, 403, {
+      ok: false,
+      error: `Capability disabled: ${capName}`,
+      capability: capName,
+    });
+  }
+
+  function sendDesktopControlError(res, err) {
+    const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+    const message = err?.message ? String(err.message) : 'Desktop control error';
+    sendJson(res, status, {
+      ok: false,
+      error: redactSensitiveText(message),
+      ...(err?.currentSha256 !== undefined ? { currentSha256: err.currentSha256 } : {}),
+    });
   }
 
   function sendJson(res, status, data) {
@@ -1617,18 +1725,97 @@ function createMobileBridge(deps = {}) {
 
     // 5. GET /api/mobile/status
     if (req.method === 'GET' && pathname === '/api/mobile/status') {
-      const desktopLiveSummary = await desktopLive.getStatusSummary();
+      const desktopLiveSummary = isCapEnabled('mobileSyncReadOnly', true)
+        ? await desktopLive.getStatusSummary()
+        : null;
       sendJson(res, 200, buildSanitizedStatus(desktopLiveSummary, authedDevice));
       return true;
     }
 
-    // 5b. L1 desktop endpoints
+    // 5a. Capability 3: Remote Rules & Theme/Preset Control (/api/mobile/desktop/rules, /api/mobile/desktop/control/preset)
+    if (pathname === '/api/mobile/desktop/rules') {
+      if (!isCapEnabled('mobileRemoteControl', false)) {
+        sendCapabilityDenied(res, 'mobileRemoteControl');
+        return true;
+      }
+      if (!desktopControl) {
+        sendJson(res, 503, { ok: false, error: 'Desktop control unavailable' });
+        return true;
+      }
+      const scope = urlObj.searchParams.get('scope') === 'workspace' ? 'workspace' : 'global';
+      if (req.method === 'GET') {
+        try {
+          sendJson(res, 200, desktopControl.readGlobalRules(scope));
+        } catch (err) {
+          sendDesktopControlError(res, err);
+        }
+        return true;
+      }
+      if (req.method === 'PUT') {
+        if (authedDevice.role !== 'admin') {
+          sendJson(res, 403, { ok: false, error: 'Forbidden: admin device role required' });
+          return true;
+        }
+        const body = await readJsonBody(req, DEFAULT_MOBILE_MAX_BODY_BYTES);
+        try {
+          sendJson(res, 200, desktopControl.writeGlobalRules(body || {}, scope));
+        } catch (err) {
+          sendDesktopControlError(res, err);
+        }
+        return true;
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/mobile/desktop/control/preset') {
+      if (!isCapEnabled('mobileRemoteControl', false)) {
+        sendCapabilityDenied(res, 'mobileRemoteControl');
+        return true;
+      }
+      if (authedDevice.role !== 'admin') {
+        sendJson(res, 403, { ok: false, error: 'Forbidden: admin device role required' });
+        return true;
+      }
+      if (!desktopControl) {
+        sendJson(res, 503, { ok: false, error: 'Desktop control unavailable' });
+        return true;
+      }
+      const body = await readJsonBody(req, DEFAULT_MOBILE_MAX_BODY_BYTES);
+      try {
+        const result = desktopControl.applyRemoteThemePreset(body || {});
+        broadcast('theme', buildThemeSyncPayload());
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendDesktopControlError(res, err);
+      }
+      return true;
+    }
+
+    // 5b. L1/L2 Desktop Live endpoints
     if (pathname.startsWith('/api/mobile/desktop/')) {
+      const isBidirRoute =
+        (req.method === 'POST' && pathname === '/api/mobile/desktop/sessions/new') ||
+        ((req.method === 'POST' || req.method === 'GET') && DESKTOP_SESSION_WRITE_RE.test(pathname));
+      if (isBidirRoute) {
+        if (!isCapEnabled('mobileBidirectionalChat', false)) {
+          sendCapabilityDenied(res, 'mobileBidirectionalChat');
+          return true;
+        }
+      } else {
+        const isSessionRead = pathname === '/api/mobile/desktop/sessions' || DESKTOP_SESSION_READ_RE.test(pathname);
+        if (!isCapEnabled('mobileSyncReadOnly', !isSessionRead)) {
+          sendCapabilityDenied(res, 'mobileSyncReadOnly');
+          return true;
+        }
+      }
       return desktopLive.handleRequest(req, res, urlObj, { deviceId: authedDevice.deviceId });
     }
 
     // 6. GET /api/mobile/events (isolated SSE pool)
     if (req.method === 'GET' && pathname === '/api/mobile/events') {
+      if (!isCapEnabled('mobileSyncReadOnly', true) && !isCapEnabled('mobileBidirectionalChat', false)) {
+        sendCapabilityDenied(res, 'mobileSyncReadOnly');
+        return true;
+      }
       evictExcessMobileSseClients();
       res.writeHead(200, {
         ...MOBILE_CORS_HEADERS,
@@ -1668,6 +1855,10 @@ function createMobileBridge(deps = {}) {
       (req.method === 'POST' && pathname === '/api/mobile/theme/import') ||
       (req.method === 'PUT' && pathname === '/api/mobile/sync/theme')
     ) {
+      if (!isCapEnabled('mobileRemoteControl', true)) {
+        sendCapabilityDenied(res, 'mobileRemoteControl');
+        return true;
+      }
       const body = await readJsonBody(req, DEFAULT_MOBILE_MAX_BODY_BYTES);
       let nextPatch = null;
       let warnings = [];
@@ -1712,6 +1903,10 @@ function createMobileBridge(deps = {}) {
       (req.method === 'POST' && pathname === '/api/mobile/widgets/import') ||
       (req.method === 'PUT' && pathname === '/api/mobile/sync/widgets')
     ) {
+      if (!isCapEnabled('mobileRemoteControl', true)) {
+        sendCapabilityDenied(res, 'mobileRemoteControl');
+        return true;
+      }
       const body = await readJsonBody(req, DEFAULT_MOBILE_MAX_BODY_BYTES);
       const curSlots = { ...(getSkinState().widgetSlots || {}) };
       let preferredSlot = '';
@@ -1811,6 +2006,10 @@ function createMobileBridge(deps = {}) {
       return true;
     }
     if (req.method === 'POST' && (pathname === '/api/mobile/eggs' || pathname === '/api/mobile/sync/achievements')) {
+      if (!isCapEnabled('mobileRemoteControl', true)) {
+        sendCapabilityDenied(res, 'mobileRemoteControl');
+        return true;
+      }
       const body = await readJsonBody(req, PAIR_EXCHANGE_MAX_BODY_BYTES);
       const rawInEggs = Array.isArray(body?.unlocked)
         ? body.unlocked
@@ -1910,6 +2109,10 @@ function createMobileBridge(deps = {}) {
 
     // 12. GET /api/mobile/files/read | /api/mobile/fs/read
     if (req.method === 'GET' && (pathname === '/api/mobile/files/read' || pathname === '/api/mobile/fs/read')) {
+      if (!isCapEnabled('mobileSyncReadOnly', true)) {
+        sendCapabilityDenied(res, 'mobileSyncReadOnly');
+        return true;
+      }
       const rawPath = urlObj.searchParams.get('path') || '';
       const resolved = resolveSafeReadableFile(rawPath);
       if (!resolved.ok) {
@@ -2021,6 +2224,10 @@ function createMobileBridge(deps = {}) {
 
     // 13. GET | HEAD /api/mobile/fs/raw
     if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/api/mobile/fs/raw') {
+      if (!isCapEnabled('mobileSyncReadOnly', true)) {
+        sendCapabilityDenied(res, 'mobileSyncReadOnly');
+        return true;
+      }
       const rawPath = urlObj.searchParams.get('path') || '';
       const resolved = resolveSafeReadableFile(rawPath);
       if (!resolved.ok) {
@@ -2060,8 +2267,68 @@ function createMobileBridge(deps = {}) {
       return true;
     }
 
+    // 13b. POST /api/mobile/fs/upload (15 MiB multipart or raw file upload)
+    if (req.method === 'POST' && pathname === '/api/mobile/fs/upload') {
+      if (!isCapEnabled('mobileBidirectionalChat', false)) {
+        sendCapabilityDenied(res, 'mobileBidirectionalChat');
+        return true;
+      }
+      const rawBody = await readBodyBufferWithLimit(req, MOBILE_UPLOAD_MAX_BYTES, { rejectOnAbort: true });
+      const contentType = String(req.headers['content-type'] || '');
+      let rawName = '';
+      let payloadBuf = rawBody;
+      if (/^multipart\/form-data/i.test(contentType)) {
+        const parsed = parseMultipartFileUpload(contentType, rawBody);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error });
+          return true;
+        }
+        rawName = parsed.filename;
+        payloadBuf = parsed.buffer;
+      } else {
+        const hdrName = typeof req.headers['x-file-name'] === 'string'
+          ? req.headers['x-file-name']
+          : (Array.isArray(req.headers['x-file-name']) ? req.headers['x-file-name'][0] : '');
+        rawName = urlObj.searchParams.get('name') ?? hdrName ?? '';
+      }
+
+      const clean = sanitizeUploadFileName(rawName);
+      if (!clean.ok) {
+        sendJson(res, 400, { ok: false, error: clean.error });
+        return true;
+      }
+
+      const brainDirs = typeof getAppDataDirs === 'function' ? (getAppDataDirs() || []).filter(Boolean) : [];
+      const candidateDirs = typeof getCandidateAppDataDirs === 'function' ? (getCandidateAppDataDirs() || []).filter(Boolean) : [];
+      const envAppData = typeof process.env.ANTIGRAVITY_APP_DATA_DIR === 'string' ? process.env.ANTIGRAVITY_APP_DATA_DIR.trim() : '';
+      const rootDir = uploadsBaseDir || brainDirs[0] || candidateDirs[0] || envAppData || path.join(os.homedir(), '.antigravity-tools');
+      const uploadsRoot = path.resolve(rootDir, 'mobile_uploads');
+      fs.mkdirSync(uploadsRoot, { recursive: true });
+      const realUploadsRoot = fs.realpathSync(uploadsRoot);
+      const targetName = `${nowFn()}_${randomBytes(3).toString('hex')}_${clean.safeName}`;
+      const resolvedAbsPath = path.resolve(realUploadsRoot, targetName);
+      if (!resolvedAbsPath.startsWith(realUploadsRoot + path.sep)) {
+        sendJson(res, 403, { ok: false, error: 'Forbidden upload target path' });
+        return true;
+      }
+      fs.writeFileSync(resolvedAbsPath, payloadBuf, { mode: 0o600 });
+      const sha256 = createHash('sha256').update(payloadBuf).digest('hex');
+      sendJson(res, 201, {
+        ok: true,
+        path: resolvedAbsPath,
+        displayName: clean.safeName,
+        sizeBytes: payloadBuf.length,
+        sha256,
+      });
+      return true;
+    }
+
     // 14. POST /api/mobile/acp/validate
     if (req.method === 'POST' && pathname === '/api/mobile/acp/validate') {
+      if (!isCapEnabled('mobileBidirectionalChat', true)) {
+        sendCapabilityDenied(res, 'mobileBidirectionalChat');
+        return true;
+      }
       const body = await readJsonBody(req, PAIR_EXCHANGE_MAX_BODY_BYTES);
       const appDataDir = body?.appDataDir !== undefined ? String(body.appDataDir) : DEFAULT_ACP_APP_DATA_DIR;
       if (!isValidAcpAppDataDir(appDataDir)) {
@@ -2118,6 +2385,11 @@ function createMobileBridge(deps = {}) {
     const authedDevice = authenticateRequest(req, urlObj, false);
     if (!authedDevice) {
       writeUpgradeErrorAndDestroy(socket, '401 Unauthorized', 'Unauthorized', 'text/plain');
+      return;
+    }
+
+    if (!isCapEnabled('mobileBidirectionalChat', true)) {
+      writeUpgradeErrorAndDestroy(socket, '403 Forbidden', 'Capability disabled: mobileBidirectionalChat', 'text/plain');
       return;
     }
 
@@ -2286,6 +2558,8 @@ module.exports = {
   MOBILE_ASSET_MIME_MAP,
   WIDGET_DOWNLOAD_ID_RE,
   MAX_WIDGET_DOWNLOAD_BYTES,
+  CAPABILITY_NAMES,
+  parseMultipartFileUpload,
   isValidWidgetDownloadId,
   isValidAcpAppDataDir,
   resolveAgyBinary,

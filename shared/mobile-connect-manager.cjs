@@ -4,8 +4,8 @@
  * Default OFF (`bridgeEnabled: false`) so zero network ports bind unless explicitly enabled by the user.
  */
 
-const { execFile: execFileCb } = require('node:child_process');
-const { generateKeyPairSync } = require('node:crypto');
+const { execFile: execFileCb, spawn: spawnChild } = require('node:child_process');
+const { createHash, generateKeyPairSync } = require('node:crypto');
 const fs = require('node:fs');
 const { createServer: createHttpServer } = require('node:http');
 const os = require('node:os');
@@ -18,6 +18,7 @@ const DEFAULT_BRIDGE_PORT = 28016;
 const MOBILE_CONNECT_CONFIG_FILE = 'mobile-connect-config.json';
 const RELAY_CONFIG_FILE = 'mobile-relay-config.json';
 const RELAY_KEY_FILE = 'relay_mobile_ed25519';
+const RELAY_KNOWN_HOSTS_FILE = 'relay_known_hosts';
 const WINDOWS_DAEMON_TASK_NAME = 'AntigravityToolsDesktopBridge';
 
 const HOST_VALID_RE = /^[a-zA-Z0-9._:\-[\]]{1,253}$/;
@@ -65,6 +66,44 @@ function isValidHostFingerprint(rawFp) {
   const fp = String(rawFp || '').trim();
   if (!fp) return true;
   return FINGERPRINT_VALID_RE.test(fp);
+}
+
+function parseSshPublicKeyLine(rawLine) {
+  const line = String(rawLine || '').trim();
+  if (!line || line.startsWith('#')) return null;
+  const parts = line.split(/\s+/);
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    if (/^(?:ssh-(?:ed25519|rsa|dss)|ecdsa-sha2-|sk-ssh-)/.test(parts[i])) {
+      return {
+        keyType: parts[i],
+        base64Key: parts[i + 1],
+      };
+    }
+  }
+  return null;
+}
+
+function computeSshKeySha256Fingerprint(rawLine) {
+  const parsed = parseSshPublicKeyLine(rawLine);
+  if (!parsed || !parsed.base64Key) return '';
+  let wire;
+  try {
+    wire = Buffer.from(parsed.base64Key, 'base64');
+  } catch {
+    return '';
+  }
+  if (!wire || wire.length < 16) return '';
+  if (wire.toString('base64').replace(/=+$/, '') !== parsed.base64Key.replace(/=+$/, '')) {
+    return '';
+  }
+  const digest = createHash('sha256').update(wire).digest('base64').replace(/=+$/, '');
+  return `SHA256:${digest}`;
+}
+
+function formatKnownHostsHostToken(host, port = 22) {
+  const cleanHost = String(host || '').trim();
+  const cleanPort = clampPort(port, 22, { min: 1 });
+  return cleanPort === 22 ? cleanHost : `[${cleanHost}]:${cleanPort}`;
 }
 
 function buildServerDeployCommand({ publicKey, remotePort = DEFAULT_BRIDGE_PORT } = {}) {
@@ -178,20 +217,31 @@ function createMobileConnectManager(options = {}) {
   const defaultKeyPath = options.defaultKeyPath
     ? path.resolve(options.defaultKeyPath)
     : path.join(dataDir, RELAY_KEY_FILE);
+  const knownHostsPath = options.knownHostsPath
+    ? path.resolve(options.knownHostsPath)
+    : path.join(dataDir, RELAY_KNOWN_HOSTS_FILE);
 
   const mobileBridge = options.mobileBridge || null;
   const allowEphemeralPort = Boolean(options.allowEphemeralPort);
   const getServerVersion = typeof options.getServerVersion === 'function' ? options.getServerVersion : () => '0.5.6';
   const getNetworkInterfaces = typeof options.getNetworkInterfaces === 'function' ? options.getNetworkInterfaces : os.networkInterfaces;
   const execFileAsync = typeof options.execFileAsync === 'function' ? options.execFileAsync : execFileAsyncDefault;
+  const spawnFn = typeof options.spawnFn === 'function' ? options.spawnFn : spawnChild;
   const nowFn = typeof options.nowFn === 'function' ? options.nowFn : () => Date.now();
   const platform = options.platform || process.platform;
+  const healthyMarkMs = Math.max(20, Number(options.healthyMarkMs) || 2500);
+  const backoffBaseMs = Math.max(20, Number(options.backoffBaseMs) || 2000);
+  const backoffMaxMs = Math.max(backoffBaseMs, Number(options.backoffMaxMs) || 30_000);
 
   function loadBridgeConfig() {
     const defaults = {
       bridgeEnabled: Boolean(options.defaultBridgeEnabled),
       bridgePort: clampPort(options.defaultBridgePort, DEFAULT_BRIDGE_PORT, { min: 1024, allowZero: allowEphemeralPort }),
       lanEnabled: Boolean(options.defaultLanEnabled),
+      mobileSyncReadOnly: Boolean(options.defaultSyncReadOnly),
+      mobileBidirectionalChat: Boolean(options.defaultBidirectionalChat),
+      mobileRemoteControl: Boolean(options.defaultRemoteControl),
+      mobileReverseTunnel: Boolean(options.defaultReverseTunnel),
     };
     if (!fs.existsSync(connectConfigPath)) return defaults;
     try {
@@ -200,6 +250,10 @@ function createMobileConnectManager(options = {}) {
         bridgeEnabled: raw?.bridgeEnabled === true,
         bridgePort: clampPort(raw?.bridgePort, defaults.bridgePort, { min: 1024, allowZero: allowEphemeralPort }),
         lanEnabled: raw?.lanEnabled === true,
+        mobileSyncReadOnly: raw?.mobileSyncReadOnly === true,
+        mobileBidirectionalChat: raw?.mobileBidirectionalChat === true,
+        mobileRemoteControl: raw?.mobileRemoteControl === true,
+        mobileReverseTunnel: raw?.mobileReverseTunnel === true,
       };
     } catch {
       return defaults;
@@ -211,6 +265,10 @@ function createMobileConnectManager(options = {}) {
       bridgeEnabled: cfg.bridgeEnabled === true,
       bridgePort: clampPort(cfg.bridgePort, DEFAULT_BRIDGE_PORT, { min: 1024, allowZero: allowEphemeralPort }),
       lanEnabled: cfg.lanEnabled === true,
+      mobileSyncReadOnly: cfg.mobileSyncReadOnly === true,
+      mobileBidirectionalChat: cfg.mobileBidirectionalChat === true,
+      mobileRemoteControl: cfg.mobileRemoteControl === true,
+      mobileReverseTunnel: cfg.mobileReverseTunnel === true,
     };
     writeFileAtomic(connectConfigPath, `${JSON.stringify(normalized, null, 2)}\n`, 0o600);
     return normalized;
@@ -274,6 +332,268 @@ function createMobileConnectManager(options = {}) {
   let companionBoundHost = '';
   let bridgeMode = 'disabled'; // 'disabled' | 'listening' | 'port-conflict'
   let bridgeError = '';
+  let managerClosed = false;
+
+  // SSH -R Reverse Tunnel Daemon state
+  let relayProc = null;
+  let relayTimer = null;
+  let relayHealthyTimer = null;
+  let relayState = 'stopped'; // 'stopped' | 'connecting' | 'connected' | 'reconnecting' | 'error'
+  let relayError = '';
+  let relayManualStop = false;
+  let relayStartedAt = 0;
+  let relayConnectedAt = 0;
+  let relayReconnectAttempts = 0;
+  let relayCurrentBackoffMs = backoffBaseMs;
+
+  function clearRelayTimers() {
+    if (relayTimer) { clearTimeout(relayTimer); relayTimer = null; }
+    if (relayHealthyTimer) { clearTimeout(relayHealthyTimer); relayHealthyTimer = null; }
+  }
+
+  function stopRelayProcessOnly() {
+    clearRelayTimers();
+    const child = relayProc;
+    relayProc = null;
+    if (child && !child.killed) {
+      try { child.kill(); } catch {}
+    }
+  }
+
+  function disconnectRelay() {
+    relayManualStop = true;
+    stopRelayProcessOnly();
+    relayState = 'stopped';
+    relayError = '';
+    relayConnectedAt = 0;
+    relayReconnectAttempts = 0;
+    relayCurrentBackoffMs = backoffBaseMs;
+    return { ok: true, state: relayState };
+  }
+
+  async function probeHostFingerprint(rawHost, rawPort = 22) {
+    const cfg = loadRelayConfigInternal();
+    const host = String(rawHost ?? cfg.host ?? '').trim();
+    const port = clampPort(rawPort ?? cfg.port, 22, { min: 1 });
+    if (!isValidRelayHost(host)) {
+      throw Object.assign(new Error('请输入合法的中继服务器主机地址或 IP'), { statusCode: 400 });
+    }
+    const scanRes = await execFileAsync(
+      'ssh-keyscan',
+      ['-T', '5', '-p', String(port), '-t', 'ed25519,rsa', host],
+      { windowsHide: true, timeout: 8000 },
+    );
+    const lines = String(scanRes?.stdout || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
+    if (lines.length === 0) {
+      throw Object.assign(new Error('未能从远程服务器读取到 SSH 公钥，请检查主机与端口连通性'), { statusCode: 502 });
+    }
+    const chosen = lines.find((l) => l.includes('ssh-ed25519')) || lines[0];
+    const parsed = parseSshPublicKeyLine(chosen);
+    if (!parsed) {
+      throw Object.assign(new Error('解析远程服务器 SSH 公钥格式失败'), { statusCode: 502 });
+    }
+    const hostToken = formatKnownHostsHostToken(host, port);
+    const normalizedLine = `${hostToken} ${parsed.keyType} ${parsed.base64Key}`;
+    const fingerprint = computeSshKeySha256Fingerprint(normalizedLine);
+    if (!fingerprint) {
+      throw Object.assign(new Error('计算 SSH SHA256 指纹失败'), { statusCode: 502 });
+    }
+    return {
+      ok: true,
+      host,
+      port,
+      keyType: parsed.keyType,
+      keyLine: normalizedLine,
+      fingerprint,
+    };
+  }
+
+  function trustHostKey({ host, port = 22, keyLine, fingerprint } = {}) {
+    const cleanHost = String(host || '').trim();
+    const cleanPort = clampPort(port, 22, { min: 1 });
+    const cleanFp = String(fingerprint || '').trim();
+    if (!isValidRelayHost(cleanHost)) {
+      throw Object.assign(new Error('非法服务器地址'), { statusCode: 400 });
+    }
+    if (!cleanFp || !FINGERPRINT_VALID_RE.test(cleanFp)) {
+      throw Object.assign(new Error('无效的 SSH 主机密钥 SHA256 指纹'), { statusCode: 400 });
+    }
+    const parsed = parseSshPublicKeyLine(keyLine);
+    const actualFp = computeSshKeySha256Fingerprint(keyLine);
+    if (!parsed || !actualFp || actualFp !== cleanFp) {
+      throw Object.assign(new Error('SSH 主机密钥与声明的 SHA256 指纹不匹配，已拒绝信任'), { statusCode: 400 });
+    }
+
+    const hostToken = formatKnownHostsHostToken(cleanHost, cleanPort);
+    const entryLine = `${hostToken} ${parsed.keyType} ${parsed.base64Key}`;
+    let existingLines = [];
+    if (fs.existsSync(knownHostsPath)) {
+      try {
+        existingLines = fs.readFileSync(knownHostsPath, 'utf8')
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l && !l.startsWith(`${hostToken} `));
+      } catch {}
+    }
+    existingLines.push(entryLine);
+    writeFileAtomic(knownHostsPath, `${existingLines.join('\n')}\n`, 0o600);
+
+    const cur = loadRelayConfigInternal();
+    saveRelayConfigInternal({
+      ...cur,
+      host: cleanHost,
+      port: cleanPort,
+      hostFingerprint: cleanFp,
+    });
+    return { ok: true, host: cleanHost, port: cleanPort, fingerprint: cleanFp, knownHostsPath };
+  }
+
+  function hasTrustedKnownHost(host, port) {
+    if (!fs.existsSync(knownHostsPath)) return false;
+    const token = formatKnownHostsHostToken(host, port);
+    try {
+      const lines = fs.readFileSync(knownHostsPath, 'utf8').split(/\r?\n/);
+      return lines.some((l) => l.trim().startsWith(`${token} `));
+    } catch {
+      return false;
+    }
+  }
+
+  function spawnRelayTunnelNow() {
+    if (managerClosed) return { ok: false, error: 'Bridge manager closed' };
+    clearRelayTimers();
+
+    if (!bridgeConfig.mobileReverseTunnel) {
+      relayState = 'stopped';
+      return { ok: false, error: '请先启用「SSH 反向穿透隧道」开关', capability: 'mobileReverseTunnel' };
+    }
+    if (bridgeMode !== 'listening' || !companionBoundPort) {
+      relayState = 'error';
+      relayError = '本地手机互联桥尚未开启监听';
+      return { ok: false, error: relayError };
+    }
+
+    const relayCfg = loadRelayConfigInternal();
+    if (!relayCfg.host || !isValidRelayHost(relayCfg.host) || !isValidRelayUsername(relayCfg.username)) {
+      relayState = 'error';
+      relayError = '中继服务器地址或 SSH 用户名配置无效';
+      return { ok: false, error: relayError };
+    }
+    if (!fs.existsSync(relayCfg.privateKeyPath)) {
+      relayState = 'error';
+      relayError = '未检测到专用 Ed25519 私钥，请先生成密钥并部署公钥';
+      return { ok: false, error: relayError };
+    }
+    if (!relayCfg.hostFingerprint || !FINGERPRINT_VALID_RE.test(relayCfg.hostFingerprint) || !hasTrustedKnownHost(relayCfg.host, relayCfg.port)) {
+      relayState = 'error';
+      relayError = '安全门禁：连接前必须先探测并弹窗核验远程服务器的 SSH SHA256 指纹';
+      return { ok: false, error: relayError, requiresFingerprintVerification: true };
+    }
+
+    relayManualStop = false;
+    relayState = 'connecting';
+    relayError = '';
+    relayStartedAt = nowFn();
+    relayConnectedAt = 0;
+
+    const sshArgs = [
+      '-N',
+      '-T',
+      '-o', 'BatchMode=yes',
+      '-o', 'ExitOnForwardFailure=yes',
+      '-o', 'ServerAliveInterval=15',
+      '-o', 'ServerAliveCountMax=3',
+      '-o', 'TCPKeepAlive=yes',
+      '-o', 'StrictHostKeyChecking=yes',
+      '-o', `UserKnownHostsFile=${knownHostsPath}`,
+      '-i', relayCfg.privateKeyPath,
+      '-p', String(relayCfg.port),
+      '-R', `127.0.0.1:${relayCfg.remotePort}:127.0.0.1:${companionBoundPort}`,
+      `${relayCfg.username}@${relayCfg.host}`,
+    ];
+
+    let child;
+    try {
+      child = spawnFn('ssh', sshArgs, {
+        shell: false,
+        windowsHide: true,
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+    } catch (err) {
+      relayState = 'error';
+      relayError = err?.message || String(err);
+      return { ok: false, error: relayError };
+    }
+
+    relayProc = child;
+    const stderrBuf = [];
+    child.stderr?.on('data', (chunk) => {
+      stderrBuf.push(chunk.toString('utf8'));
+      if (stderrBuf.length > 20) stderrBuf.shift();
+    });
+
+    relayHealthyTimer = setTimeout(() => {
+      if (relayProc === child && !relayManualStop && relayState === 'connecting') {
+        relayState = 'connected';
+        relayConnectedAt = nowFn();
+        relayError = '';
+        relayReconnectAttempts = 0;
+        relayCurrentBackoffMs = backoffBaseMs;
+      }
+    }, healthyMarkMs);
+    relayHealthyTimer.unref?.();
+
+    child.once('error', (err) => {
+      if (relayHealthyTimer) { clearTimeout(relayHealthyTimer); relayHealthyTimer = null; }
+      if (relayProc === child) relayProc = null;
+      if (relayManualStop || managerClosed) return;
+      relayState = 'error';
+      relayError = err?.message || String(err);
+    });
+
+    child.once('exit', (code) => {
+      if (relayHealthyTimer) { clearTimeout(relayHealthyTimer); relayHealthyTimer = null; }
+      if (relayProc === child) relayProc = null;
+      if (relayManualStop || managerClosed || !bridgeConfig.mobileReverseTunnel) {
+        relayState = 'stopped';
+        return;
+      }
+
+      const uptime = nowFn() - relayStartedAt;
+      if (uptime > 60_000) {
+        relayCurrentBackoffMs = backoffBaseMs;
+        relayReconnectAttempts = 1;
+      } else {
+        const exp = Math.min(8, relayReconnectAttempts);
+        relayCurrentBackoffMs = Math.min(backoffMaxMs, backoffBaseMs * (2 ** exp));
+        relayReconnectAttempts += 1;
+      }
+
+      const errSummary = stderrBuf.join('\n').replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
+      relayState = 'reconnecting';
+      relayError = errSummary || `SSH 隧道断开 (exit=${code ?? 'null'})，将在 ${Math.round(relayCurrentBackoffMs / 100) / 10}s 后自动重连`;
+
+      relayTimer = setTimeout(() => {
+        relayTimer = null;
+        if (!relayManualStop && !managerClosed && bridgeConfig.mobileReverseTunnel) {
+          spawnRelayTunnelNow();
+        }
+      }, relayCurrentBackoffMs);
+      relayTimer.unref?.();
+    });
+
+    return { ok: true, state: relayState, pid: child?.pid || null };
+  }
+
+  function connectRelay() {
+    relayReconnectAttempts = 0;
+    relayCurrentBackoffMs = backoffBaseMs;
+    stopRelayProcessOnly();
+    return spawnRelayTunnelNow();
+  }
 
   async function stopCompanionServer() {
     const srv = companionServer;
@@ -391,6 +711,12 @@ function createMobileConnectManager(options = {}) {
       port: bridgeConfig.bridgePort,
       effectivePort,
       lanEnabled: bridgeConfig.lanEnabled,
+      capabilities: {
+        mobileSyncReadOnly: Boolean(bridgeConfig.mobileSyncReadOnly),
+        mobileBidirectionalChat: Boolean(bridgeConfig.mobileBidirectionalChat),
+        mobileRemoteControl: Boolean(bridgeConfig.mobileRemoteControl),
+        mobileReverseTunnel: Boolean(bridgeConfig.mobileReverseTunnel),
+      },
       boundHost: companionBoundHost || '',
       mode: bridgeMode,
       active: bridgeMode === 'listening' && effectivePort > 0,
@@ -400,10 +726,20 @@ function createMobileConnectManager(options = {}) {
     };
   }
 
+  function getCapabilities() {
+    return {
+      mobileSyncReadOnly: Boolean(bridgeConfig.mobileSyncReadOnly),
+      mobileBidirectionalChat: Boolean(bridgeConfig.mobileBidirectionalChat),
+      mobileRemoteControl: Boolean(bridgeConfig.mobileRemoteControl),
+      mobileReverseTunnel: Boolean(bridgeConfig.mobileReverseTunnel),
+    };
+  }
+
   function getRelaySnapshot() {
     const cfg = loadRelayConfigInternal();
     const hasPrivateKey = fs.existsSync(cfg.privateKeyPath);
     const publicKey = readPublicKeyFor(cfg.privateKeyPath);
+    const hasKnownHost = Boolean(cfg.host && hasTrustedKnownHost(cfg.host, cfg.port));
     return {
       enabled: cfg.enabled,
       host: cfg.host,
@@ -412,10 +748,20 @@ function createMobileConnectManager(options = {}) {
       remotePort: cfg.remotePort,
       hostFingerprint: cfg.hostFingerprint,
       privateKeyPath: cfg.privateKeyPath,
+      knownHostsPath,
       hasPrivateKey,
+      hasKnownHost,
       publicKey,
       deployCommand: publicKey ? buildServerDeployCommand({ publicKey, remotePort: cfg.remotePort }) : '',
       taskName: WINDOWS_DAEMON_TASK_NAME,
+      tunnel: {
+        state: relayState,
+        error: relayError,
+        reconnectAttempts: relayReconnectAttempts,
+        backoffMs: relayCurrentBackoffMs,
+        connectedAt: relayConnectedAt,
+        pid: relayProc?.pid || null,
+      },
     };
   }
 
@@ -426,9 +772,16 @@ function createMobileConnectManager(options = {}) {
         ? clampPort(patch.bridgePort, bridgeConfig.bridgePort, { min: 1024, allowZero: allowEphemeralPort })
         : bridgeConfig.bridgePort,
       lanEnabled: typeof patch.lanEnabled === 'boolean' ? patch.lanEnabled : bridgeConfig.lanEnabled,
+      mobileSyncReadOnly: typeof patch.mobileSyncReadOnly === 'boolean' ? patch.mobileSyncReadOnly : bridgeConfig.mobileSyncReadOnly,
+      mobileBidirectionalChat: typeof patch.mobileBidirectionalChat === 'boolean' ? patch.mobileBidirectionalChat : bridgeConfig.mobileBidirectionalChat,
+      mobileRemoteControl: typeof patch.mobileRemoteControl === 'boolean' ? patch.mobileRemoteControl : bridgeConfig.mobileRemoteControl,
+      mobileReverseTunnel: typeof patch.mobileReverseTunnel === 'boolean' ? patch.mobileReverseTunnel : bridgeConfig.mobileReverseTunnel,
     };
     bridgeConfig = saveBridgeConfig(next);
     await ensureListenerState();
+    if (!bridgeConfig.mobileReverseTunnel || !bridgeConfig.bridgeEnabled) {
+      disconnectRelay();
+    }
     return getStatus();
   }
 
@@ -524,6 +877,8 @@ function createMobileConnectManager(options = {}) {
   }
 
   async function close() {
+    managerClosed = true;
+    disconnectRelay();
     await stopCompanionServer();
     bridgeMode = 'disabled';
   }
@@ -533,6 +888,7 @@ function createMobileConnectManager(options = {}) {
     close,
     getStatus,
     getStatusSync,
+    getCapabilities,
     getBridgeSnapshot,
     getRelaySnapshot,
     getEffectiveBridgePort: () => (bridgeMode === 'listening' ? companionBoundPort : 0),
@@ -540,6 +896,10 @@ function createMobileConnectManager(options = {}) {
     updateBridgeConfig,
     updateRelayConfig,
     generateRelayKeypair,
+    probeHostFingerprint,
+    trustHostKey,
+    connectRelay,
+    disconnectRelay,
     getDaemonStatus,
   };
 }
@@ -549,10 +909,14 @@ module.exports = {
   MOBILE_CONNECT_CONFIG_FILE,
   RELAY_CONFIG_FILE,
   RELAY_KEY_FILE,
+  RELAY_KNOWN_HOSTS_FILE,
   WINDOWS_DAEMON_TASK_NAME,
   isValidRelayHost,
   isValidRelayUsername,
   isValidHostFingerprint,
+  parseSshPublicKeyLine,
+  computeSshKeySha256Fingerprint,
+  formatKnownHostsHostToken,
   buildServerDeployCommand,
   discoverLanIpv4List,
   encodeOpenSshEd25519PublicKey,

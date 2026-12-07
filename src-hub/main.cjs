@@ -74,8 +74,10 @@ const { HiveAchievementStore } = require('../shared/gemineko-achievements.cjs');
 const { HORIZON_ORB_PALETTES } = require('../Antigravity-Dream-Skin/src/host/horizon-orb-runtime.cjs');
 const { createOnboardingFsm } = require('../shared/onboarding-fsm.cjs');
 const { createDesktopLiveService } = require('../shared/desktop-live.cjs');
+const { createDesktopControl } = require('../shared/desktop-control.cjs');
 const { createMobileBridge } = require('../shared/mobile-bridge.cjs');
 const { createMobileConnectManager } = require('../shared/mobile-connect-manager.cjs');
+const { createScheduledTaskManager } = require('../shared/scheduled-tasks.cjs');
 const { createSelfUpdaterService } = require('../shared/self-updater.cjs');
 const { readAccountProfile } = require('../shared/account-profile.cjs');
 const {
@@ -263,6 +265,33 @@ if (!app.requestSingleInstanceLock()) {
   const desktopLive = createDesktopLiveService({
     getAppDataDirs: () => contextMonitor.appDataDirs,
     getLiveActivity: () => hiveActivityMonitor.snapshot,
+    onSendMessage: async ({ text }) => {
+      if (!hostController || !hostController.status?.connected) {
+        return { ok: false, error: '宿主未连接' };
+      }
+      return hostController.insertPromptToHost(text, { mode: 'replace', allowDirectFallback: true });
+    },
+    onSpawnSession: async ({ text, title }) => {
+      if (!hostController || !hostController.status?.connected) {
+        return { ok: false, error: '宿主未连接' };
+      }
+      return hostController.forkHostConversation({
+        turns: [{ role: 'user', text }],
+        turnIndex: 0,
+        title: title || '',
+      });
+    },
+    onBroadcast: (ev, payload) => mobileBridge?.broadcast?.(ev, payload),
+  });
+
+  const desktopControl = createDesktopControl({
+    getWorkspaceRoot: () => liveToolWatcher?.activeWorkspace || ROOT,
+    skinSettings,
+    onSettingsUpdated: (next) => {
+      hostController?.update?.(next)?.catch?.(() => {});
+      refreshEpoch5Cache();
+      pushHubState(true);
+    },
   });
 
   let mobileConnectManager = null;
@@ -270,6 +299,14 @@ if (!app.requestSingleInstanceLock()) {
     skinSettings,
     packManager: themePackManager,
     widgetPackManager,
+    desktopControl,
+    uploadsBaseDir: paths.rootDir,
+    getCapabilities: () => ({
+      mobileSyncReadOnly: Boolean(hubCfg.mobileSyncReadOnly),
+      mobileBidirectionalChat: Boolean(hubCfg.mobileBidirectionalChat),
+      mobileRemoteControl: Boolean(hubCfg.mobileRemoteControl),
+      mobileReverseTunnel: Boolean(hubCfg.mobileReverseTunnel),
+    }),
     onSettingsUpdated: (next) => {
       hostController?.update?.(next)?.catch?.(() => {});
       refreshEpoch5Cache();
@@ -291,7 +328,25 @@ if (!app.requestSingleInstanceLock()) {
     defaultBridgeEnabled: Boolean(hubCfg.mobileBridgeEnabled),
     defaultLanEnabled: Boolean(hubCfg.mobileBridgeLan),
     defaultBridgePort: hubCfg.mobileBridgePort || 28016,
+    defaultSyncReadOnly: Boolean(hubCfg.mobileSyncReadOnly),
+    defaultBidirectionalChat: Boolean(hubCfg.mobileBidirectionalChat),
+    defaultRemoteControl: Boolean(hubCfg.mobileRemoteControl),
+    defaultReverseTunnel: Boolean(hubCfg.mobileReverseTunnel),
     getServerVersion: () => require('../package.json').version,
+  });
+
+  const scheduledTaskManager = createScheduledTaskManager({
+    dataDir: paths.rootDir,
+    isHostConnected: () => Boolean(hostController?.status?.connected),
+    onExecuteTask: async (task) => {
+      if (!hostController || !hostController.status?.connected) {
+        return { ok: false, error: '宿主未连接' };
+      }
+      return hostController.insertPromptToHost(task.prompt, { mode: 'replace', allowDirectFallback: true });
+    },
+    onChange: () => {
+      pushHubState();
+    },
   });
 
   const selfUpdater = createSelfUpdaterService({
@@ -651,6 +706,7 @@ if (!app.requestSingleInstanceLock()) {
       byok: byokStore.getPublicState(),
       horizonOrbPalettes: HORIZON_ORB_PALETTES,
       onboarding: onboardingFsm.getState(),
+      scheduledTasks: scheduledTaskManager.getSnapshot(),
       hiveProgress: {
         ...hiveAchievementStore.getSnapshot(),
         triviews: hiveAchievementStore.getSnapshot().triviews.map((t) => ({
@@ -2591,6 +2647,10 @@ if (!app.requestSingleInstanceLock()) {
     const hubPatch = {};
     if (typeof patch?.bridgeEnabled === 'boolean') hubPatch.mobileBridgeEnabled = patch.bridgeEnabled;
     if (typeof patch?.lanEnabled === 'boolean') hubPatch.mobileBridgeLan = patch.lanEnabled;
+    if (typeof patch?.mobileSyncReadOnly === 'boolean') hubPatch.mobileSyncReadOnly = patch.mobileSyncReadOnly;
+    if (typeof patch?.mobileBidirectionalChat === 'boolean') hubPatch.mobileBidirectionalChat = patch.mobileBidirectionalChat;
+    if (typeof patch?.mobileRemoteControl === 'boolean') hubPatch.mobileRemoteControl = patch.mobileRemoteControl;
+    if (typeof patch?.mobileReverseTunnel === 'boolean') hubPatch.mobileReverseTunnel = patch.mobileReverseTunnel;
     if (patch?.bridgePort !== undefined) {
       const parsedPort = Number.parseInt(String(patch.bridgePort), 10);
       if (Number.isFinite(parsedPort) && parsedPort >= 1024 && parsedPort <= 65535) {
@@ -2605,6 +2665,10 @@ if (!app.requestSingleInstanceLock()) {
         bridgeEnabled: typeof patch?.bridgeEnabled === 'boolean' ? patch.bridgeEnabled : hubCfg.mobileBridgeEnabled,
         lanEnabled: typeof patch?.lanEnabled === 'boolean' ? patch.lanEnabled : hubCfg.mobileBridgeLan,
         bridgePort: hubCfg.mobileBridgePort,
+        mobileSyncReadOnly: hubCfg.mobileSyncReadOnly,
+        mobileBidirectionalChat: hubCfg.mobileBidirectionalChat,
+        mobileRemoteControl: hubCfg.mobileRemoteControl,
+        mobileReverseTunnel: hubCfg.mobileReverseTunnel,
       });
       refreshEpoch5Cache();
       rebuildTrayMenu();
@@ -2662,6 +2726,83 @@ if (!app.requestSingleInstanceLock()) {
       refreshEpoch5Cache();
       return { ...buildFullSnapshot(), mobileRelayResult: { ok: false, error: err?.message || '生成 SSH 密钥失败' } };
     }
+  });
+
+  ipcMain.handle('tools:mobile-relay-probe', async (e, opts = {}) => {
+    if (!trustedHub(e)) return null;
+    try {
+      const probeResult = await mobileConnectManager.probeHostFingerprint(opts?.host, opts?.port);
+      return { ok: true, probeResult };
+    } catch (err) {
+      return { ok: false, error: err?.message || '探测远程主机指纹失败' };
+    }
+  });
+
+  ipcMain.handle('tools:mobile-relay-connect', async (e, opts = {}) => {
+    if (!trustedHub(e)) return null;
+    try {
+      if (!hubCfg.mobileReverseTunnel) {
+        return { ...buildFullSnapshot(), relayConnectResult: { ok: false, error: '请先开启「SSH 反向穿透隧道」开关' } };
+      }
+      const probe = await mobileConnectManager.probeHostFingerprint(opts?.host, opts?.port);
+      const box = await dialog.showMessageBox(hubWin, {
+        type: 'question',
+        title: '确认远程 SSH 服务器主机指纹',
+        message: `即将信任以下远程主机公钥并建立 ssh -R 反向隧道：\n\n主机：${probe.host}:${probe.port}\n类型：${probe.keyType}\n指纹：${probe.fingerprint}`,
+        detail: '安全门禁：采用 StrictHostKeyChecking=yes 写入专用 relay_known_hosts，绝不自动接受未知主机变化。\n请与您的云服务器终端 ssh-keygen -lf 输出核对无误后再确认。',
+        buttons: ['取消连接', '核对无误，信任指纹并连接'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (box.response !== 1) {
+        return { ...buildFullSnapshot(), relayConnectResult: { ok: false, canceled: true, error: '用户已取消 SSH 指纹确认' } };
+      }
+      mobileConnectManager.trustHostKey(probe);
+      const connRes = mobileConnectManager.connectRelay();
+      refreshEpoch5Cache();
+      pushHubState(true);
+      return { ...buildFullSnapshot(), relayConnectResult: { ...connRes, fingerprint: probe.fingerprint } };
+    } catch (err) {
+      refreshEpoch5Cache();
+      pushHubState(true);
+      return { ...buildFullSnapshot(), relayConnectResult: { ok: false, error: err?.message || '建立 SSH 隧道失败' } };
+    }
+  });
+
+  ipcMain.handle('tools:mobile-relay-disconnect', (e) => {
+    if (!trustedHub(e)) return null;
+    const relayDisconnectResult = mobileConnectManager.disconnectRelay();
+    refreshEpoch5Cache();
+    pushHubState(true);
+    return { ...buildFullSnapshot(), relayDisconnectResult };
+  });
+
+  ipcMain.handle('tools:sched-add', (e, payload = {}) => {
+    if (!trustedHub(e)) return null;
+    const schedResult = scheduledTaskManager.addTask(payload || {});
+    pushHubState(true);
+    return { ...buildFullSnapshot(), schedResult };
+  });
+
+  ipcMain.handle('tools:sched-toggle', (e, id = '', enabled) => {
+    if (!trustedHub(e)) return null;
+    const schedResult = scheduledTaskManager.toggleTask(id, enabled);
+    pushHubState(true);
+    return { ...buildFullSnapshot(), schedResult };
+  });
+
+  ipcMain.handle('tools:sched-delete', (e, id = '') => {
+    if (!trustedHub(e)) return null;
+    const schedResult = scheduledTaskManager.deleteTask(id);
+    pushHubState(true);
+    return { ...buildFullSnapshot(), schedResult };
+  });
+
+  ipcMain.handle('tools:sched-run-now', async (e, id = '') => {
+    if (!trustedHub(e)) return null;
+    const schedResult = await scheduledTaskManager.runNow(id);
+    pushHubState(true);
+    return { ...buildFullSnapshot(), schedResult };
   });
 
   ipcMain.handle('tools:updater-check', async (e) => {
@@ -2728,6 +2869,9 @@ if (!app.requestSingleInstanceLock()) {
             rect: status.domDockRect || null,
             autoAvoid: Boolean(skinSettings.get('hiveAutoAvoidCatOverlap')),
           });
+        }
+        if (status && status.connected) {
+          scheduledTaskManager.tick().catch(() => {});
         }
         pushHubState();
       },
@@ -3014,6 +3158,7 @@ if (!app.requestSingleInstanceLock()) {
         pushHubState(true);
       }).catch(() => {});
     }
+    scheduledTaskManager.start();
     hostController.start(skinSettings.getAll());
 
     if (!process.argv.includes('--background')) {
@@ -3036,6 +3181,7 @@ if (!app.requestSingleInstanceLock()) {
     try { pixelRtsService?.stop(); } catch {}
     try { codeGalaxyService?.stop(); } catch {}
     try { ballOverlayService?.stop(); } catch {}
+    try { scheduledTaskManager.stop(); } catch {}
     try { mobileBridge.close(); } catch {}
     Promise.allSettled([
       hostController ? hostController.stop() : Promise.resolve(),

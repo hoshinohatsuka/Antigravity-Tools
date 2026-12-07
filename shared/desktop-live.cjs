@@ -4,15 +4,21 @@
  * Provides strictly validated, read-only, credential-redacted conversation inspection for Mobile Bridge.
  */
 
+const { spawn: spawnChild } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
 const CONVERSATION_ID_RE = /^[A-Za-z0-9._-]{4,128}$/;
 const PROJECT_ID_RE = /^[A-Za-z0-9._-]{3,128}$/;
+const MODEL_ID_RE = /^[A-Za-z0-9._:/-]{2,128}$/;
 const TOOL_SUMMARY_MAX_CHARS = 600;
 const DEFAULT_TRANSCRIPT_TAIL_BYTES = 512 * 1024;
+const MAX_DESKTOP_BODY_BYTES = 256 * 1024;
+const MAX_MESSAGE_BYTES = 64 * 1024;
+const MAX_STREAM_CLIENTS = 16;
 const CONV_MESSAGES_RE = /^\/api\/mobile\/desktop\/conversations\/([^/]+)\/messages$/;
+const SESSION_ACTION_RE = /^\/api\/mobile\/desktop\/sessions\/([^/]+)\/(transcript|stream|message)$/;
 
 /**
  * Validate conversation ID (blocks slashes, `..`, and null bytes).
@@ -374,6 +380,15 @@ function createDesktopLiveService(deps = {}) {
     getCandidateAppDataDirs = null,
     getActiveConversationId = null,
     getLiveActivity = () => null,
+    onSendMessage = null,
+    onSpawnSession = null,
+    onBroadcast = null,
+    spawnFn = spawnChild,
+    fsExists = fs.existsSync,
+    fsReadFile = fs.readFileSync,
+    platform = process.platform,
+    readJsonBody: injectedReadJsonBody = null,
+    streamHeartbeatMs = 20_000,
     env = process.env,
     sendJson = (res, status, data) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -381,6 +396,146 @@ function createDesktopLiveService(deps = {}) {
     },
     nowFn = () => Date.now(),
   } = deps;
+
+  const streamClients = new Set();
+
+  function readJsonBodyDefault(req, maxBytes = MAX_DESKTOP_BODY_BYTES) {
+    if (typeof injectedReadJsonBody === 'function') {
+      return injectedReadJsonBody(req, maxBytes);
+    }
+    const contentLen = Number(req?.headers?.['content-length']);
+    if (Number.isFinite(contentLen) && contentLen > maxBytes) {
+      const err = new Error(`Request body exceeds limit of ${maxBytes} bytes`);
+      err.statusCode = 413;
+      err.code = 'PAYLOAD_TOO_LARGE';
+      return Promise.reject(err);
+    }
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let total = 0;
+      let done = false;
+      const finish = () => {
+        req.off?.('data', onData);
+        req.off?.('end', onEnd);
+        req.off?.('error', onErr);
+      };
+      const onData = (c) => {
+        if (done) return;
+        const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+        total += buf.length;
+        if (total > maxBytes) {
+          done = true;
+          finish();
+          const err = new Error(`Request body exceeds limit of ${maxBytes} bytes`);
+          err.statusCode = 413;
+          err.code = 'PAYLOAD_TOO_LARGE';
+          reject(err);
+          return;
+        }
+        chunks.push(buf);
+      };
+      const onEnd = () => {
+        if (done) return;
+        done = true;
+        finish();
+        if (!chunks.length) {
+          resolve({});
+          return;
+        }
+        try {
+          resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        } catch {
+          resolve({});
+        }
+      };
+      const onErr = (err) => {
+        if (done) return;
+        done = true;
+        finish();
+        reject(err);
+      };
+      req.on('data', onData);
+      req.on('end', onEnd);
+      req.on('error', onErr);
+    });
+  }
+
+  function sanitizeTitleForFlag(rawTitle) {
+    return String(rawTitle || '')
+      .replace(/[\0\r\n]+/g, ' ')
+      .replace(/^[-]+/, '')
+      .trim()
+      .slice(0, 96);
+  }
+
+  function extractNewConversationId(stdoutText) {
+    const raw = String(stdoutText || '').trim();
+    if (!raw) return '';
+    try {
+      const parsed = JSON.parse(raw);
+      const id = parsed?.conversationId || parsed?.id || '';
+      if (isValidConversationId(id)) return id;
+    } catch {}
+    const m = /([A-Za-z0-9._-]{6,128})/.exec(raw);
+    return m && isValidConversationId(m[1]) ? m[1] : '';
+  }
+
+  async function runAgentApiCommand(args = [], { timeoutMs = 15_000 } = {}) {
+    const resolved = resolveAgentApiCommand({
+      env,
+      appDataDirs: resolveAppDataDirs(),
+      fsExists,
+      fsReadFile,
+      platform,
+    });
+    if (!resolved) {
+      return { ok: false, reason: 'agentapi binary unavailable' };
+    }
+    return new Promise((resolve) => {
+      let stdout = '';
+      let stderr = '';
+      let settled = false;
+      let timer = null;
+      let child = null;
+      const done = (result) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve(result);
+      };
+      try {
+        child = spawnFn(resolved.exe, [...resolved.prefixArgs, ...args], {
+          shell: false,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+      } catch (err) {
+        done({ ok: false, reason: err?.message || String(err) });
+        return;
+      }
+      timer = setTimeout(() => {
+        try { if (!child.killed) child.kill(); } catch {}
+        done({ ok: false, reason: 'agentapi command timed out' });
+      }, Math.max(500, timeoutMs));
+      timer.unref?.();
+
+      child.stdout?.on('data', (chunk) => {
+        if (stdout.length < 65536) stdout += chunk.toString('utf8');
+      });
+      child.stderr?.on('data', (chunk) => {
+        if (stderr.length < 16384) stderr += chunk.toString('utf8');
+      });
+      child.once('error', (err) => done({ ok: false, reason: err?.message || String(err) }));
+      child.once('close', (code) => {
+        done({
+          ok: code === 0,
+          code,
+          stdout: stdout.trim(),
+          reason: code === 0 ? '' : (stderr.trim() || `agentapi exit ${code}`),
+        });
+      });
+    });
+  }
 
   function resolveAppDataDirs() {
     const raw = [];
@@ -473,7 +628,7 @@ function createDesktopLiveService(deps = {}) {
     return '';
   }
 
-  function getConversationMessages(conversationId, { limit = 60 } = {}) {
+  function getConversationMessages(conversationId, { limit = 60, afterStep = -1 } = {}) {
     if (!isValidConversationId(conversationId)) {
       return { ok: false, status: 400, error: 'Invalid conversation ID' };
     }
@@ -483,13 +638,20 @@ function createDesktopLiveService(deps = {}) {
     }
     try {
       const tail = readTranscriptTail(transcriptPath, { limit });
+      const filterAfter = Number.isFinite(afterStep) && afterStep >= 0 ? Math.trunc(afterStep) : -1;
+      const entries = filterAfter >= 0
+        ? tail.entries.filter((e) => Number(e?.stepIndex ?? -1) > filterAfter)
+        : tail.entries;
+      const lastStepIndex = tail.entries.reduce((m, e) => Math.max(m, Number(e?.stepIndex ?? -1)), -1);
       return {
         ok: true,
         status: 200,
         conversationId,
         truncated: tail.truncated,
         totalBytes: tail.totalBytes,
-        messages: tail.entries,
+        lastStepIndex,
+        totalEntries: tail.entries.length,
+        messages: entries,
       };
     } catch (err) {
       return {
@@ -498,6 +660,127 @@ function createDesktopLiveService(deps = {}) {
         error: redactSensitiveText(err?.message || 'Failed to read conversation transcript', env),
       };
     }
+  }
+
+  function handleTranscriptStream(req, res, convId, afterStep = -1) {
+    while (streamClients.size >= MAX_STREAM_CLIENTS) {
+      const oldest = streamClients.values().next().value;
+      if (!oldest) break;
+      oldest.close();
+    }
+
+    res.writeHead(200, {
+      'Access-Control-Allow-Origin': '*',
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+
+    let closed = false;
+    let lastSentStep = Number.isFinite(afterStep) && afterStep >= 0 ? Math.trunc(afterStep) : -1;
+    let lastSize = -1;
+    let lastMtimeMs = -1;
+    let watcher = null;
+
+    const sendFrame = (eventName, payload) => {
+      if (closed || res.destroyed || res.writableEnded) return false;
+      try {
+        res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+        return true;
+      } catch {
+        clientObj.close();
+        return false;
+      }
+    };
+
+    const pollUpdates = (initial = false) => {
+      if (closed) return;
+      const tp = findConversationTranscript(convId);
+      if (!tp) {
+        if (initial) {
+          sendFrame('snapshot', {
+            ok: true,
+            conversationId: convId,
+            entries: [],
+            lastStepIndex: lastSentStep,
+            ts: nowFn(),
+          });
+        }
+        return;
+      }
+      try {
+        const st = fs.statSync(tp);
+        if (!initial && st.size === lastSize && Math.trunc(st.mtimeMs) === lastMtimeMs) {
+          return;
+        }
+        lastSize = st.size;
+        lastMtimeMs = Math.trunc(st.mtimeMs);
+        const snap = readTranscriptTail(tp, { limit: initial ? 120 : 200 });
+        const fresh = snap.entries.filter((e) => Number(e?.stepIndex ?? -1) > lastSentStep);
+        if (initial) {
+          for (const e of fresh) {
+            lastSentStep = Math.max(lastSentStep, Number(e?.stepIndex ?? -1));
+          }
+          sendFrame('snapshot', {
+            ok: true,
+            conversationId: convId,
+            entries: fresh,
+            lastStepIndex: lastSentStep,
+            ts: nowFn(),
+          });
+          return;
+        }
+        for (const e of fresh) {
+          lastSentStep = Math.max(lastSentStep, Number(e?.stepIndex ?? -1));
+          sendFrame('entry', {
+            conversationId: convId,
+            entry: e,
+            lastStepIndex: lastSentStep,
+            ts: nowFn(),
+          });
+        }
+      } catch {}
+    };
+
+    const tpInitial = findConversationTranscript(convId);
+    if (tpInitial) {
+      try {
+        watcher = fs.watch(path.dirname(tpInitial), () => pollUpdates(false));
+        watcher.unref?.();
+      } catch {
+        watcher = null;
+      }
+    }
+
+    const pollTimer = setInterval(() => pollUpdates(false), 800);
+    pollTimer.unref?.();
+    const hbTimer = setInterval(() => {
+      if (!closed && !res.destroyed && !res.writableEnded) {
+        try { res.write(': ping\n\n'); } catch { clientObj.close(); }
+      }
+    }, Math.max(1000, Number(streamHeartbeatMs) || 20_000));
+    hbTimer.unref?.();
+
+    const clientObj = {
+      close() {
+        if (closed) return;
+        closed = true;
+        streamClients.delete(clientObj);
+        clearInterval(pollTimer);
+        clearInterval(hbTimer);
+        try { watcher?.close?.(); } catch {}
+        watcher = null;
+        try { if (!res.destroyed && !res.writableEnded) res.end(); } catch {}
+      },
+    };
+    streamClients.add(clientObj);
+
+    req.on('close', () => clientObj.close());
+    res.on('close', () => clientObj.close());
+    res.on('error', () => clientObj.close());
+
+    pollUpdates(true);
   }
 
   function getSummary() {
@@ -543,6 +826,146 @@ function createDesktopLiveService(deps = {}) {
       sendJson(res, 200, { ok: true, conversations });
       return true;
     }
+    if (req.method === 'GET' && pathname === '/api/mobile/desktop/sessions') {
+      const rawLim = Number(urlObj.searchParams.get('limit') || 50);
+      const sessions = listConversations({ limit: rawLim });
+      sendJson(res, 200, { ok: true, sessions });
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/mobile/desktop/sessions/new') {
+      const body = await readJsonBodyDefault(req, MAX_DESKTOP_BODY_BYTES);
+      const text = typeof body?.text === 'string' ? body.text : '';
+      if (!text.trim()) {
+        sendJson(res, 400, { ok: false, error: 'Prompt text must not be empty' });
+        return true;
+      }
+      if (Buffer.byteLength(text, 'utf8') > MAX_MESSAGE_BYTES) {
+        sendJson(res, 400, { ok: false, error: `Prompt text exceeds ${MAX_MESSAGE_BYTES} bytes` });
+        return true;
+      }
+      const cleanTitle = sanitizeTitleForFlag(body?.title);
+      let model = '';
+      if (body?.model !== undefined && body?.model !== null && String(body.model).trim() !== '') {
+        model = String(body.model).trim();
+        if (!MODEL_ID_RE.test(model)) {
+          sendJson(res, 400, { ok: false, error: 'Invalid model identifier' });
+          return true;
+        }
+      }
+      const rawProjectId = body?.projectId !== undefined && body?.projectId !== null ? String(body.projectId).trim() : '';
+      if (rawProjectId && !isValidProjectId(rawProjectId)) {
+        sendJson(res, 400, { ok: false, error: 'Invalid projectId' });
+        return true;
+      }
+
+      if (typeof onSpawnSession === 'function') {
+        const hookRes = await onSpawnSession({ text, title: cleanTitle, model, projectId: rawProjectId });
+        if (hookRes?.ok) {
+          const cid = hookRes.conversationId || `host-${nowFn().toString(36)}`;
+          try { onBroadcast?.('session_created', { conversationId: cid, title: cleanTitle || '' }); } catch {}
+          sendJson(res, 200, { ok: true, conversationId: cid, prompt: text, delivery: hookRes.delivery || 'host' });
+          return true;
+        }
+      }
+
+      const flags = [];
+      if (cleanTitle) flags.push(`--title=${cleanTitle}`);
+      if (model) flags.push(`--model=${model}`);
+      const resRun = await runAgentApiCommand(['new-conversation', ...flags, '--', text]);
+      if (!resRun.ok) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'desktop_live_create_failed',
+          reason: redactSensitiveText(resRun.reason || 'agentapi_failed', env),
+        });
+        return true;
+      }
+      const conversationId = extractNewConversationId(resRun.stdout) || `conv-${nowFn().toString(36)}`;
+      try { onBroadcast?.('session_created', { conversationId, title: cleanTitle || '' }); } catch {}
+      sendJson(res, 200, { ok: true, conversationId, prompt: text, delivery: 'agentapi' });
+      return true;
+    }
+
+    const sessionMatch = SESSION_ACTION_RE.exec(pathname);
+    if (sessionMatch) {
+      let convId = '';
+      try { convId = decodeURIComponent(sessionMatch[1] || '').trim(); } catch {}
+      if (!isValidConversationId(convId)) {
+        sendJson(res, 400, { ok: false, error: 'Invalid conversation id' });
+        return true;
+      }
+      const action = sessionMatch[2];
+      if (req.method === 'GET' && action === 'transcript') {
+        const rawAfter = urlObj.searchParams.get('afterStep');
+        const afterStep = rawAfter !== null && rawAfter.trim() !== '' ? Number(rawAfter) : -1;
+        const rawLim = Number(urlObj.searchParams.get('limit') || 120);
+        const out = getConversationMessages(convId, { limit: rawLim, afterStep });
+        if (!out.ok) {
+          sendJson(res, out.status || 400, { ok: false, error: out.error });
+          return true;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          conversationId: out.conversationId,
+          entries: out.messages,
+          lastStepIndex: out.lastStepIndex,
+          totalEntries: out.totalEntries,
+          truncated: out.truncated,
+        });
+        return true;
+      }
+      if (req.method === 'GET' && action === 'stream') {
+        const rawAfter = urlObj.searchParams.get('afterStep');
+        const afterStep = rawAfter !== null && rawAfter.trim() !== '' ? Number(rawAfter) : -1;
+        handleTranscriptStream(req, res, convId, afterStep);
+        return true;
+      }
+      if (req.method === 'POST' && action === 'message') {
+        const body = await readJsonBodyDefault(req, MAX_DESKTOP_BODY_BYTES);
+        const text = typeof body?.text === 'string' ? body.text : '';
+        if (!text.trim()) {
+          sendJson(res, 400, { ok: false, error: 'Message text must not be empty' });
+          return true;
+        }
+        if (Buffer.byteLength(text, 'utf8') > MAX_MESSAGE_BYTES) {
+          sendJson(res, 400, { ok: false, error: `Message text exceeds ${MAX_MESSAGE_BYTES} bytes` });
+          return true;
+        }
+        let model = '';
+        if (body?.model !== undefined && body?.model !== null && String(body.model).trim() !== '') {
+          model = String(body.model).trim();
+          if (!MODEL_ID_RE.test(model)) {
+            sendJson(res, 400, { ok: false, error: 'Invalid model identifier' });
+            return true;
+          }
+        }
+        if (typeof onSendMessage === 'function') {
+          const hookRes = await onSendMessage({ conversationId: convId, text, model });
+          if (hookRes?.ok) {
+            try { onBroadcast?.('message_sent', { conversationId: convId }); } catch {}
+            sendJson(res, 200, { ok: true, conversationId: convId, delivery: hookRes.delivery || 'host' });
+            return true;
+          }
+        }
+        const args = ['send-message', '--as-user'];
+        if (model) args.push(`--model=${model}`);
+        args.push('--', convId, text);
+        const resRun = await runAgentApiCommand(args);
+        if (!resRun.ok) {
+          sendJson(res, 503, {
+            ok: false,
+            error: 'desktop_live_send_failed',
+            reason: redactSensitiveText(resRun.reason || 'agentapi_failed', env),
+          });
+          return true;
+        }
+        try { onBroadcast?.('message_sent', { conversationId: convId }); } catch {}
+        sendJson(res, 200, { ok: true, conversationId: convId, delivery: 'agentapi' });
+        return true;
+      }
+    }
+
     const msgMatch = req.method === 'GET' ? CONV_MESSAGES_RE.exec(pathname) : null;
     if (msgMatch) {
       let cid = '';
@@ -576,15 +999,24 @@ function createDesktopLiveService(deps = {}) {
     getConversationMessages,
     handleRequest,
     handleDesktopRequest: handleRequest,
-    close() {},
+    close() {
+      for (const client of Array.from(streamClients)) {
+        try { client.close(); } catch {}
+      }
+      streamClients.clear();
+    },
   };
 }
 
 module.exports = {
   CONVERSATION_ID_RE,
   PROJECT_ID_RE,
+  MODEL_ID_RE,
   TOOL_SUMMARY_MAX_CHARS,
   DEFAULT_TRANSCRIPT_TAIL_BYTES,
+  MAX_DESKTOP_BODY_BYTES,
+  MAX_MESSAGE_BYTES,
+  MAX_STREAM_CLIENTS,
   isValidConversationId,
   isValidProjectId,
   fileUriToReadablePath,

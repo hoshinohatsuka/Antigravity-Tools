@@ -19,6 +19,10 @@ const DEFAULT_HUB_CONFIG = {
   mobileBridgeEnabled: false,
   mobileBridgeLan: false,
   mobileBridgePort: 28016,
+  mobileSyncReadOnly: false,
+  mobileBidirectionalChat: false,
+  mobileRemoteControl: false,
+  mobileReverseTunnel: false,
   onboardingStatus: '',
 };
 
@@ -295,6 +299,10 @@ function sanitizeHubConfig(input = {}) {
     mobileBridgeEnabled: bool(input.mobileBridgeEnabled, DEFAULT_HUB_CONFIG.mobileBridgeEnabled),
     mobileBridgeLan: bool(input.mobileBridgeLan, DEFAULT_HUB_CONFIG.mobileBridgeLan),
     mobileBridgePort,
+    mobileSyncReadOnly: bool(input.mobileSyncReadOnly, DEFAULT_HUB_CONFIG.mobileSyncReadOnly),
+    mobileBidirectionalChat: bool(input.mobileBidirectionalChat, DEFAULT_HUB_CONFIG.mobileBidirectionalChat),
+    mobileRemoteControl: bool(input.mobileRemoteControl, DEFAULT_HUB_CONFIG.mobileRemoteControl),
+    mobileReverseTunnel: bool(input.mobileReverseTunnel, DEFAULT_HUB_CONFIG.mobileReverseTunnel),
     onboardingStatus: ['done', 'skipped'].includes(input.onboardingStatus)
       ? input.onboardingStatus
       : DEFAULT_HUB_CONFIG.onboardingStatus,

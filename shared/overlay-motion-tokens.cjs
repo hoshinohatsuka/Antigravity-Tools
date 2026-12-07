@@ -2,7 +2,7 @@
  * @file Unified overlay z-index & motion token base (zero dependencies, CommonJS).
  * Adapted to CommonJS (.cjs) from AEmbers/gemineko-hive (commit 119ed751,
  * src/cdp/theme/overlay-motion-tokens.mjs:1-343) under the MIT License.
- * Strictly 0 `:has()` selectors in emitted CSS.
+ * Strictly zero relational pseudo-selectors in emitted CSS.
  */
 
 const OVERLAY_Z_TOKENS = Object.freeze({
