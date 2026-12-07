@@ -1456,7 +1456,7 @@
     const st = data.skin.status || {};
 
     applyHubThemeAndAccent(data);
-    $('version-badge').textContent = 'v' + (data.version || '0.5.6');
+    $('version-badge').textContent = 'v' + (data.version || '0.6.0');
     ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
     $('host-title').textContent = st.connected ? (st.applied ? '已接入 Antigravity' : '宿主已连接') : '未检测到宿主';
@@ -2069,7 +2069,7 @@
         };
         $('updater-status-badge').textContent = badgeLabels[updater.state] || '手动触发';
       }
-      if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.5.6'}`;
+      if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.6.0'}`;
       if ($('updater-latest-ver')) $('updater-latest-ver').textContent = updater.latestVersion ? `v${updater.latestVersion}` : '待检查';
       if ($('updater-source-label')) $('updater-source-label').textContent = updater.sourceLabel || '—';
       if ($('updater-message')) $('updater-message').textContent = updater.message || '';

@@ -55,7 +55,7 @@ delete env.ELECTRON_RUN_AS_NODE;
       await page.waitForFunction(() => Boolean(window.toolsApi), {}, { timeout: 20000 });
       const state = await page.evaluate(() => window.toolsApi.get());
       assert.equal(state.version, version);
-      assert.equal(await page.locator('.nav-btn').count(), 11, 'Installed Hub must expose all 11 tabs including BetterGravity and Cyber Labs');
+      assert.equal(await page.locator('.nav-btn').count(), 12, 'Installed Hub must expose all 12 tabs including BetterGravity, 17-Slot Widgets, and Cyber Labs');
       assert.equal(state.rpg.totalPoolCount, 24, 'Installed Hub must include 24-item Stardust Gacha pool');
       assert.equal(state.hub.catPetEnabled, true);
       assert.equal(state.hub.hachimiPetEnabled, true);
