@@ -91,7 +91,10 @@
         <div id="workspace-presets-grid" class="preset-showcase-grid"></div>
 
         <div class="card">
-          <h2>⚡ 工程效率快捷入口</h2>
+          <div class="row-between">
+            <h2>⚡ 工程效率快捷入口</h2>
+            <span class="badge" id="preset-fork-tree-count">0 个分支</span>
+          </div>
           <p class="hint">纯 CDP 零侵入增强工作流，完整保留原生 Antigravity 编辑器、工具授权、MCP 与快捷键。</p>
           <label class="toggle compact"><span>🌿 每轮对话旁显示 Fork Chat 分叉按钮</span><input type="checkbox" id="preset-quick-fork-toggle"></label>
           <label class="toggle compact"><span>⚗️ 启用底部结构化 /compact 省流压缩条</span><input type="checkbox" id="preset-quick-compact-toggle"></label>
@@ -462,18 +465,37 @@
 
         <div class="card">
           <div class="row-between">
-            <h2>Epoch 8 · 对话分支 Fork Chat / Worktree 与增强 /compact</h2>
-            <span class="badge">Pure CDP</span>
+            <h2>Epoch 11 · 全链路 Fork 对话 v2（无损上下文 / Worktree / 增强 /compact）</h2>
+            <span class="badge">Transcript + Pure CDP</span>
           </div>
           <label class="toggle compact"><span>在 Antigravity 每轮回答旁显示「🌿 分叉至此」按钮 (Fork Chat)</span><input type="checkbox" id="enhance-fork-chat"></label>
           <label class="toggle compact"><span>分叉编程会话时默认创建隔离 Git Worktree 分支</span><input type="checkbox" id="enhance-fork-worktree"></label>
           <label class="toggle compact"><span>启用底部结构化 /compact 一键注入浮条</span><input type="checkbox" id="enhance-compact-enabled"></label>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center">
+            <select id="enhance-fork-strategy" style="max-width:210px">
+              <option value="verbatim">📄 原样继承 (Verbatim)</option>
+              <option value="compact-checkpoint">🗜️ 省流检查点 (Compact)</option>
+              <option value="worktree">🌿 隔离 Git Worktree</option>
+            </select>
+            <input id="enhance-fork-label" type="text" placeholder="分支标签（可选，如 fix-auth）" maxlength="48" style="flex:1;min-width:160px">
+          </div>
           <div class="row" style="margin-top:8px;flex-wrap:wrap">
             <button id="enhance-fork-now-btn" type="button" class="btn">🌿 立即分叉当前对话</button>
             <button id="enhance-compact-preview-btn" type="button" class="btn">📊 预览 /compact 省流</button>
             <button id="enhance-compact-inject-btn" type="button" class="btn-primary">⚗️ 一键注入结构化 /compact</button>
           </div>
-          <p class="hint" id="enhance-compact-stats" style="margin-top:6px">尚未统计：点击「预览 /compact 省流」可评估当前对话压缩后的 Token 节省比例。</p>
+          <p class="hint" id="enhance-fork-result-note" style="margin-top:6px">优先从完整 transcript 读取并对齐锚点，不会因长对话虚拟滚动丢失前半段上下文。</p>
+          <p class="hint" id="enhance-compact-stats" style="margin-top:4px">尚未统计：点击「预览 /compact 省流」可评估当前对话压缩后的 Token 节省比例。</p>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2>🌿 对话分支树与 Worktree 生命周期 (Branch Tree)</h2>
+            <span class="badge" id="fork-tree-badge">0 条分支</span>
+          </div>
+          <p class="hint">集中管理父子分叉节点、省流率、关联 Worktree 只读 Diff 与安全清理（不会破坏未提交分支除非确认移除）。</p>
+          <div id="fork-tree-list" class="fork-tree-list"></div>
+          <pre id="fork-tree-diff-box" class="fork-tree-diff-box" hidden></pre>
         </div>
 
         <div class="card">

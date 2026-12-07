@@ -78,6 +78,7 @@ const { createDesktopControl } = require('../shared/desktop-control.cjs');
 const { createMobileBridge } = require('../shared/mobile-bridge.cjs');
 const { createMobileConnectManager } = require('../shared/mobile-connect-manager.cjs');
 const { createScheduledTaskManager } = require('../shared/scheduled-tasks.cjs');
+const { createForkTreeStore } = require('../shared/fork-tree-store.cjs');
 const { createSelfUpdaterService } = require('../shared/self-updater.cjs');
 const {
   listWorkspacePresets,
@@ -352,6 +353,10 @@ if (!app.requestSingleInstanceLock()) {
     onChange: () => {
       pushHubState();
     },
+  });
+
+  const forkTreeStore = createForkTreeStore({
+    filePath: path.join(paths.rootDir, 'fork-tree.json'),
   });
 
   const selfUpdater = createSelfUpdaterService({
@@ -712,6 +717,7 @@ if (!app.requestSingleInstanceLock()) {
       horizonOrbPalettes: HORIZON_ORB_PALETTES,
       onboarding: onboardingFsm.getState(),
       scheduledTasks: scheduledTaskManager.getSnapshot(),
+      forkTree: forkTreeStore.getTreeSnapshot(),
       workspacePresets: listWorkspacePresets(),
       hiveProgress: {
         ...hiveAchievementStore.getSnapshot(),
@@ -2539,25 +2545,126 @@ if (!app.requestSingleInstanceLock()) {
     return { ...buildFullSnapshot(), asarResult };
   });
 
+  async function executeForkChat(opts = {}) {
+    const allowedStrategies = ['verbatim', 'compact-checkpoint', 'worktree'];
+    const strategy = allowedStrategies.includes(opts?.strategy)
+      ? opts.strategy
+      : (opts?.useWorktree || skinSettings.get('forkChatWorktreeDefault') ? 'worktree' : 'verbatim');
+    const repoDir = typeof opts?.repoDir === 'string' && opts.repoDir.trim()
+      ? opts.repoDir.trim()
+      : (liveToolWatcher?.activeWorkspace || ROOT);
+    const parentNodeId = typeof opts?.parentNodeId === 'string' ? opts.parentNodeId : '';
+    const forkResult = await hostController?.forkHostConversation?.({
+      turns: Array.isArray(opts?.turns) ? opts.turns : [],
+      turnIndex: Number.isFinite(Number(opts?.turnIndex)) ? Number(opts.turnIndex) : -1,
+      anchorText: typeof opts?.anchorText === 'string' ? opts.anchorText : '',
+      strategy,
+      useWorktree: strategy === 'worktree' || Boolean(opts?.useWorktree),
+      repoDir,
+      label: typeof opts?.label === 'string' && opts.label.trim() ? opts.label.trim() : 'chat',
+      title: typeof opts?.title === 'string' ? opts.title : '',
+      appDataDirs: contextMonitor.appDataDirs,
+      conversationId: typeof opts?.conversationId === 'string' && opts.conversationId
+        ? opts.conversationId
+        : (contextMonitor.snapshot?.conversationId || ''),
+      parentNodeId,
+    });
+    if (forkResult?.ok) {
+      hiveAchievementStore.recordEvent('workflowActions', 1);
+      const rec = forkTreeStore.recordFork({
+        parentNodeId,
+        parentConversationId: forkResult.parentConversationId || contextMonitor.snapshot?.conversationId || '',
+        turnIndex: forkResult.turnIndex,
+        totalTurns: forkResult.totalTurns,
+        label: forkResult.label || opts?.label || '分支会话',
+        strategy: forkResult.strategy || strategy,
+        source: forkResult.source || 'dom',
+        estimatedTokens: forkResult.estimatedTokens || 0,
+        savedPercent: forkResult.savedPercent || 0,
+        touchedFiles: forkResult.touchedFiles || [],
+        repoRoot: forkResult.repoRoot || forkResult.worktree?.repoRoot || repoDir,
+        branchName: forkResult.worktree?.branchName || '',
+        worktreePath: forkResult.worktree?.worktreePath || '',
+        seedPrompt: forkResult.seedPrompt || '',
+      });
+      if (rec?.node) forkResult.node = rec.node;
+      hostController?.update?.(skinSettings.getAll()).catch(() => {});
+    }
+    pushHubState(true);
+    return forkResult || { ok: false, error: '宿主控制器未就绪' };
+  }
+
   ipcMain.handle('tools:fork-chat', async (e, opts = {}) => {
     if (!trustedHub(e)) return null;
     try {
-      const forkResult = await hostController?.forkHostConversation?.({
-        turns: Array.isArray(opts?.turns) ? opts.turns : [],
-        turnIndex: Number.isFinite(Number(opts?.turnIndex)) ? Number(opts.turnIndex) : -1,
-        useWorktree: Boolean(opts?.useWorktree ?? skinSettings.get('forkChatWorktreeDefault')),
-        repoDir: typeof opts?.repoDir === 'string' && opts.repoDir.trim() ? opts.repoDir.trim() : ROOT,
-        label: typeof opts?.label === 'string' ? opts.label : 'chat',
-        title: typeof opts?.title === 'string' ? opts.title : '',
-      });
-      if (forkResult?.ok) {
-        hiveAchievementStore.recordEvent('workflowActions', 1);
-      }
-      pushHubState(true);
-      return { ...buildFullSnapshot(), forkResult: forkResult || { ok: false, error: '宿主控制器未就绪' } };
+      const forkResult = await executeForkChat(opts);
+      return { ...buildFullSnapshot(), forkResult };
     } catch (err) {
       return { ...buildFullSnapshot(), forkResult: { ok: false, error: err?.message || '分叉对话失败' } };
     }
+  });
+
+  ipcMain.handle('tools:fork-tree-inspect', async (e, id) => {
+    if (!trustedHub(e)) return null;
+    const forkTreeResult = forkTreeStore.inspectWorktree(String(id || ''));
+    return { ...buildFullSnapshot(), forkTreeResult };
+  });
+
+  ipcMain.handle('tools:fork-tree-diff', async (e, id) => {
+    if (!trustedHub(e)) return null;
+    const forkTreeResult = forkTreeStore.previewMergeDiff(String(id || ''));
+    return { ...buildFullSnapshot(), forkTreeResult };
+  });
+
+  ipcMain.handle('tools:fork-tree-open', async (e, id) => {
+    if (!trustedHub(e)) return null;
+    const node = forkTreeStore.getNode(String(id || ''));
+    if (!node) return { ...buildFullSnapshot(), forkTreeResult: { ok: false, error: '未找到分支记录' } };
+    if (!node.worktreePath || !fs.existsSync(node.worktreePath)) {
+      return { ...buildFullSnapshot(), forkTreeResult: { ok: false, error: 'Worktree 目录不存在或已被清理' } };
+    }
+    const openErr = await shell.openPath(node.worktreePath);
+    const forkTreeResult = openErr
+      ? { ok: false, error: openErr }
+      : { ok: true, worktreePath: node.worktreePath, branchName: node.branchName };
+    return { ...buildFullSnapshot(), forkTreeResult };
+  });
+
+  ipcMain.handle('tools:fork-tree-cleanup', async (e, id, opts = {}) => {
+    if (!trustedHub(e)) return null;
+    const forkTreeResult = forkTreeStore.cleanupWorktree(String(id || ''), opts || {});
+    if (forkTreeResult?.ok) {
+      hostController?.update?.(skinSettings.getAll()).catch(() => {});
+      pushHubState(true);
+    }
+    return { ...buildFullSnapshot(), forkTreeResult };
+  });
+
+  ipcMain.handle('tools:fork-tree-reseed', async (e, id) => {
+    if (!trustedHub(e)) return null;
+    const node = forkTreeStore.getNode(String(id || ''));
+    if (!node) return { ...buildFullSnapshot(), forkTreeResult: { ok: false, error: '未找到分支记录' } };
+    if (!node.seedPrompt) return { ...buildFullSnapshot(), forkTreeResult: { ok: false, error: '该分支节点没有保存种子上下文' } };
+    const hostRes = await hostController?.reseedPromptToHost?.(node.seedPrompt);
+    if (hostRes?.ok) {
+      return { ...buildFullSnapshot(), forkTreeResult: { ok: true, method: 'host', label: node.label } };
+    }
+    try {
+      clipboard.writeText(node.seedPrompt);
+      return { ...buildFullSnapshot(), forkTreeResult: { ok: true, method: 'clipboard', label: node.label } };
+    } catch (err) {
+      return { ...buildFullSnapshot(), forkTreeResult: { ok: false, error: err?.message || '重新填入上下文失败' } };
+    }
+  });
+
+  ipcMain.handle('tools:fork-tree-delete', async (e, id) => {
+    if (!trustedHub(e)) return null;
+    const forkTreeResult = forkTreeStore.deleteNode(String(id || ''));
+    if (forkTreeResult?.ok) {
+      hostController?.update?.(skinSettings.getAll()).catch(() => {});
+      pushHubState(true);
+    }
+    return { ...buildFullSnapshot(), forkTreeResult };
   });
 
   ipcMain.handle('tools:compact-preview', async (e, opts = {}) => {
@@ -2975,6 +3082,7 @@ if (!app.requestSingleInstanceLock()) {
         mediaServer,
         hint: () => hostGuard.hint,
         getPromptCards: () => promptVault.list(),
+        getForkTreeSummaryNodes: () => forkTreeStore.getHostSummaryNodes(30),
         getHiveActivity: () => hiveActivityMonitor.snapshot,
         getByokPublicState: () => byokStore.getPublicState(),
         getCyberLabs: () => ({
@@ -3026,18 +3134,53 @@ if (!app.requestSingleInstanceLock()) {
             return;
           }
           if (action?.type === 'fork-chat') {
-            hostController?.forkHostConversation?.({
-              turns: Array.isArray(action.turns) ? action.turns : [],
-              turnIndex: Number.isFinite(Number(action.turnIndex)) ? Number(action.turnIndex) : -1,
-              useWorktree: Boolean(action.useWorktree ?? skinSettings.get('forkChatWorktreeDefault')),
-              repoDir: ROOT,
-              label: action.label || 'chat',
-              title: action.title || '',
-            }).then((r) => {
-              if (r?.ok) hiveAchievementStore.recordEvent('workflowActions', 1);
-              pushHubState(true);
+            executeForkChat({
+              turns: action.turns,
+              turnIndex: action.turnIndex,
+              anchorText: action.anchorText,
+              strategy: action.strategy,
+              useWorktree: action.useWorktree,
+              label: action.label,
+              title: action.title,
+              parentNodeId: action.parentNodeId,
             }).catch(() => {});
             return;
+          }
+          if (action?.type === 'fork-tree-action' && action.nodeId) {
+            const nodeId = String(action.nodeId);
+            const node = forkTreeStore.getNode(nodeId);
+            if (!node) return;
+            if (action.action === 'copy') {
+              try { if (node.seedPrompt) clipboard.writeText(node.seedPrompt); } catch {}
+              return;
+            }
+            if (action.action === 'reseed') {
+              if (!node.seedPrompt) return;
+              Promise.resolve(hostController?.reseedPromptToHost?.(node.seedPrompt))
+                .then((res) => {
+                  if (!res?.ok) {
+                    try { clipboard.writeText(node.seedPrompt); } catch {}
+                  }
+                })
+                .catch(() => {
+                  try { clipboard.writeText(node.seedPrompt); } catch {}
+                });
+              return;
+            }
+            if (action.action === 'open') {
+              if (node.worktreePath && fs.existsSync(node.worktreePath)) {
+                shell.openPath(node.worktreePath).catch(() => {});
+              }
+              return;
+            }
+            if (action.action === 'cleanup') {
+              const cleanRes = forkTreeStore.cleanupWorktree(nodeId, {});
+              if (cleanRes?.ok) {
+                hostController?.update?.(skinSettings.getAll()).catch(() => {});
+                pushHubState(true);
+              }
+              return;
+            }
           }
           if (action?.type === 'enhanced-compact') {
             hiveAchievementStore.recordEvent('workflowActions', 1);

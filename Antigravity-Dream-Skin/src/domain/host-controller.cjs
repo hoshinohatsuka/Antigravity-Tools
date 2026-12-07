@@ -10,7 +10,7 @@ const { buildHostLightCrystalBootstrapScript } = require("../host/light-crystal-
 const { buildHostStartupBootstrapScript } = require("../host/startup-runtime.cjs");
 const { buildHostHorizonOrbBootstrapScript } = require("../host/horizon-orb-runtime.cjs");
 const { buildHostMemeBootstrapScript } = require("../host/host-meme-runtime.cjs");
-const { buildForkSeedPrompt, createGitWorktreeForFork, buildEnhancedCompactPlan } = require("../../../shared/conversation-tools.cjs");
+const { FORK_STRATEGIES, extractForkContext, buildForkSeedV2, createGitWorktreeForFork, buildEnhancedCompactPlan } = require("../../../shared/conversation-tools.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
 
 const COMPANION_ACTIVE_SLOTS = ["composer-dock", "inline-cat", "corner-watermark", "home-stage", "ask-stage", "voice-pack"];
@@ -45,6 +45,7 @@ class HostController {
     this.onRotate = options.onRotate || null;
     this.onHostAction = options.onHostAction || null;
     this.getPromptCards = typeof options.getPromptCards === "function" ? options.getPromptCards : () => [];
+    this.getForkTreeSummaryNodes = typeof options.getForkTreeSummaryNodes === "function" ? options.getForkTreeSummaryNodes : () => [];
     this.getCyberLabs = typeof options.getCyberLabs === "function" ? options.getCyberLabs : () => null;
     this.getHiveActivity = typeof options.getHiveActivity === "function" ? options.getHiveActivity : () => null;
     this.getByokPublicState = typeof options.getByokPublicState === "function" ? options.getByokPublicState : () => ({ hasKey: false });
@@ -563,7 +564,8 @@ class HostController {
       }
 
       const promptCards = this.getPromptCards();
-      const promptSig = JSON.stringify(promptCards);
+      const forkTreeNodes = this.getForkTreeSummaryNodes();
+      const promptSig = JSON.stringify(promptCards) + "|" + JSON.stringify(forkTreeNodes);
       const signature = JSON.stringify(settings) + "|" + promptSig;
       const nextKey = typeof this.loader.activeKey === "function" ? this.loader.activeKey(settings) : "builtin";
       const nextTransKey = typeof this.loader.translationKey === "function" ? this.loader.translationKey(settings) : "off";
@@ -585,6 +587,7 @@ class HostController {
           includeTranslation: !current.themed || nextTransKey !== this.appliedTranslationKey,
           includeCssThemes: !current.themed || nextCssKey !== this.appliedCssThemesKey,
           promptCards,
+          forkTreeNodes,
         };
         const base = useParamsOnly
           ? this.loader.paramsPayload(settings, loadOpts)
@@ -870,29 +873,77 @@ class HostController {
     return { active: true };
   }
 
-  async forkHostConversation({ turns = [], turnIndex = -1, useWorktree = false, repoDir = "", label = "chat", title = "" } = {}) {
-    let sourceTurns = Array.isArray(turns) && turns.length ? turns : [];
-    if (!sourceTurns.length && this.client && !this.client.closed) {
+  async forkHostConversation({
+    turns = [],
+    turnIndex = -1,
+    anchorText = "",
+    strategy = "",
+    useWorktree = false,
+    repoDir = "",
+    label = "chat",
+    title = "",
+    appDataDirs = [],
+    conversationId = "",
+    parentNodeId = "",
+  } = {}) {
+    let domTurns = Array.isArray(turns) && turns.length ? turns : [];
+    if (!domTurns.length && this.client && !this.client.closed) {
       try {
         const res = await this.extractHostConversation();
-        if (res?.ok && Array.isArray(res.turns)) sourceTurns = res.turns;
+        if (res?.ok && Array.isArray(res.turns)) domTurns = res.turns;
       } catch {}
     }
+
+    const effectiveStrategy = FORK_STRATEGIES.includes(strategy)
+      ? strategy
+      : (useWorktree ? "worktree" : "verbatim");
+
+    const ctx = extractForkContext({
+      appDataDirs,
+      conversationId,
+      domTurns,
+      turnIndex: Number.isFinite(Number(turnIndex)) ? Number(turnIndex) : -1,
+      anchorText,
+    });
+
+    if (!ctx.ok) {
+      return { ok: false, error: "当前未采集到对话内容，无法分叉", worktree: null };
+    }
+
     let worktreeRes = null;
-    if (useWorktree && repoDir) {
+    let gitSummary = "";
+    if (effectiveStrategy === "worktree" && repoDir) {
       worktreeRes = createGitWorktreeForFork({ repoDir, label: label || "fork-chat" });
       if (!worktreeRes.ok) {
         return { ok: false, error: worktreeRes.error, worktree: worktreeRes };
       }
+      try {
+        gitSummary = require("node:child_process").execFileSync("git", ["status", "--short"], {
+          cwd: worktreeRes.worktreePath,
+          encoding: "utf8",
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        }).trim();
+      } catch {}
     }
-    const seedRes = buildForkSeedPrompt(sourceTurns, turnIndex, {
+
+    const seedRes = buildForkSeedV2({
+      turns: ctx.turns,
+      forkIndex: ctx.resolvedTurnIndex,
+      strategy: effectiveStrategy,
       title,
+      label: label || worktreeRes?.branchName || "fork",
       branchName: worktreeRes?.branchName || "",
       worktreePath: worktreeRes?.worktreePath || "",
+      gitSummary,
+      touchedFiles: ctx.touchedFiles,
+      parentConversationId: ctx.conversationId || "",
+      source: ctx.source,
     });
     if (!seedRes.ok) {
-      return { ok: false, error: seedRes.error || "当前未采集到对话内容，无法分叉", worktree: worktreeRes };
+      return { ok: false, error: seedRes.error || "生成分叉上下文失败", worktree: worktreeRes };
     }
+
     let hostResult = null;
     if (this.client && !this.client.closed) {
       try {
@@ -903,12 +954,39 @@ class HostController {
         hostResult = { ok: false, reason: String(err?.message || err) };
       }
     }
+
     return {
       ok: true,
       ...seedRes,
+      parentNodeId: typeof parentNodeId === "string" ? parentNodeId : "",
+      parentConversationId: ctx.conversationId || "",
+      turnIndex: ctx.resolvedTurnIndex + 1,
+      totalTurns: ctx.totalTurns,
+      label: label || worktreeRes?.branchName || "分支会话",
+      repoRoot: worktreeRes?.repoRoot || repoDir || "",
       worktree: worktreeRes,
       hostResult,
     };
+  }
+
+  async reseedPromptToHost(seedPrompt) {
+    const text = String(seedPrompt || "").trim();
+    if (!text) return { ok: false, error: "种子提示词为空" };
+    if (!this.client || this.client.closed) {
+      return { ok: false, disconnected: true, reason: "宿主未连接" };
+    }
+    try {
+      const hostResult = await this.client.evaluate(
+        `window.__agyDreamSkinV2?.startNewChatAndSeed?.(${JSON.stringify(text)}) || { ok: false, reason: "no-host-api" }`
+      );
+      return {
+        ok: Boolean(hostResult?.ok),
+        hostResult,
+        reason: hostResult?.reason || "",
+      };
+    } catch (err) {
+      return { ok: false, reason: String(err?.message || err) };
+    }
   }
 
   async injectEnhancedCompactToHost({ turns = [], focusNote = "" } = {}) {

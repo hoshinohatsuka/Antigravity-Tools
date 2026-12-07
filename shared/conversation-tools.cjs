@@ -264,10 +264,28 @@ function parseTranscriptTurns(transcriptPath, options = {}) {
     } else if (obj.type === "PLANNER_RESPONSE") {
       const text = typeof obj.content === "string" ? obj.content.trim() : "";
       const thinking = includeThinking && typeof obj.thinking === "string" ? obj.thinking.trim() : "";
+      const touchedSet = new Set();
+      const extractFileFromArgs = (rawArgs) => {
+        let parsedArgs = rawArgs;
+        if (typeof rawArgs === "string" && rawArgs.trim().startsWith("{")) {
+          try { parsedArgs = JSON.parse(rawArgs); } catch { parsedArgs = null; }
+        }
+        if (parsedArgs && typeof parsedArgs === "object" && !Array.isArray(parsedArgs)) {
+          for (const key of ["Path", "path", "filePath", "TargetFile", "file", "filename", "AbsolutePath"]) {
+            const val = parsedArgs[key];
+            if (typeof val === "string" && val.trim() && val.length <= 260) {
+              touchedSet.add(val.trim());
+            }
+          }
+        }
+      };
       const toolCalls = includeTools && Array.isArray(obj.tool_calls)
         ? obj.tool_calls
             .filter((t) => t && typeof t.name === "string")
-            .map((t) => ({ name: t.name }))
+            .map((t) => {
+              extractFileFromArgs(t.arguments ?? t.args);
+              return { name: t.name };
+            })
         : [];
       if (!text && !thinking && !toolCalls.length) continue;
       const entry = {
@@ -279,6 +297,7 @@ function parseTranscriptTurns(transcriptPath, options = {}) {
       };
       if (thinking) entry.thinking = thinking;
       if (toolCalls.length) entry.toolCalls = toolCalls;
+      if (touchedSet.size) entry.touchedFiles = [...touchedSet].slice(0, 16);
       turns.push(entry);
     }
   }
@@ -637,9 +656,260 @@ function buildEnhancedCompactPlan(turns = [], options = {}) {
   };
 }
 
+const FORK_STRATEGIES = Object.freeze(["verbatim", "compact-checkpoint", "worktree"]);
+
+function resolveTranscriptCandidate({ transcriptPath = "", appDataDirs = [], appDataDir = "", conversationId = "" } = {}) {
+  if (transcriptPath && fs.existsSync(transcriptPath)) {
+    return { conversationId: conversationId || null, filePath: transcriptPath, mtimeMs: fs.statSync(transcriptPath).mtimeMs };
+  }
+  const dirs = [];
+  if (Array.isArray(appDataDirs)) {
+    for (const d of appDataDirs) {
+      if (typeof d === "string" && d.trim()) dirs.push(d.trim());
+    }
+  }
+  if (typeof appDataDir === "string" && appDataDir.trim()) dirs.push(appDataDir.trim());
+  if (!dirs.length) dirs.push(path.join(os.homedir(), ".gemini", "antigravity"));
+
+  const cleanCid = typeof conversationId === "string" && /^[a-zA-Z0-9._-]{1,128}$/.test(conversationId.trim())
+    ? conversationId.trim()
+    : "";
+  if (cleanCid) {
+    for (const base of dirs) {
+      for (const fname of ["transcript_full.jsonl", "transcript.jsonl"]) {
+        const direct = path.join(base, "brain", cleanCid, ".system_generated", "logs", fname);
+        try {
+          const st = fs.statSync(direct);
+          if (st.isFile() && st.size > 0) {
+            return { conversationId: cleanCid, filePath: direct, mtimeMs: st.mtimeMs };
+          }
+        } catch {}
+      }
+    }
+  }
+
+  let best = null;
+  for (const base of dirs) {
+    const found = findActiveTranscriptPath(base);
+    if (found && (!best || found.mtimeMs > best.mtimeMs)) best = found;
+  }
+  return best;
+}
+
+function resolveTurnIndexByAnchor(turns, requestedIndex, anchorText = "") {
+  if (!turns.length) return -1;
+  const anchor = typeof anchorText === "string" ? anchorText.replace(/\s+/g, " ").trim() : "";
+  if (anchor.length >= 12) {
+    const snippet = anchor.slice(0, Math.min(80, anchor.length)).toLowerCase();
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const norm = String(turns[i].text || "").replace(/\s+/g, " ").trim().toLowerCase();
+      if (norm && (norm.includes(snippet) || snippet.includes(norm.slice(0, Math.min(60, norm.length))))) {
+        return i;
+      }
+    }
+  }
+  return Number.isInteger(requestedIndex) && requestedIndex >= 0
+    ? Math.min(requestedIndex, turns.length - 1)
+    : turns.length - 1;
+}
+
+function extractForkContext(options = {}) {
+  const cand = resolveTranscriptCandidate(options);
+  let turns = [];
+  let source = "dom";
+  let conversationId = options.conversationId || null;
+
+  if (cand && cand.filePath) {
+    const parsed = parseTranscriptTurns(cand.filePath, { includeThinking: false, includeTools: true });
+    if (parsed.length) {
+      turns = parsed;
+      source = "transcript";
+      conversationId = cand.conversationId || conversationId;
+    }
+  }
+  if (!turns.length && Array.isArray(options.domTurns) && options.domTurns.length) {
+    turns = normalizeDomTurns(options.domTurns);
+  }
+  if (!turns.length) {
+    return {
+      ok: false,
+      source,
+      conversationId,
+      turns: [],
+      resolvedTurnIndex: -1,
+      totalTurns: 0,
+      touchedFiles: [],
+    };
+  }
+
+  const resolvedTurnIndex = resolveTurnIndexByAnchor(turns, Number(options.turnIndex ?? -1), options.anchorText);
+  const fileSet = new Set();
+  for (let i = 0; i <= resolvedTurnIndex; i++) {
+    const list = turns[i]?.touchedFiles;
+    if (Array.isArray(list)) {
+      for (const f of list) {
+        if (typeof f === "string" && f.trim()) fileSet.add(f.trim());
+        if (fileSet.size >= 32) break;
+      }
+    }
+    if (fileSet.size >= 32) break;
+  }
+
+  return {
+    ok: true,
+    source,
+    conversationId,
+    turns,
+    resolvedTurnIndex,
+    totalTurns: turns.length,
+    touchedFiles: [...fileSet],
+  };
+}
+
+function buildForkSeedV2(options = {}) {
+  const cleanTurns = (Array.isArray(options.turns) ? options.turns : [])
+    .filter((t) => t && typeof t.text === "string" && t.text.trim())
+    .map((t, i) => ({
+      index: i + 1,
+      role: t.role === "user" ? "user" : "assistant",
+      text: t.text.trim(),
+      toolCalls: Array.isArray(t.toolCalls) ? t.toolCalls : [],
+      touchedFiles: Array.isArray(t.touchedFiles) ? t.touchedFiles : [],
+    }));
+
+  if (!cleanTurns.length) {
+    return {
+      ok: false,
+      strategy: FORK_STRATEGIES.includes(options.strategy) ? options.strategy : "verbatim",
+      source: options.source || "dom",
+      seedPrompt: "",
+      turnCount: 0,
+      totalTurns: 0,
+      charCount: 0,
+      estimatedTokens: 0,
+      verbatimTokens: 0,
+      savedTokens: 0,
+      savedPercent: 0,
+      truncated: false,
+      touchedFiles: [],
+      error: "没有可供分叉的对话轮次",
+    };
+  }
+
+  const strategy = FORK_STRATEGIES.includes(options.strategy) ? options.strategy : "verbatim";
+  const source = options.source === "transcript" ? "transcript" : "dom";
+  const forkIndex = Number.isInteger(options.forkIndex) && options.forkIndex >= 0
+    ? Math.min(options.forkIndex, cleanTurns.length - 1)
+    : cleanTurns.length - 1;
+  const slice = cleanTurns.slice(0, forkIndex + 1);
+  const maxChars = Math.min(24000, Math.max(1024, Number(options.maxChars) || 24000));
+
+  const fileSet = new Set(Array.isArray(options.touchedFiles) ? options.touchedFiles.filter((x) => typeof x === "string" && x.trim()) : []);
+  const toolSet = new Set();
+  for (const t of slice) {
+    for (const c of t.toolCalls) {
+      const nm = typeof c === "string" ? c : c?.name;
+      if (nm) toolSet.add(nm);
+    }
+    for (const f of t.touchedFiles) {
+      if (f) fileSet.add(f);
+    }
+  }
+  const touchedFiles = [...fileSet].slice(0, 24);
+  const verbatimRes = buildForkSeedPrompt(slice, slice.length - 1, {
+    title: options.title,
+    branchName: options.branchName,
+    worktreePath: options.worktreePath,
+    maxChars,
+  });
+  const verbatimTokens = verbatimRes.estimatedTokens;
+
+  const buildCompactCheckpointBody = () => {
+    const userRequests = slice.filter((t) => t.role === "user").map((t) => `- [Turn ${t.index}] ${t.text.replace(/\s+/g, " ").slice(0, 240)}`);
+    const assistantPts = slice
+      .filter((t) => t.role === "assistant")
+      .slice(-4)
+      .map((t) => `- [Turn ${t.index}] ${t.text.replace(/\s+/g, " ").slice(0, 220)}`);
+    const exactForkTurn = slice[slice.length - 1];
+    const parts = [
+      `# 🌿 Forked Branch Checkpoint (${options.label || "fork"})`,
+      `- Strategy: compact-checkpoint · Source: ${source}${options.parentConversationId ? ` · Parent: \`${options.parentConversationId}\`` : ""}`,
+      `- Forked At: Turn ${slice.length} of ${cleanTurns.length}`,
+    ];
+    if (options.branchName) parts.push(`- Git Branch: \`${options.branchName}\``);
+    if (options.worktreePath) parts.push(`- Worktree Path: \`${options.worktreePath}\``);
+    if (options.gitSummary) parts.push(`- Workspace Status: ${String(options.gitSummary).replace(/\s+/g, " ").slice(0, 220)}`);
+    parts.push("", "## 1. User Goals & Constraints", ...(userRequests.length ? userRequests.slice(0, 6) : ["- (none)"]), "");
+    parts.push("## 2. Recent Decisions & Progress", ...(assistantPts.length ? assistantPts : ["- (none)"]), "");
+    parts.push(
+      "## 3. Touched Files & Tools",
+      touchedFiles.length ? `- Files: ${touchedFiles.map((f) => `\`${f}\``).join(", ")}` : "- Files: (none extracted)",
+      toolSet.size ? `- Tools used: ${[...toolSet].slice(0, 12).join(", ")}` : "- Tools used: (none)",
+      ""
+    );
+    if (exactForkTurn) {
+      parts.push(`## 4. Exact Fork Point (Turn ${exactForkTurn.index} · ${exactForkTurn.role})`, exactForkTurn.text.slice(0, 1400), "");
+    }
+    parts.push("## 5. Next Action", `Continue from Turn ${slice.length} cleanly without repeating prior exploration.`);
+    return parts.join("\n").slice(0, maxChars);
+  };
+
+  let seedPrompt = "";
+  let truncated = verbatimRes.truncated;
+
+  if (strategy === "compact-checkpoint") {
+    seedPrompt = buildCompactCheckpointBody();
+    truncated = false;
+  } else if (strategy === "worktree") {
+    const wtCard = [
+      "# 🌿 Isolated Git Worktree Branch Handoff",
+      options.branchName ? `- Git Branch: \`${options.branchName}\`` : "- Git Branch: (local workspace)",
+      options.worktreePath ? `- Working Directory: \`${options.worktreePath}\`` : null,
+      options.gitSummary ? `- Initial Status: ${String(options.gitSummary).replace(/\s+/g, " ").slice(0, 220)}` : null,
+      touchedFiles.length ? `- Focus Files: ${touchedFiles.slice(0, 12).map((f) => `\`${f}\``).join(", ")}` : null,
+      "",
+      "Operate exclusively inside the isolated worktree above to avoid disturbing the main branch.",
+      "",
+      "---",
+      "",
+    ].filter((x) => x !== null).join("\n");
+    const body = verbatimRes.charCount > 12000
+      ? buildCompactCheckpointBody()
+      : `${verbatimRes.seedPrompt}${touchedFiles.length ? `\n\n## Touched Files\n${touchedFiles.map((f) => `- \`${f}\``).join("\n")}` : ""}`;
+    seedPrompt = (wtCard + body).slice(0, maxChars);
+  } else {
+    const extraMeta = [
+      options.parentConversationId ? `- Parent Session: \`${options.parentConversationId}\` (source: ${source})` : `- Source: ${source}`,
+      touchedFiles.length ? `- Touched Files: ${touchedFiles.slice(0, 12).map((f) => `\`${f}\``).join(", ")}` : null,
+    ].filter(Boolean).join("\n");
+    seedPrompt = (extraMeta ? `${extraMeta}\n\n${verbatimRes.seedPrompt}` : verbatimRes.seedPrompt).slice(0, maxChars);
+  }
+
+  const estimatedTokens = estimateTokenCount(seedPrompt);
+  const savedTokens = Math.max(0, verbatimTokens - estimatedTokens);
+  const savedPercent = verbatimTokens > 0 ? Math.round((savedTokens / verbatimTokens) * 100) : 0;
+
+  return {
+    ok: true,
+    strategy,
+    source,
+    seedPrompt,
+    turnCount: slice.length,
+    totalTurns: cleanTurns.length,
+    charCount: seedPrompt.length,
+    estimatedTokens,
+    verbatimTokens,
+    savedTokens,
+    savedPercent,
+    truncated,
+    touchedFiles,
+  };
+}
+
 module.exports = {
   VALID_CARD_FOILS,
   DEFAULT_PROMPT_CARDS,
+  FORK_STRATEGIES,
   PromptVault,
   fusePromptCards,
   cleanUserRequestText,
@@ -650,6 +920,8 @@ module.exports = {
   exportConversation,
   estimateTokenCount,
   buildForkSeedPrompt,
+  extractForkContext,
+  buildForkSeedV2,
   createGitWorktreeForFork,
   removeGitWorktree,
   buildEnhancedCompactPlan,

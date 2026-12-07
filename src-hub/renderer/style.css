@@ -1845,3 +1845,77 @@ body[data-hub-mode="pro"] .nav-btn[data-track-dream="1"][aria-selected="true"] {
   color: #111318;
 }
 
+/* Epoch 11: Fork Branch Tree & Worktree Diff Styles */
+.fork-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.fork-tree-node {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft, rgba(255,255,255,0.03));
+  transition: border-color .16s ease, background .16s ease;
+}
+.fork-tree-node.is-archived {
+  opacity: 0.72;
+}
+.fork-tree-node-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fork-tree-node-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+}
+.fork-tree-meta {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+  word-break: break-word;
+}
+.fork-tree-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.fork-tree-diff-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg, rgba(12,14,22,0.55));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+  max-height: 220px;
+  overflow-y: auto;
+}
+html[data-hub-theme="light"] .fork-tree-node {
+  background: #ffffff;
+  border-color: #dde3ee;
+}
+html[data-hub-theme="light"] .fork-tree-diff-box {
+  background: #f6f8fc;
+  border-color: #d6deeb;
+  color: #1c2434;
+}
+
+

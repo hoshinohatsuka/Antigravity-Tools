@@ -650,6 +650,9 @@ class DreamSkinThemeLoader {
         content: String(c.content || ""),
       }));
     }
+    if (Array.isArray(options.forkTreeNodes)) {
+      out.forkTreeNodes = options.forkTreeNodes.slice(0, 30);
+    }
     if (options.includeTranslation === true && transKey !== "off") {
       const trans = buildTranslationPayload(settings.translationLang, settings.translationCustomGlossary || "");
       if (trans) {

@@ -467,13 +467,52 @@ async function installTheme(config){
  .agy-fork-turn-btn {display:inline-flex;align-items:center;gap:4px;margin:4px 0 0 8px;padding:2px 8px;border-radius:999px;border:1px solid rgba(139,92,246,0.36);background:rgba(19,16,32,0.78);color:#ddd6fe;font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;transition:transform 120ms ease,background 120ms ease;}
  .agy-fork-turn-btn:hover {transform:translateY(-1px);background:rgba(109,40,217,0.88);color:#fff;}
  html[data-agy-tools-theme="light"] .agy-fork-turn-btn {background:rgba(245,243,255,0.94);color:#5b21b6;border-color:rgba(124,58,237,0.28);}
+ html[data-agy-workspace-preset="claude-code-desktop"] .agy-fork-turn-btn {background:var(--cc-surface,#30302e);color:var(--cc-ink,#eceae4);border-color:var(--cc-border,#3d3c38);border-radius:7px;}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="claude-code-desktop"] .agy-fork-turn-btn {background:var(--cc-surface,#ffffff);color:var(--cc-ink,#1f1e1d);border-color:var(--cc-border,#e5e4df);}
+ html[data-agy-workspace-preset="claude-code-desktop"] .agy-fork-turn-btn:hover {border-color:var(--cc-accent,#d97757);color:var(--cc-accent,#d97757);}
+ html[data-agy-workspace-preset="linear-cursor-minimal"] .agy-fork-turn-btn {background:var(--lin-surface,#181a20);color:var(--lin-ink,#eaecef);border-color:var(--lin-border,#262934);border-radius:6px;}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="linear-cursor-minimal"] .agy-fork-turn-btn {background:var(--lin-surface,#ffffff);color:var(--lin-ink,#111318);border-color:var(--lin-border,#e2e4ea);}
  #agy-compact-preview-bar {position:fixed;right:14px;top:44px;bottom:auto;z-index:2147482320;display:inline-flex;align-items:center;gap:6px;padding:3px 6px;border-radius:999px;background:rgba(19,16,32,0.9);color:#f3ecff;border:1px solid rgba(167,139,250,0.42);box-shadow:0 8px 22px rgba(0,0,0,0.32);font-size:11px;font-weight:700;}
  html[data-agy-tools-theme="light"] #agy-compact-preview-bar {background:rgba(255,255,255,0.95);color:#3b0764;border-color:rgba(124,58,237,0.3);}
  #agy-compact-preview-bar button {border:none;border-radius:999px;padding:3px 9px;background:rgba(139,92,246,0.85);color:#fff;font-size:11px;font-weight:700;cursor:pointer;}
  html[data-agy-workspace-preset="claude-code-desktop"] #agy-compact-preview-bar {background:var(--cc-surface,#30302e);color:var(--cc-ink,#eceae4);border-color:var(--cc-border,#3d3c38);box-shadow:0 4px 14px rgba(0,0,0,0.16);border-radius:10px;}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="claude-code-desktop"] #agy-compact-preview-bar {background:var(--cc-surface,#ffffff);color:var(--cc-ink,#1f1e1d);border-color:var(--cc-border,#e5e4df);box-shadow:0 4px 14px rgba(31,30,29,0.08);}
  html[data-agy-workspace-preset="claude-code-desktop"] #agy-compact-preview-bar button {background:var(--cc-accent,#d97757);color:#fff;border-radius:7px;}
  html[data-agy-workspace-preset="linear-cursor-minimal"] #agy-compact-preview-bar {background:var(--lin-surface,#181a20);color:var(--lin-ink,#eaecef);border-color:var(--lin-border,#262934);box-shadow:0 4px 14px rgba(0,0,0,0.22);border-radius:8px;}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="linear-cursor-minimal"] #agy-compact-preview-bar {background:var(--lin-surface,#ffffff);color:var(--lin-ink,#111318);border-color:var(--lin-border,#e2e4ea);box-shadow:0 4px 14px rgba(17,19,24,0.08);}
  html[data-agy-workspace-preset="linear-cursor-minimal"] #agy-compact-preview-bar button {background:var(--lin-accent,#5e6ad2);color:#fff;border-radius:6px;}
+ #agy-fork-popover {position:fixed;z-index:2147482360;width:296px;padding:12px;border-radius:12px;border:1px solid rgba(167,139,250,0.42);background:rgba(21,18,34,0.97);color:#f3ecff;box-shadow:0 14px 36px rgba(0,0,0,0.44);font-size:12px;}
+ html[data-agy-tools-theme="light"] #agy-fork-popover {background:#fffdfa;color:#1f1e1d;border-color:rgba(124,58,237,0.28);box-shadow:0 12px 30px rgba(31,30,29,0.16);}
+ html[data-agy-workspace-preset="claude-code-desktop"] #agy-fork-popover {background:var(--cc-surface,#30302e);color:var(--cc-ink,#eceae4);border-color:var(--cc-border,#3d3c38);}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="claude-code-desktop"] #agy-fork-popover {background:var(--cc-surface,#ffffff);color:var(--cc-ink,#1f1e1d);border-color:var(--cc-border,#e5e4df);box-shadow:0 12px 28px rgba(31,30,29,0.12);}
+ html[data-agy-workspace-preset="linear-cursor-minimal"] #agy-fork-popover {background:var(--lin-surface,#181a20);color:var(--lin-ink,#eaecef);border-color:var(--lin-border,#262934);}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="linear-cursor-minimal"] #agy-fork-popover {background:var(--lin-surface,#ffffff);color:var(--lin-ink,#111318);border-color:var(--lin-border,#e2e4ea);box-shadow:0 12px 28px rgba(17,19,24,0.12);}
+ #agy-fork-popover .agy-fp-head {display:flex;align-items:center;justify-content:space-between;font-weight:700;margin-bottom:8px;}
+ #agy-fork-popover .agy-fp-close {border:0;background:transparent;color:inherit;cursor:pointer;font-size:14px;opacity:0.7;}
+ #agy-fork-popover .agy-fp-input {width:100%;box-sizing:border-box;padding:6px 8px;border-radius:7px;border:1px solid rgba(128,128,128,0.32);background:rgba(128,128,128,0.1);color:inherit;font-size:11.5px;margin-bottom:8px;}
+ #agy-fork-popover .agy-fp-strats {display:flex;flex-direction:column;gap:5px;margin-bottom:9px;}
+ #agy-fork-popover .agy-fp-strat {text-align:left;padding:6px 9px;border-radius:8px;border:1px solid rgba(128,128,128,0.24);background:transparent;color:inherit;font-size:11.5px;cursor:pointer;}
+ #agy-fork-popover .agy-fp-strat[aria-pressed="true"] {border-color:var(--agy-ui-accent,#a78bfa);background:rgba(139,92,246,0.2);}
+ html[data-agy-workspace-preset="claude-code-desktop"] #agy-fork-popover .agy-fp-strat[aria-pressed="true"] {border-color:var(--cc-accent,#d97757);background:rgba(217,119,87,0.16);}
+ html[data-agy-workspace-preset="linear-cursor-minimal"] #agy-fork-popover .agy-fp-strat[aria-pressed="true"] {border-color:var(--lin-accent,#5e6ad2);background:rgba(94,106,210,0.18);}
+ #agy-fork-popover .agy-fp-submit {width:100%;padding:7px 10px;border:0;border-radius:8px;background:var(--agy-ui-accent,#8b5cf6);color:#fff;font-size:12px;font-weight:700;cursor:pointer;}
+ html[data-agy-workspace-preset="claude-code-desktop"] #agy-fork-popover .agy-fp-submit {background:var(--cc-accent,#d97757);}
+ html[data-agy-workspace-preset="linear-cursor-minimal"] #agy-fork-popover .agy-fp-submit {background:var(--lin-accent,#5e6ad2);}
+ #agy-fork-tree-toggle {position:fixed;right:14px;top:80px;z-index:2147482315;padding:4px 10px;border-radius:999px;border:1px solid rgba(167,139,250,0.42);background:rgba(19,16,32,0.9);color:#ddd6fe;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.28);}
+ html[data-agy-tools-theme="light"] #agy-fork-tree-toggle {background:rgba(255,255,255,0.95);color:#5b21b6;border-color:rgba(124,58,237,0.28);}
+ html[data-agy-workspace-preset="claude-code-desktop"] #agy-fork-tree-toggle {background:var(--cc-surface,#30302e);color:var(--cc-ink,#eceae4);border-color:var(--cc-border,#3d3c38);border-radius:9px;}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="claude-code-desktop"] #agy-fork-tree-toggle {background:var(--cc-surface,#ffffff);color:var(--cc-ink,#1f1e1d);border-color:var(--cc-border,#e5e4df);box-shadow:0 4px 12px rgba(31,30,29,0.08);}
+ html[data-agy-workspace-preset="linear-cursor-minimal"] #agy-fork-tree-toggle {background:var(--lin-surface,#181a20);color:var(--lin-ink,#eaecef);border-color:var(--lin-border,#262934);border-radius:7px;}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="linear-cursor-minimal"] #agy-fork-tree-toggle {background:var(--lin-surface,#ffffff);color:var(--lin-ink,#111318);border-color:var(--lin-border,#e2e4ea);box-shadow:0 4px 12px rgba(17,19,24,0.08);}
+ #agy-fork-tree-drawer {position:fixed;right:14px;top:114px;width:316px;max-height:430px;overflow-y:auto;z-index:2147482340;padding:10px;border-radius:12px;border:1px solid rgba(167,139,250,0.38);background:rgba(20,17,32,0.96);color:#f3ecff;box-shadow:0 16px 38px rgba(0,0,0,0.44);font-size:11.5px;}
+ html[data-agy-tools-theme="light"] #agy-fork-tree-drawer {background:#fffdfa;color:#1f1e1d;border-color:rgba(124,58,237,0.26);box-shadow:0 12px 30px rgba(31,30,29,0.16);}
+ html[data-agy-workspace-preset="claude-code-desktop"] #agy-fork-tree-drawer {background:var(--cc-surface,#30302e);color:var(--cc-ink,#eceae4);border-color:var(--cc-border,#3d3c38);}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="claude-code-desktop"] #agy-fork-tree-drawer {background:var(--cc-surface,#ffffff);color:var(--cc-ink,#1f1e1d);border-color:var(--cc-border,#e5e4df);box-shadow:0 12px 30px rgba(31,30,29,0.12);}
+ html[data-agy-workspace-preset="linear-cursor-minimal"] #agy-fork-tree-drawer {background:var(--lin-surface,#181a20);color:var(--lin-ink,#eaecef);border-color:var(--lin-border,#262934);}
+ html[data-agy-tools-theme="light"][data-agy-workspace-preset="linear-cursor-minimal"] #agy-fork-tree-drawer {background:var(--lin-surface,#ffffff);color:var(--lin-ink,#111318);border-color:var(--lin-border,#e2e4ea);box-shadow:0 12px 30px rgba(17,19,24,0.12);}
+ #agy-fork-tree-drawer .agy-ft-node {padding:7px 8px;border-radius:8px;border:1px solid rgba(128,128,128,0.22);margin-top:6px;background:rgba(128,128,128,0.06);}
+ #agy-fork-tree-drawer .agy-ft-actions {display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;}
+ #agy-fork-tree-drawer .agy-ft-btn {padding:2px 6px;border-radius:6px;border:1px solid rgba(128,128,128,0.28);background:transparent;color:inherit;font-size:10.5px;cursor:pointer;}
  `;
 
  const protect=".monaco-editor,.cm-editor,.xterm,.integrated-terminal,textarea,pre,code,[contenteditable=true],[role=dialog],[role=menu],[role=listbox],[role=article],.prose,.markdown-body";
@@ -1072,7 +1111,167 @@ async function installTheme(config){
   const ins=insertPrompt(text,{mode:"replace"});
   return{ok:Boolean(ins?.ok),charCount:text.length,insertResult:ins};
  }
+ let forkDrawerOpen=false;
+ let forkKeyHandler=null;
+ function closeForkPopover(){
+  const p=getByIdSafe("agy-fork-popover");
+  if(p)p.remove();
+  if(forkKeyHandler&&typeof document.removeEventListener==="function"){
+   document.removeEventListener("keydown",forkKeyHandler);
+  }
+  forkKeyHandler=null;
+ }
+ function openForkPopover(btnEl,turnObj){
+  closeForkPopover();
+  const pop=document.createElement("div");
+  pop.id="agy-fork-popover";
+  pop.setAttribute("data-agy-tools-ui","1");
+  let selectedStrategy=config.forkChatWorktreeDefault?"worktree":"verbatim";
+
+  const head=document.createElement("div");
+  head.className="agy-fp-head";
+  const title=document.createElement("span");
+  title.textContent="🌿 分叉至此 · Turn "+turnObj.index;
+  const closeBtn=document.createElement("button");
+  closeBtn.type="button";
+  closeBtn.className="agy-fp-close";
+  closeBtn.textContent="✕";
+  closeBtn.addEventListener("click",(e)=>{e.stopPropagation();closeForkPopover();});
+  head.append(title,closeBtn);
+
+  const labelInput=document.createElement("input");
+  labelInput.id="agy-fork-label-input";
+  labelInput.className="agy-fp-input";
+  labelInput.type="text";
+  labelInput.placeholder="分支名称（可选，如：auth-fix）";
+
+  const stratsWrap=document.createElement("div");
+  stratsWrap.className="agy-fp-strats";
+  const stratButtons=[];
+  const choices=[
+   ["verbatim","📄 原样继承 (完整日志 + 修改文件)"],
+   ["compact-checkpoint","⚗️ 省流检查点 (高密度摘要)"],
+   ["worktree","🌿 Git Worktree 隔离工作区分支"],
+  ];
+  for(const [sid,lbl] of choices){
+   const sb=document.createElement("button");
+   sb.type="button";
+   sb.className="agy-fp-strat";
+   sb.setAttribute("data-agy-fork-strat",sid);
+   sb.setAttribute("aria-pressed",String(sid===selectedStrategy));
+   sb.textContent=lbl;
+   sb.addEventListener("click",(e)=>{
+    e.stopPropagation();
+    selectedStrategy=sid;
+    for(const other of stratButtons)other.setAttribute("aria-pressed",String(other.getAttribute("data-agy-fork-strat")===selectedStrategy));
+   });
+   stratButtons.push(sb);
+   stratsWrap.appendChild(sb);
+  }
+
+  const confirmBtn=document.createElement("button");
+  confirmBtn.id="agy-fork-confirm-btn";
+  confirmBtn.type="button";
+  confirmBtn.className="agy-fp-submit";
+  confirmBtn.textContent="创建分支会话 →";
+  confirmBtn.addEventListener("click",(e)=>{
+   e.stopPropagation();
+   const all=extractConversation();
+   const anchorText=String(turnObj.preview||turnObj.text||"").slice(0,120);
+   const label=String(labelInput.value||"").trim()||("turn-"+turnObj.index);
+   emitHostAction({type:"fork-chat",turnIndex:Math.max(0,turnObj.index-1),anchorText,turns:all,strategy:selectedStrategy,label,useWorktree:selectedStrategy==="worktree"});
+   closeForkPopover();
+  });
+
+  pop.append(head,labelInput,stratsWrap,confirmBtn);
+  const r=btnEl.getBoundingClientRect?btnEl.getBoundingClientRect():{left:80,top:80,bottom:110};
+  const px=Math.max(12,Math.min(Math.max(12,(innerWidth||1200)-312),Math.round(r.left||80)));
+  const py=Math.max(12,Math.min(Math.max(12,(innerHeight||760)-260),Math.round((r.bottom||r.top||80)+6)));
+  pop.style.left=px+"px";
+  pop.style.top=py+"px";
+  document.body?.appendChild(pop);
+
+  forkKeyHandler=(ev)=>{if(ev.key==="Escape")closeForkPopover();};
+  if(typeof document.addEventListener==="function")document.addEventListener("keydown",forkKeyHandler);
+ }
+ function renderForkTreeDrawer(){
+  const existing=getByIdSafe("agy-fork-tree-drawer");
+  if(!forkDrawerOpen||config.skinEnabled===false||config.forkChatEnabled!==true){
+   if(existing)existing.remove();
+   return;
+  }
+  const drawer=existing||document.createElement("div");
+  drawer.id="agy-fork-tree-drawer";
+  drawer.setAttribute("data-agy-tools-ui","1");
+  drawer.textContent="";
+  const head=document.createElement("div");
+  head.style.display="flex";head.style.justifyContent="space-between";head.style.alignItems="center";head.style.fontWeight="700";
+  const hTitle=document.createElement("span");
+  const nodes=Array.isArray(config.forkTreeNodes)?config.forkTreeNodes:[];
+  hTitle.textContent="🌿 分支树与 Worktree ("+nodes.length+")";
+  const closeB=document.createElement("button");
+  closeB.type="button";closeB.textContent="✕";closeB.style.border="0";closeB.style.background="transparent";closeB.style.color="inherit";closeB.style.cursor="pointer";
+  closeB.addEventListener("click",()=>{forkDrawerOpen=false;drawer.remove();});
+  head.append(hTitle,closeB);
+  drawer.appendChild(head);
+
+  if(!nodes.length){
+   const empty=document.createElement("div");
+   empty.style.opacity="0.72";empty.style.marginTop="8px";
+   empty.textContent="暂无分叉记录：点击任意回答旁的「🌿 分叉至此」可创建分支会话。";
+   drawer.appendChild(empty);
+  }else{
+   for(const n of nodes.slice(0,20)){
+    const row=document.createElement("div");
+    row.className="agy-ft-node";
+    if(n.parentNodeId)row.style.marginLeft="12px";
+    const t=document.createElement("div");
+    t.style.fontWeight="700";
+    t.textContent=(n.parentNodeId?"└─ ":"• ")+(n.label||"分支")+" · Turn "+(n.turnIndex||"-");
+    const sub=document.createElement("div");
+    sub.style.opacity="0.76";sub.style.fontSize="10.5px";
+    sub.textContent=(n.strategy||"verbatim")+(n.branchName?" · 🌿 "+n.branchName:"")+(n.status==="archived"?" · 已归档":"");
+    const acts=document.createElement("div");
+    acts.className="agy-ft-actions";
+    const btns=[["copy","📋 复制"],["reseed","♻ 填入"]];
+    if(n.worktreePath)btns.push(["open","📁 目录"],["cleanup","🧹 清理"]);
+    for(const [act,txt] of btns){
+     const b=document.createElement("button");
+     b.type="button";b.className="agy-ft-btn";b.textContent=txt;
+     b.addEventListener("click",(e)=>{e.stopPropagation();emitHostAction({type:"fork-tree-action",action:act,nodeId:n.id});});
+     acts.appendChild(b);
+    }
+    row.append(t,sub,acts);
+    drawer.appendChild(row);
+   }
+  }
+  if(!existing)document.body?.appendChild(drawer);
+ }
+ function syncForkTreeUi(){
+  const existingToggle=getByIdSafe("agy-fork-tree-toggle");
+  if(config.skinEnabled===false||config.forkChatEnabled!==true){
+   if(existingToggle)existingToggle.remove();
+   forkDrawerOpen=false;
+   getByIdSafe("agy-fork-tree-drawer")?.remove?.();
+   return;
+  }
+  const nodes=Array.isArray(config.forkTreeNodes)?config.forkTreeNodes:[];
+  const toggle=existingToggle||document.createElement("button");
+  toggle.id="agy-fork-tree-toggle";
+  toggle.type="button";
+  toggle.setAttribute("data-agy-tools-ui","1");
+  toggle.textContent="🌿 分支树 ("+nodes.length+")";
+  if(!existingToggle){
+   toggle.addEventListener("click",(e)=>{e.stopPropagation();forkDrawerOpen=!forkDrawerOpen;renderForkTreeDrawer();});
+   document.body?.appendChild(toggle);
+  }
+  if(forkDrawerOpen)renderForkTreeDrawer();
+ }
  function removeForkChatButtons(){
+  closeForkPopover();
+  forkDrawerOpen=false;
+  getByIdSafe("agy-fork-tree-toggle")?.remove?.();
+  getByIdSafe("agy-fork-tree-drawer")?.remove?.();
   for(const b of qAllSafe(document,".agy-fork-turn-btn"))b.remove();
   for(const el of qAllSafe(document,"[data-agy-fork-bound]"))el.removeAttribute("data-agy-fork-bound");
  }
@@ -1081,6 +1280,7 @@ async function installTheme(config){
    removeForkChatButtons();
    return;
   }
+  syncForkTreeUi();
   const turns=collectTurnNodes(scopeRoot||(typeof document.querySelector==="function"?document.querySelector(".agy-sheet"):null)||root);
   for(const t of turns){
    const box=t.el;
@@ -1094,8 +1294,7 @@ async function installTheme(config){
    btn.title="Fork Chat from Turn "+t.index;
    btn.addEventListener("click",(e)=>{
     e.stopPropagation();
-    const all=extractConversation();
-    emitHostAction({type:"fork-chat",turnIndex:Math.max(0,t.index-1),turns:all,useWorktree:Boolean(config.forkChatWorktreeDefault)});
+    openForkPopover(btn,t);
    });
    box.append(btn);
   }
@@ -2997,6 +3196,7 @@ async function installTheme(config){
    syncCodeBlockFold(area.scope);
    syncWillowShortModelPill();
    syncForkChatButtons(area.scope);
+   syncForkTreeUi();
    syncEnhancedCompact();
    syncWorkspacePresetDom(area.scope);
    applyTranslations(transChanged);
@@ -3141,8 +3341,11 @@ async function installTheme(config){
  if(typeof document.addEventListener==="function"){
   document.addEventListener("visibilitychange",onVisibilityChange);
   docPopClickHandler=ev=>{
-   if(!composerPopOpen)return;
    const t=ev?.target;
+   if(getByIdSafe("agy-fork-popover")&&!(t&&t.closest?.("#agy-fork-popover,.agy-fork-turn-btn"))){
+    closeForkPopover();
+   }
+   if(!composerPopOpen)return;
    if(t&&(t.id==="agy-tools-composer-btn"||t.closest?.("#agy-tools-composer-pop,#agy-tools-composer-btn")))return;
    composerPopOpen=false;pendingPopConflict=null;
    const pop=document.getElementById?document.getElementById("agy-tools-composer-pop"):[...document.body.children].find(c=>c.id==="agy-tools-composer-pop");

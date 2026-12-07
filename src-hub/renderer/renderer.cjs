@@ -27,6 +27,7 @@
   let perfAsarBoxesInitialized = false;
   let lastHiveProgressSig = '';
   let lastSchedTasksSig = '';
+  let lastForkTreeSig = '';
   let lastWorkspacePresetsSig = '';
   let selectedTriviewRole = 'neon';
   let previewAtmoRaf = 0;
@@ -1878,6 +1879,7 @@
     renderEpoch4System(data);
     renderEpoch5System(data);
     renderScheduledTasks(data);
+    renderForkTree(data);
     renderOnboardingCard(data.onboarding);
   }
 
@@ -1890,6 +1892,10 @@
 
     if ($('preset-active-badge')) {
       $('preset-active-badge').textContent = activeObj ? activeObj.name : '自定义配置';
+    }
+    if ($('preset-fork-tree-count')) {
+      const activeBranches = Number(data?.forkTree?.activeCount || 0);
+      $('preset-fork-tree-count').textContent = `${activeBranches} 条活跃分支`;
     }
     if ($('preset-restore-btn')) {
       $('preset-restore-btn').hidden = !hasSnapshot;
@@ -2318,6 +2324,218 @@
       }
 
       card.append(head, promptEl, metaEl);
+      listEl.appendChild(card);
+    }
+  }
+
+  function renderForkTree(data) {
+    const ft = data?.forkTree;
+    if (!ft) return;
+    const badge = $('fork-tree-badge');
+    if (badge) {
+      const wtNote = ft.worktreeCount > 0 ? ` · ${ft.worktreeCount} Worktree` : '';
+      badge.textContent = `${ft.activeCount || 0} 活跃 / ${ft.totalCount || 0} 总计${wtNote}`;
+      badge.className = 'badge' + (ft.activeCount > 0 ? ' vid' : '');
+    }
+    const listEl = $('fork-tree-list');
+    if (!listEl) return;
+    const nodes = Array.isArray(ft.nodes) ? ft.nodes : [];
+    const sig = JSON.stringify(nodes.map((n) => [
+      n.id, n.parentNodeId, n.label, n.strategy, n.source,
+      n.turnIndex, n.totalTurns, n.branchName, n.worktreePath,
+      n.worktreeExists, n.status, n.savedPercent, n.estimatedTokens,
+    ]));
+    if (sig === lastForkTreeSig) return;
+    lastForkTreeSig = sig;
+
+    const diffBox = $('fork-tree-diff-box');
+    listEl.textContent = '';
+    if (!nodes.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = '暂无分叉记录；可在上方选择策略点击「立即分叉当前对话」，或在宿主回答旁点击「🌿 分叉至此」。';
+      listEl.appendChild(empty);
+      if (diffBox) {
+        diffBox.hidden = true;
+        diffBox.textContent = '';
+        delete diffBox.dataset.nodeId;
+      }
+      return;
+    }
+
+    const flatRows = [];
+    const visited = new Set();
+    function walkRoots(items, depth) {
+      if (!Array.isArray(items)) return;
+      for (const item of items) {
+        if (!item || visited.has(item.id)) continue;
+        visited.add(item.id);
+        flatRows.push({ node: item, depth });
+        if (Array.isArray(item.children) && item.children.length) {
+          walkRoots(item.children, depth + 1);
+        }
+      }
+    }
+    walkRoots(ft.roots, 0);
+    for (const item of nodes) {
+      if (!visited.has(item.id)) {
+        visited.add(item.id);
+        flatRows.push({ node: item, depth: 0 });
+      }
+    }
+
+    const strategyLabels = {
+      verbatim: '原样继承',
+      'compact-checkpoint': '省流检查点',
+      worktree: 'Git Worktree',
+    };
+
+    for (const { node, depth } of flatRows) {
+      const card = document.createElement('div');
+      card.className = 'fork-tree-node' + (node.status === 'archived' ? ' is-archived' : '');
+      card.dataset.forkNodeId = node.id;
+      if (depth > 0) {
+        card.style.marginLeft = Math.min(depth, 4) * 18 + 'px';
+      }
+
+      const head = document.createElement('div');
+      head.className = 'fork-tree-node-head';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'fork-tree-node-title';
+      titleWrap.textContent = `${depth > 0 ? '↳ ' : '🌿 '}${node.label || '分支会话'}`;
+
+      const badgeRow = document.createElement('div');
+      badgeRow.className = 'row';
+      badgeRow.style.gap = '6px';
+
+      const stratBadge = document.createElement('span');
+      stratBadge.className = 'badge' + (node.strategy === 'worktree' ? ' vid' : '');
+      const saveTag = node.savedPercent > 0 ? ` -${node.savedPercent}%` : '';
+      stratBadge.textContent = (strategyLabels[node.strategy] || node.strategy || '原样继承') + saveTag;
+      badgeRow.appendChild(stratBadge);
+
+      if (node.status === 'archived') {
+        const archBadge = document.createElement('span');
+        archBadge.className = 'badge';
+        archBadge.textContent = '已归档';
+        badgeRow.appendChild(archBadge);
+      }
+
+      head.append(titleWrap, badgeRow);
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'fork-tree-meta';
+      const parts = [
+        node.source === 'transcript' ? 'Transcript 无损' : 'DOM 回退',
+        `第 ${node.turnIndex || 0}/${node.totalTurns || 0} 轮`,
+        `~${node.estimatedTokens || 0} tokens`,
+      ];
+      if (node.branchName) parts.push(`分支 ${node.branchName}`);
+      if (Array.isArray(node.touchedFiles) && node.touchedFiles.length) {
+        parts.push(`关联 ${node.touchedFiles.length} 个文件`);
+      }
+      metaEl.textContent = parts.join(' · ');
+
+      const actions = document.createElement('div');
+      actions.className = 'fork-tree-actions';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn-sm';
+      copyBtn.textContent = '📋 复制';
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard?.writeText(node.seedPrompt || '');
+          toast(`已复制分支「${node.label}」上下文`);
+        } catch {
+          toast('剪贴板写入失败');
+        }
+      };
+
+      const reseedBtn = document.createElement('button');
+      reseedBtn.type = 'button';
+      reseedBtn.className = 'btn-sm';
+      reseedBtn.textContent = '♻ 重新填入';
+      reseedBtn.onclick = async () => {
+        const res = await api.reseedForkNode(node.id);
+        if (res) applyState(res);
+        const r = res?.forkTreeResult;
+        if (r?.ok) {
+          toast(r.method === 'host'
+            ? `已重新注入分支「${node.label}」到宿主新对话`
+            : `宿主离线，已将「${node.label}」复制到剪贴板`);
+        } else {
+          toast(r?.error || '重新填入失败');
+        }
+      };
+
+      actions.append(copyBtn, reseedBtn);
+
+      if (node.worktreePath && node.worktreeExists) {
+        const diffBtn = document.createElement('button');
+        diffBtn.type = 'button';
+        diffBtn.className = 'btn-sm';
+        diffBtn.textContent = '🔍 查看 Diff';
+        diffBtn.onclick = async () => {
+          const res = await api.previewForkDiff(node.id);
+          if (res) applyState(res);
+          const r = res?.forkTreeResult;
+          if (r?.ok && diffBox) {
+            diffBox.dataset.nodeId = node.id;
+            diffBox.textContent = `[${r.branchName || node.branchName}] ${r.worktreePath}\n${r.statusShort}\n\n${r.diffStat}`;
+            diffBox.hidden = false;
+            toast(`已加载「${node.label}」只读 Diff 预览`);
+          } else {
+            toast(r?.error || '查看 Diff 失败');
+          }
+        };
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'btn-sm';
+        openBtn.textContent = '📁 打开目录';
+        openBtn.onclick = async () => {
+          const res = await api.openForkWorktree(node.id);
+          if (res) applyState(res);
+          toast(res?.forkTreeResult?.ok ? `已打开目录：${node.worktreePath}` : (res?.forkTreeResult?.error || '打开目录失败'));
+        };
+
+        const cleanBtn = document.createElement('button');
+        cleanBtn.type = 'button';
+        cleanBtn.className = 'btn-sm';
+        cleanBtn.textContent = '🧹 清理 Worktree';
+        cleanBtn.onclick = async () => {
+          const res = await api.cleanupForkWorktree(node.id, {});
+          if (res) applyState(res);
+          if (res?.forkTreeResult?.ok && diffBox && diffBox.dataset.nodeId === node.id) {
+            diffBox.hidden = true;
+            diffBox.textContent = '';
+            delete diffBox.dataset.nodeId;
+          }
+          toast(res?.forkTreeResult?.ok ? `已归档并清理 Worktree：${node.branchName || node.label}` : (res?.forkTreeResult?.error || '清理失败'));
+        };
+
+        actions.append(diffBtn, openBtn, cleanBtn);
+      }
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-sm';
+      delBtn.textContent = '🗑 删除';
+      delBtn.onclick = async () => {
+        const res = await api.deleteForkNode(node.id);
+        if (res) applyState(res);
+        if (res?.forkTreeResult?.ok && diffBox && diffBox.dataset.nodeId === node.id) {
+          diffBox.hidden = true;
+          diffBox.textContent = '';
+          delete diffBox.dataset.nodeId;
+        }
+        toast(res?.forkTreeResult?.ok ? `已删除分支记录「${node.label}」` : (res?.forkTreeResult?.error || '删除失败'));
+      };
+
+      actions.appendChild(delBtn);
+      card.append(head, metaEl, actions);
       listEl.appendChild(card);
     }
   }
@@ -2762,6 +2980,10 @@
   if ($('enhance-fork-worktree')) {
     $('enhance-fork-worktree').onchange = async (e) => {
       applyState(await api.saveSkin({ forkChatWorktreeDefault: e.target.checked }));
+      if ($('enhance-fork-strategy')) {
+        if (e.target.checked) $('enhance-fork-strategy').value = 'worktree';
+        else if ($('enhance-fork-strategy').value === 'worktree') $('enhance-fork-strategy').value = 'verbatim';
+      }
       toast(e.target.checked ? '分叉编程对话时将默认创建隔离 Git Worktree' : '分叉对话将不再默认新建 Git Worktree');
     };
   }
@@ -2773,14 +2995,24 @@
   }
   if ($('enhance-fork-now-btn')) {
     $('enhance-fork-now-btn').onclick = async () => {
-      const useWorktree = Boolean($('enhance-fork-worktree')?.checked);
-      const res = await api.forkChat({ useWorktree });
+      const strategyEl = $('enhance-fork-strategy');
+      const labelEl = $('enhance-fork-label');
+      const noteEl = $('enhance-fork-result-note');
+      const strategy = strategyEl?.value || ($('enhance-fork-worktree')?.checked ? 'worktree' : 'verbatim');
+      const label = labelEl?.value?.trim() || '';
+      const res = await api.forkChat({ strategy, useWorktree: strategy === 'worktree', label });
       if (res) applyState(res);
       const fr = res?.forkResult;
       if (fr?.ok) {
+        const srcText = fr.source === 'transcript' ? 'Transcript 无损' : 'DOM 回退';
+        const saveText = fr.savedPercent > 0 ? ` · 省流 ${fr.savedPercent}%` : '';
         const wtNote = fr.worktree?.branchName ? ` · Worktree: ${fr.worktree.branchName}` : '';
-        toast(`已分叉当前对话 (${fr.turnCount || 0} 轮)${wtNote}`);
+        if (noteEl) {
+          noteEl.textContent = `已创建分支「${fr.label || label || '分支会话'}」（${fr.strategy || strategy} · ${srcText} · ${fr.turnIndex || fr.turnCount || 0}/${fr.totalTurns || fr.turnCount || 0} 轮 · ~${fr.estimatedTokens || 0} tokens${saveText}${wtNote}）`;
+        }
+        toast(`已分叉当前对话 (${fr.turnIndex || fr.turnCount || 0} 轮)${wtNote}`);
       } else {
+        if (noteEl) noteEl.textContent = fr?.error || '未检测到可分叉的活跃对话，请先在 Antigravity 中至少发起 1 轮对话。';
         toast(fr?.error || '未检测到可分叉的活跃对话');
       }
     };
