@@ -728,9 +728,9 @@ test("E11-5: host theme.cjs renders Fork popover & Branch Tree drawer and remove
   assert.equal(doc.querySelectorAll(".agy-fork-turn-btn").length, 0);
 });
 
-test("E11-6: static redlines, 0.7.0 lock, preload safety, and zero forbidden APIs", () => {
+test("E11-6: static redlines, 0.7.1 lock, preload safety, and zero forbidden APIs", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.7.0");
+  assert.equal(pkg.version, "0.7.1");
 
   const preloadSrc = fs.readFileSync(path.join(ROOT, "src-hub", "preload.cjs"), "utf8");
   const reqMatches = [...preloadSrc.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1]);

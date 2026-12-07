@@ -542,9 +542,9 @@ test("E10-5: host runtime theme.cjs tags Claude Code / Linear structural roles a
   assert.equal(doc.getElementById("agy-cc-sidebar-topbar"), null);
 });
 
-test("E10-6: preload sandbox safety, 0.7.0 lock, verify-installers tab count & static redlines", () => {
+test("E10-6: preload sandbox safety, 0.7.1 lock, verify-installers tab count & static redlines", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.7.0");
+  assert.equal(pkg.version, "0.7.1");
 
   const preloadSrc = fs.readFileSync(path.join(ROOT, "src-hub", "preload.cjs"), "utf8");
   const reqMatches = [...preloadSrc.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1]);

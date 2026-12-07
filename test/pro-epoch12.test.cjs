@@ -528,7 +528,7 @@ test("E12-4: pro-workbench-runtime.cjs renders statusline, opens Alt+K / Ctrl+Sh
   assert.equal(doc.getElementById("agy-cmd-palette"), null);
 });
 
-test("E12-5: v0.7.0 version synchronization across all 6 manifests, C# installer, Hub UI & CHANGELOG", () => {
+test("E12-5: v0.7.1 version synchronization across all 6 manifests, C# installer, Hub UI & CHANGELOG", () => {
   const pkgPaths = [
     "package.json",
     "Antigravity-Cat-Widget/package.json",
@@ -539,18 +539,18 @@ test("E12-5: v0.7.0 version synchronization across all 6 manifests, C# installer
   ];
   for (const rel of pkgPaths) {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"));
-    assert.equal(pkg.version, "0.7.0", `${rel} version must be 0.7.0`);
+    assert.equal(pkg.version, "0.7.1", `${rel} version must be 0.7.1`);
   }
 
   const startupCs = fs.readFileSync(path.join(ROOT, "tools", "installer", "StartupSettings.cs"), "utf8");
-  assert.ok(startupCs.includes('"0.7.0"'));
+  assert.ok(startupCs.includes('"0.7.1"'));
 
   const indexHtml = fs.readFileSync(path.join(ROOT, "src-hub", "renderer", "index.html"), "utf8");
-  assert.ok(indexHtml.includes('id="version-badge">v0.7.0</span>'));
-  assert.ok(indexHtml.includes('id="updater-current-ver">v0.7.0</strong>'));
+  assert.ok(indexHtml.includes('id="version-badge">v0.7.1</span>'));
+  assert.ok(indexHtml.includes('id="updater-current-ver">v0.7.1</strong>'));
 
   const changelog = fs.readFileSync(path.join(ROOT, "CHANGELOG.md"), "utf8");
-  assert.ok(changelog.includes("## 0.7.0"));
+  assert.ok(changelog.includes("## 0.7.1"));
 });
 
 test("E12-6: static redlines across all Epoch 12 files & preload sandbox isolation", () => {

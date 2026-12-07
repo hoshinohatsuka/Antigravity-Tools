@@ -223,7 +223,7 @@ function createMobileConnectManager(options = {}) {
 
   const mobileBridge = options.mobileBridge || null;
   const allowEphemeralPort = Boolean(options.allowEphemeralPort);
-  const getServerVersion = typeof options.getServerVersion === 'function' ? options.getServerVersion : () => '0.7.0';
+  const getServerVersion = typeof options.getServerVersion === 'function' ? options.getServerVersion : () => '0.7.1';
   const getNetworkInterfaces = typeof options.getNetworkInterfaces === 'function' ? options.getNetworkInterfaces : os.networkInterfaces;
   const execFileAsync = typeof options.execFileAsync === 'function' ? options.execFileAsync : execFileAsyncDefault;
   const spawnFn = typeof options.spawnFn === 'function' ? options.spawnFn : spawnChild;
