@@ -533,6 +533,9 @@ class DreamSkinThemeLoader {
       hiveNightLampEnabled: Boolean(settings.hiveNightLampEnabled),
       hiveCodeFoldEnabled: Boolean(settings.hiveCodeFoldEnabled),
       willowShortModelPillEnabled: Boolean(settings.willowShortModelPillEnabled),
+      forkChatEnabled: Boolean(settings.forkChatEnabled),
+      forkChatWorktreeDefault: Boolean(settings.forkChatWorktreeDefault),
+      enhancedCompactEnabled: Boolean(settings.enhancedCompactEnabled),
       compiledPresetsCss,
       willowMaxWidthEnabled: Boolean(settings.willowMaxWidthEnabled),
       willowMaxWidthPx: Math.max(640, Math.min(1800, Math.round(Number(settings.willowMaxWidthPx || 920)))),
@@ -603,6 +606,16 @@ class DreamSkinThemeLoader {
           voiceVolume: Math.max(0, Math.min(100, Math.round(Number(settings.hiveVoiceVolume ?? 75)))),
           voiceMuted: Boolean(settings.hiveVoiceMuted),
           sfxMuted: Boolean(settings.hiveSfxMuted),
+          memeEnabled: Boolean(settings.hiveMemeEnabled),
+          horizonOrbEnabled: Boolean(settings.horizonOrbEnabled),
+          horizonOrbPalette: typeof settings.horizonOrbPalette === "string" && /^[a-z0-9-]{2,32}$/.test(settings.horizonOrbPalette.trim())
+            ? settings.horizonOrbPalette.trim()
+            : "default",
+          horizonOrbAudioEnabled: settings.horizonOrbAudioEnabled !== false,
+          horizonOrbByokEnabled: Boolean(settings.horizonOrbByokEnabled),
+          horizonOrbByokVoice: ["Puck", "Charon", "Kore", "Fenrir", "Aoede"].includes(settings.horizonOrbByokVoice)
+            ? settings.horizonOrbByokVoice
+            : "Puck",
           performanceGuardEnabled: Boolean(settings.performanceGuardEnabled),
           zeroBlur,
           widgetSlots,

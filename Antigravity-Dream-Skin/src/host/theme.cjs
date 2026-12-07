@@ -463,6 +463,12 @@ async function installTheme(config){
  .agy-code-fold-btn,.agy-code-copy-btn {border:1px solid rgba(148,163,184,0.32);background:rgba(30,41,59,0.72);color:#e2e8f0;border-radius:6px;padding:2px 8px;font-size:10.5px;font-weight:700;cursor:pointer;}
  html[data-agy-tools-theme="light"] .agy-code-fold-btn,html[data-agy-tools-theme="light"] .agy-code-copy-btn {background:#ffffff;color:#1e293b;border-color:rgba(100,116,139,0.3);}
  pre.agy-code-collapsed {max-height:220px!important;overflow:hidden!important;}
+ .agy-fork-turn-btn {display:inline-flex;align-items:center;gap:4px;margin:4px 0 0 8px;padding:2px 8px;border-radius:999px;border:1px solid rgba(139,92,246,0.36);background:rgba(19,16,32,0.78);color:#ddd6fe;font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;transition:transform 120ms ease,background 120ms ease;}
+ .agy-fork-turn-btn:hover {transform:translateY(-1px);background:rgba(109,40,217,0.88);color:#fff;}
+ html[data-agy-tools-theme="light"] .agy-fork-turn-btn {background:rgba(245,243,255,0.94);color:#5b21b6;border-color:rgba(124,58,237,0.28);}
+ #agy-compact-preview-bar {position:fixed;right:24px;bottom:20px;z-index:2147482320;display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:999px;background:rgba(19,16,32,0.9);color:#f3ecff;border:1px solid rgba(167,139,250,0.42);box-shadow:0 8px 22px rgba(0,0,0,0.32);font-size:11.5px;font-weight:700;}
+ html[data-agy-tools-theme="light"] #agy-compact-preview-bar {background:rgba(255,255,255,0.95);color:#3b0764;border-color:rgba(124,58,237,0.3);}
+ #agy-compact-preview-bar button {border:none;border-radius:999px;padding:3px 9px;background:rgba(139,92,246,0.85);color:#fff;font-size:11px;font-weight:700;cursor:pointer;}
  `;
 
  const protect=".monaco-editor,.cm-editor,.xterm,.integrated-terminal,textarea,pre,code,[contenteditable=true],[role=dialog],[role=menu],[role=listbox],[role=article],.prose,.markdown-body";
@@ -1016,6 +1022,104 @@ async function installTheme(config){
     }
    }
   }
+ }
+ function buildLocalForkSeed(turns,upToIndex){
+  const list=Array.isArray(turns)?turns:[];
+  const endIdx=Number.isInteger(upToIndex)&&upToIndex>=0?Math.min(upToIndex,list.length-1):list.length-1;
+  const slice=list.slice(0,Math.max(0,endIdx+1));
+  if(!slice.length)return "";
+  const body=slice.map((t)=>`### Turn ${t.index||""} (${t.role==="user"?"User":"Assistant"})\n${t.text}`).join("\n\n");
+  return `# 🌿 Forked Conversation Seed (Turn ${slice.length}/${list.length})\n\n${body}\n\n---\nPlease continue from Turn ${slice.length} above.`;
+ }
+ function startNewChatAndSeed(seedPrompt){
+  const prompt=String(seedPrompt||"").trim();
+  if(!prompt)return{ok:false,reason:"empty-seed"};
+  let startedNewChat=false;
+  const btns=qAllSafe(document,'[data-testid*="new-chat" i],[data-testid*="new-conversation" i],[aria-label*="New Conversation" i],[aria-label*="New Chat" i],button,[role="button"]');
+  for(const b of btns){
+   if(typeof b.closest==="function"&&b.closest("[data-agy-tools-ui],pre,code"))continue;
+   const lbl=((b.getAttribute?.("aria-label")||"")+" "+(b.textContent||"")).trim();
+   if(/\b(?:new conversation|new chat)\b|新建对话|新对话/i.test(lbl)){
+    try{b.click?.();startedNewChat=true;}catch{}
+    break;
+   }
+  }
+  const ins=insertPrompt(prompt,{mode:"replace"});
+  if(!ins?.ok&&navigator.clipboard&&typeof navigator.clipboard.writeText==="function"){
+   navigator.clipboard.writeText(prompt).catch(()=>{});
+  }
+  return{ok:Boolean(ins?.ok||startedNewChat),seeded:Boolean(ins?.ok),startedNewChat,insertResult:ins};
+ }
+ function forkFromTurn(turnIndex=-1,opts={}){
+  const customSeed=typeof opts?.seedPrompt==="string"&&opts.seedPrompt.trim()?opts.seedPrompt.trim():"";
+  const turns=extractConversation();
+  const seed=customSeed||buildLocalForkSeed(turns,turnIndex);
+  if(!seed)return{ok:false,reason:"no-turns"};
+  const res=startNewChatAndSeed(seed);
+  return{...res,turnCount:turns.length};
+ }
+ function injectEnhancedCompact(promptText){
+  const text=String(promptText||"").trim()||[
+   "/compact",
+   "请基于当前完整会话历史执行高密度 <CONTEXT_SUMMARY> 结构化压缩，保留：",
+   "1. Goal & Decisions 2. Files & Code Anchors 3. Pitfalls & Redlines 4. Status & Baseline 5. Next Action",
+  ].join("\n");
+  const ins=insertPrompt(text,{mode:"replace"});
+  return{ok:Boolean(ins?.ok),charCount:text.length,insertResult:ins};
+ }
+ function removeForkChatButtons(){
+  for(const b of qAllSafe(document,".agy-fork-turn-btn"))b.remove();
+  for(const el of qAllSafe(document,"[data-agy-fork-bound]"))el.removeAttribute("data-agy-fork-bound");
+ }
+ function syncForkChatButtons(scopeRoot){
+  if(config.skinEnabled===false||config.forkChatEnabled!==true){
+   removeForkChatButtons();
+   return;
+  }
+  const turns=collectTurnNodes(scopeRoot||(typeof document.querySelector==="function"?document.querySelector(".agy-sheet"):null)||root);
+  for(const t of turns){
+   const box=t.el;
+   if(!box||!box.isConnected||box.getAttribute?.("data-agy-fork-bound")==="1")continue;
+   if(typeof box.querySelector==="function"&&box.querySelector(".agy-fork-turn-btn"))continue;
+   box.setAttribute("data-agy-fork-bound","1");
+   const btn=document.createElement("button");
+   btn.type="button";
+   btn.className="agy-fork-turn-btn";
+   btn.textContent="🌿 分叉至此";
+   btn.title="Fork Chat from Turn "+t.index;
+   btn.addEventListener("click",(e)=>{
+    e.stopPropagation();
+    const all=extractConversation();
+    emitHostAction({type:"fork-chat",turnIndex:Math.max(0,t.index-1),turns:all,useWorktree:Boolean(config.forkChatWorktreeDefault)});
+   });
+   box.append(btn);
+  }
+ }
+ function removeEnhancedCompact(){
+  const bar=getByIdSafe("agy-compact-preview-bar");
+  if(bar)bar.remove();
+ }
+ function syncEnhancedCompact(){
+  if(config.skinEnabled===false||config.enhancedCompactEnabled!==true){
+   removeEnhancedCompact();
+   return;
+  }
+  if(getByIdSafe("agy-compact-preview-bar"))return;
+  const bar=document.createElement("div");
+  bar.id="agy-compact-preview-bar";
+  bar.setAttribute("data-agy-tools-ui","1");
+  const lbl=document.createElement("span");
+  lbl.textContent="工作流 · /compact";
+  const btn=document.createElement("button");
+  btn.type="button";
+  btn.textContent="⚗️ 一键注入结构化 /compact";
+  btn.addEventListener("click",(e)=>{
+   e.stopPropagation();
+   injectEnhancedCompact();
+   emitHostAction({type:"enhanced-compact",turns:extractConversation()});
+  });
+  bar.append(lbl,btn);
+  document.body?.appendChild(bar);
  }
  function clearHasMarks(){
   for(const [attr,set] of hasMarkedByAttr.entries()){
@@ -2639,6 +2743,8 @@ async function installTheme(config){
   syncWillowStreamReveal(area.scope);
   syncCodeBlockFold(area.scope);
   syncWillowShortModelPill();
+  syncForkChatButtons(area.scope);
+  syncEnhancedCompact();
   applyHasRules();
   applyTranslations(forceFullTrans);
   syncGlowTarget();
@@ -2842,6 +2948,8 @@ async function installTheme(config){
    syncWillowStreamReveal(area.scope);
    syncCodeBlockFold(area.scope);
    syncWillowShortModelPill();
+   syncForkChatButtons(area.scope);
+   syncEnhancedCompact();
    applyTranslations(transChanged);
    syncGlowTarget();
    syncComposerDrag();
@@ -2913,6 +3021,8 @@ async function installTheme(config){
   removeNightLamp();
   removeCodeBlockFold();
   restoreWillowShortModelPill();
+  removeForkChatButtons();
+  removeEnhancedCompact();
   clearHasMarks();
   removeAtmosphere();
   removeShaderField();
@@ -2991,7 +3101,7 @@ async function installTheme(config){
   document.addEventListener("click",docPopClickHandler);
  }
  resize=new ResizeObserver(schedule);resize.observe(root);
- const status=()=>({applied:active&&root.isConnected&&layer.isConnected&&style.isConnected,dark,videoEndedSeq,mediaFallbackKey,loadedFontKey,cssThemesKey:cachedCssThemesKey,hasRulesCount:cachedHasRules.length,performanceGuardEnabled:Boolean(config.performanceGuardEnabled),fontEnabled:Boolean(config.fontEnabled),translationLang:config.translationEnabled?config.translationLang:"off",translatedNodes:savedTextNodes.size,protected:cachedProtectedCount,surfaces:cachedSurfacesCount,trackedChanges:trackedCount(),pane:!!document.querySelector(".agy-sheet"),composerGlowEnabled:Boolean(config.composerGlowEnabled),composerDragEnabled:config.composerDragEnabled!==false,composerOffsetY,atmosphere:atmoMode,welcomeCardsEnabled:Boolean(config.welcomeCardsEnabled),hiveHomeEmblemEnabled:Boolean(config.hiveHomeEmblemEnabled),hiveNightLampEnabled:Boolean(config.hiveNightLampEnabled),hiveCodeFoldEnabled:Boolean(config.hiveCodeFoldEnabled),willowShortModelPillEnabled:Boolean(config.willowShortModelPillEnabled),composerRect:getComposerRect(),build:(String(navigator.userAgent||"").match(/Antigravity\/[\d.]+/)||[null])[0]});
- window[key]={update,destroy,status,setComposerOffset,inspectComposer,prepareComposerSelection,insertPrompt,extractConversation,triggerEffect,showFortune,beginChunk,pushChunk,commitChunk,beginFontChunk,pushFontChunk,commitFontChunk,owner:config.owner};return status();
+ const status=()=>({applied:active&&root.isConnected&&layer.isConnected&&style.isConnected,dark,videoEndedSeq,mediaFallbackKey,loadedFontKey,cssThemesKey:cachedCssThemesKey,hasRulesCount:cachedHasRules.length,performanceGuardEnabled:Boolean(config.performanceGuardEnabled),fontEnabled:Boolean(config.fontEnabled),translationLang:config.translationEnabled?config.translationLang:"off",translatedNodes:savedTextNodes.size,protected:cachedProtectedCount,surfaces:cachedSurfacesCount,trackedChanges:trackedCount(),pane:!!document.querySelector(".agy-sheet"),composerGlowEnabled:Boolean(config.composerGlowEnabled),composerDragEnabled:config.composerDragEnabled!==false,composerOffsetY,atmosphere:atmoMode,welcomeCardsEnabled:Boolean(config.welcomeCardsEnabled),hiveHomeEmblemEnabled:Boolean(config.hiveHomeEmblemEnabled),hiveNightLampEnabled:Boolean(config.hiveNightLampEnabled),hiveCodeFoldEnabled:Boolean(config.hiveCodeFoldEnabled),willowShortModelPillEnabled:Boolean(config.willowShortModelPillEnabled),forkChatEnabled:Boolean(config.forkChatEnabled),enhancedCompactEnabled:Boolean(config.enhancedCompactEnabled),composerRect:getComposerRect(),build:(String(navigator.userAgent||"").match(/Antigravity\/[\d.]+/)||[null])[0]});
+ window[key]={update,destroy,status,setComposerOffset,inspectComposer,prepareComposerSelection,insertPrompt,extractConversation,forkFromTurn,startNewChatAndSeed,injectEnhancedCompact,triggerEffect,showFortune,beginChunk,pushChunk,commitChunk,beginFontChunk,pushFontChunk,commitFontChunk,owner:config.owner};return status();
 }
 module.exports={installTheme,isNightLampWindow,shortenModelPillName};

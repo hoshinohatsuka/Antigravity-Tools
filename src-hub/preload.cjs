@@ -77,6 +77,15 @@ contextBridge.exposeInMainWorld('toolsApi', {
   detachHost: () => ipcRenderer.invoke('tools:host-detach'),
   restoreHost: () => ipcRenderer.invoke('tools:host-restore'),
   systemAction: (action) => ipcRenderer.invoke('tools:system-action', action),
+  forkChat: (opts) => ipcRenderer.invoke('tools:fork-chat', opts),
+  previewCompact: (opts) => ipcRenderer.invoke('tools:compact-preview', opts),
+  injectCompact: (opts) => ipcRenderer.invoke('tools:compact-inject', opts),
+  applyPerfAsar: (features) => ipcRenderer.invoke('tools:asar-apply-perf', features),
+  saveByokKey: (apiKey) => ipcRenderer.invoke('tools:byok-save', apiKey),
+  clearByokKey: () => ipcRenderer.invoke('tools:byok-clear'),
+  headpatHiveRole: (role) => ipcRenderer.invoke('tools:hive-headpat-role', role),
+  saveOnboardingStatus: (status) => ipcRenderer.invoke('tools:onboarding-save', status),
+  onboardingAction: (action, opts) => ipcRenderer.invoke('tools:onboarding-fsm', action, opts),
   subscribe: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('tools:state', handler);

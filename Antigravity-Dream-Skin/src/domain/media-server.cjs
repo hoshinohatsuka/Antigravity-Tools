@@ -8,6 +8,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 
 const ALLOWED_SPRITE_PACKS = new Set(['heroic', 'holo']);
@@ -356,6 +357,20 @@ class LoopbackMediaServer {
     const clean = String(relPath || '').replace(/^\/+/, '');
     if (!clean) return null;
     return `http://127.0.0.1:${this.port}/hive-audio/${clean}?token=${this.token}`;
+  }
+
+  hiveTriviewUrl(relPath) {
+    if (!this.port || !this.hiveAssetsDir) return null;
+    const clean = String(relPath || '').replace(/^\/+/, '');
+    if (!clean) return null;
+    return `http://127.0.0.1:${this.port}/hive-triviews/${clean}?token=${this.token}`;
+  }
+
+  hiveMemeUrl(relPath) {
+    if (!this.port) return null;
+    const clean = String(relPath || '').replace(/^\/+/, '');
+    if (!clean) return null;
+    return `http://127.0.0.1:${this.port}/hive-memes/${clean}?token=${this.token}`;
   }
 
   _verifyToken(req, url) {
@@ -808,6 +823,50 @@ class LoopbackMediaServer {
           if (roleMatch) {
             resolved = resolveContainedAssetPath(audioRoot, `voices/neon/${roleMatch[1]}`, AUDIO_MIMES);
           }
+        }
+        if (!resolved) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        this._serveFile(req, res, resolved.absPath, resolved.mime, this._corsHeaders(req));
+        return;
+      }
+
+      if (url.pathname.startsWith('/hive-triviews/')) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const rawRel = url.pathname.replace(/^\/hive-triviews\//, '');
+        const triviewRoot = this.hiveAssetsDir ? path.join(this.hiveAssetsDir, 'triviews') : '';
+        const resolved = triviewRoot
+          ? resolveContainedAssetPath(triviewRoot, rawRel, SPRITE_MIMES)
+          : null;
+        if (!resolved) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        this._serveFile(req, res, resolved.absPath, resolved.mime, this._corsHeaders(req));
+        return;
+      }
+
+      if (url.pathname.startsWith('/hive-memes/')) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const rawRel = url.pathname.replace(/^\/hive-memes\//, '');
+        const localPackDir = path.join(os.homedir(), '.gemini', 'meme-packs', 'gemini-neko');
+        const fallbackSpritesDir = this.hiveAssetsDir ? path.join(this.hiveAssetsDir, 'sprites') : '';
+        let resolved = fs.existsSync(localPackDir)
+          ? resolveContainedAssetPath(localPackDir, rawRel, SPRITE_MIMES)
+          : null;
+        if (!resolved && fallbackSpritesDir) {
+          resolved = resolveContainedAssetPath(fallbackSpritesDir, rawRel, SPRITE_MIMES);
         }
         if (!resolved) {
           res.writeHead(404, { 'Content-Type': 'text/plain' });

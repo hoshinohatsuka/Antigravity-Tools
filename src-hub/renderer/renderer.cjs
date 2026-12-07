@@ -24,10 +24,40 @@
   let lastSelectedRtsDistrict = '';
   let rpgFilterMode = 'all';
   let rollingGacha = false;
+  let perfAsarBoxesInitialized = false;
+  let lastHiveProgressSig = '';
+  let selectedTriviewRole = 'neon';
   let previewAtmoRaf = 0;
   let previewAtmoMode = 'off';
   let previewAtmoLastTs = 0;
   const previewAtmoParticles = [];
+
+  function playHubHorizonFifthCue(kind) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const notes = kind === 'hangup'
+        ? [[440, 293.66], [330, 220]]
+        : [[330, 495], [440, 660]];
+      notes.forEach(([startHz, endHz], idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        const t0 = ctx.currentTime + idx * 0.04;
+        osc.frequency.setValueAtTime(startHz, t0);
+        osc.frequency.exponentialRampToValueAtTime(endHz, t0 + 0.14);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.055, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.36);
+      });
+      setTimeout(() => { try { ctx.close(); } catch {} }, 650);
+    } catch {}
+  }
 
   function stopPreviewAtmo() {
     if (previewAtmoRaf) {
@@ -1165,6 +1195,21 @@
     if ($('hive-startup-audio')) $('hive-startup-audio').checked = Boolean(s.hiveStartupAudioEnabled);
     if ($('hive-home-emblem')) $('hive-home-emblem').checked = Boolean(s.hiveHomeEmblemEnabled);
     if ($('hive-night-lamp')) $('hive-night-lamp').checked = Boolean(s.hiveNightLampEnabled);
+    if ($('horizon-orb-enabled')) $('horizon-orb-enabled').checked = Boolean(s.horizonOrbEnabled);
+    if ($('horizon-orb-audio')) $('horizon-orb-audio').checked = s.horizonOrbAudioEnabled !== false;
+    if ($('horizon-byok-enabled')) $('horizon-byok-enabled').checked = Boolean(s.horizonOrbByokEnabled);
+    if ($('horizon-orb-palette') && document.activeElement !== $('horizon-orb-palette')) {
+      $('horizon-orb-palette').value = s.horizonOrbPalette || 'default';
+    }
+    if ($('horizon-byok-voice') && document.activeElement !== $('horizon-byok-voice')) {
+      $('horizon-byok-voice').value = s.horizonOrbByokVoice || 'Puck';
+    }
+    if ($('horizon-byok-status')) {
+      const b = data.byok || {};
+      $('horizon-byok-status').textContent = b.hasKey
+        ? `已本机保存 Key (${b.maskedKey}) · 可随时清除`
+        : '当前为纯离线模式（未保存 Key）';
+    }
     const stSel = $('hive-startup-style');
     if (stSel && document.activeElement !== stSel) {
       stSel.value = s.hiveStartupStyle || 'starlight-sketch';
@@ -1588,6 +1633,9 @@
     // Tab 6: Enhance & Prompts + Tab 7: Cyber Labs
     $('enhance-timeline-enabled').checked = Boolean(s.timelineRailEnabled);
     $('enhance-composer-btn').checked = Boolean(s.composerQuickBtnEnabled);
+    if ($('enhance-fork-chat')) $('enhance-fork-chat').checked = Boolean(s.forkChatEnabled);
+    if ($('enhance-fork-worktree')) $('enhance-fork-worktree').checked = Boolean(s.forkChatWorktreeDefault);
+    if ($('enhance-compact-enabled')) $('enhance-compact-enabled').checked = Boolean(s.enhancedCompactEnabled);
     renderPromptCards(data.prompts, data.rpg?.equippedDetails?.foil?.foilStyle);
     renderCyberLabs(data);
 
@@ -1790,6 +1838,7 @@
     renderPreview(data);
     renderEpoch4System(data);
     renderEpoch5System(data);
+    renderOnboardingCard(data.onboarding);
   }
 
   function renderEpoch4System(data) {
@@ -1841,6 +1890,30 @@
           $('asar-integrity-note').textContent = thirdParty
             ? `已通过完整性安全预检 · 检测到第三方共存补丁：${thirdParty}（增量写入/还原均完整保留）`
             : '已通过完整性安全预检 · 修改前强制弹窗确认并保留 app.asar.bak。';
+        }
+      }
+      const perf = asar.perf || {};
+      const pp = perf.patches || {};
+      if (!perfAsarBoxesInitialized) {
+        perfAsarBoxesInitialized = true;
+        if ($('asar-perf-coldboot')) $('asar-perf-coldboot').checked = Boolean(pp.coldBootCache);
+        if ($('asar-perf-preexec')) $('asar-perf-preexec').checked = Boolean(pp.preExecScheduler);
+        if ($('asar-perf-guardian')) $('asar-perf-guardian').checked = Boolean(pp.updateGuardian);
+      }
+      if ($('asar-perf-status-note')) {
+        if (!perf.found) {
+          $('asar-perf-status-note').textContent = '未检测到本地 app.asar，将继续使用纯 CDP 模式。';
+        } else if (perf.driftDetected) {
+          $('asar-perf-status-note').textContent = '⚠ 更新守护检测到宿主 ASAR 已变化/漂移，建议核验并重新应用或还原。';
+        } else if (perf.anyPatched) {
+          const activeLabels = [
+            pp.coldBootCache ? '冷启动缓存' : '',
+            pp.preExecScheduler ? 'JS 预执行调度' : '',
+            pp.updateGuardian ? '更新守护' : '',
+          ].filter(Boolean).join(' + ');
+          $('asar-perf-status-note').textContent = `已激活高级性能补丁：${activeLabels}`;
+        } else {
+          $('asar-perf-status-note').textContent = '当前未写入高级性能补丁，保持纯 CDP 零侵入。';
         }
       }
     }
@@ -2332,6 +2405,62 @@
     applyState(await api.saveSkin({ composerQuickBtnEnabled: e.target.checked }));
     toast(e.target.checked ? '已在输入框旁挂载快捷助手按钮' : '已隐藏输入框快捷按钮');
   };
+  if ($('enhance-fork-chat')) {
+    $('enhance-fork-chat').onchange = async (e) => {
+      applyState(await api.saveSkin({ forkChatEnabled: e.target.checked }));
+      toast(e.target.checked ? '已在对话气泡旁显示「🌿 分叉至此」按钮' : '已隐藏对话分叉按钮');
+    };
+  }
+  if ($('enhance-fork-worktree')) {
+    $('enhance-fork-worktree').onchange = async (e) => {
+      applyState(await api.saveSkin({ forkChatWorktreeDefault: e.target.checked }));
+      toast(e.target.checked ? '分叉编程对话时将默认创建隔离 Git Worktree' : '分叉对话将不再默认新建 Git Worktree');
+    };
+  }
+  if ($('enhance-compact-enabled')) {
+    $('enhance-compact-enabled').onchange = async (e) => {
+      applyState(await api.saveSkin({ enhancedCompactEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启宿主底部 /compact 省流浮条' : '已关闭宿主 /compact 省流浮条');
+    };
+  }
+  if ($('enhance-fork-now-btn')) {
+    $('enhance-fork-now-btn').onclick = async () => {
+      const useWorktree = Boolean($('enhance-fork-worktree')?.checked);
+      const res = await api.forkChat({ useWorktree });
+      if (res) applyState(res);
+      const fr = res?.forkResult;
+      if (fr?.ok) {
+        const wtNote = fr.worktree?.branchName ? ` · Worktree: ${fr.worktree.branchName}` : '';
+        toast(`已分叉当前对话 (${fr.turnCount || 0} 轮)${wtNote}`);
+      } else {
+        toast(fr?.error || '未检测到可分叉的活跃对话');
+      }
+    };
+  }
+  if ($('enhance-compact-preview-btn')) {
+    $('enhance-compact-preview-btn').onclick = async () => {
+      const res = await api.previewCompact({});
+      if (res) applyState(res);
+      const plan = res?.compactPlan;
+      if (plan?.ok && $('enhance-compact-stats')) {
+        $('enhance-compact-stats').textContent = `估算原上下文 ${plan.currentTokens} tokens → 压缩后 ${plan.projectedTokens} tokens（预计省流 ${plan.savedPercent}% · 覆盖 ${plan.turnCount} 轮对话）`;
+        toast(`预计可节省 ${plan.savedPercent}% Token`);
+      } else if ($('enhance-compact-stats')) {
+        $('enhance-compact-stats').textContent = plan?.error || '未采集到对话，使用通用结构化 /compact 模板。';
+      }
+    };
+  }
+  if ($('enhance-compact-inject-btn')) {
+    $('enhance-compact-inject-btn').onclick = async () => {
+      const res = await api.injectCompact({});
+      if (res) applyState(res);
+      const cr = res?.compactResult;
+      if (cr?.ok && $('enhance-compact-stats')) {
+        $('enhance-compact-stats').textContent = `已注入结构化 /compact（原约 ${cr.currentTokens} → 压缩后 ${cr.projectedTokens} tokens，预计省流 ${cr.savedPercent}%）`;
+      }
+      toast(cr?.ok ? '已生成并注入结构化 /compact 指令' : (cr?.error || '注入失败'));
+    };
+  }
   async function runExport(format) {
     const includeThinking = $('export-include-thinking').checked;
     const includeTools = $('export-include-tools').checked;
@@ -2598,6 +2727,77 @@
       toast('↺ 已将 Antigravity 输入框归位到底部');
     };
   }
+  if ($('horizon-orb-enabled')) {
+    $('horizon-orb-enabled').onchange = async (e) => {
+      const next = await api.saveSkin({ horizonOrbEnabled: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已开启宿主 Horizon Orb 悬浮全息光球' : '已关闭 Horizon Orb 光球');
+    };
+  }
+  if ($('horizon-orb-palette')) {
+    $('horizon-orb-palette').onchange = async (e) => {
+      const next = await api.saveSkin({ horizonOrbPalette: e.target.value });
+      if (next) applyState(next);
+      toast(`已切换光球色板：${e.target.value}`);
+    };
+  }
+  if ($('horizon-orb-audio')) {
+    $('horizon-orb-audio').onchange = async (e) => {
+      const next = await api.saveSkin({ horizonOrbAudioEnabled: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已开启 Web Audio 五度和弦提示音' : '已静音五度和弦提示音');
+    };
+  }
+  if ($('horizon-orb-test-connect')) {
+    $('horizon-orb-test-connect').onclick = () => {
+      playHubHorizonFifthCue('connect');
+      toast('♪ 已播放上行五度和弦 (Connect)');
+    };
+  }
+  if ($('horizon-orb-test-hangup')) {
+    $('horizon-orb-test-hangup').onclick = () => {
+      playHubHorizonFifthCue('hangup');
+      toast('♪ 已播放下行五度和弦 (Hangup)');
+    };
+  }
+  if ($('horizon-byok-enabled')) {
+    $('horizon-byok-enabled').onchange = async (e) => {
+      const next = await api.saveSkin({ horizonOrbByokEnabled: e.target.checked });
+      if (next) applyState(next);
+      toast(e.target.checked ? '已启用本机 BYOK Live 通道开关' : '已关闭本机 BYOK 开关，回落纯离线模式');
+    };
+  }
+  if ($('horizon-byok-voice')) {
+    $('horizon-byok-voice').onchange = async (e) => {
+      const next = await api.saveSkin({ horizonOrbByokVoice: e.target.value });
+      if (next) applyState(next);
+      toast(`已切换 BYOK 音色：${e.target.value}`);
+    };
+  }
+  if ($('horizon-byok-save')) {
+    $('horizon-byok-save').onclick = async () => {
+      const keyInput = $('horizon-byok-key');
+      const raw = String(keyInput?.value || '').trim();
+      const res = await api.saveByokKey(raw);
+      if (res) applyState(res);
+      const br = res?.byokResult;
+      if (br?.ok) {
+        if (keyInput) keyInput.value = '';
+        toast(`已仅在本机加密保存 Gemini Key (${br.publicState?.maskedKey || '****'})`);
+      } else {
+        toast(br?.error || 'Key 格式校验失败');
+      }
+    };
+  }
+  if ($('horizon-byok-clear')) {
+    $('horizon-byok-clear').onclick = async () => {
+      const keyInput = $('horizon-byok-key');
+      const res = await api.clearByokKey();
+      if (keyInput) keyInput.value = '';
+      if (res) applyState(res);
+      toast('已清除本机保存的 Gemini API Key');
+    };
+  }
 
   if ($('labs-stunt-ball')) {
     $('labs-stunt-ball').onclick = async () => {
@@ -2823,6 +3023,7 @@
     if ($('hive-voice-muted')) $('hive-voice-muted').checked = Boolean(s.hiveVoiceMuted);
     if ($('hive-sfx-muted')) $('hive-sfx-muted').checked = Boolean(s.hiveSfxMuted);
     if ($('hive-eggs-enabled')) $('hive-eggs-enabled').checked = s.hiveEasterEggsEnabled !== false;
+    if ($('hive-meme-enabled')) $('hive-meme-enabled').checked = Boolean(s.hiveMemeEnabled);
 
     const eggsCatalog = Array.isArray(data?.easterEggCatalog) ? data.easterEggCatalog : [];
     const unlockedSet = new Set(Array.isArray(s.hiveUnlockedEggs) ? s.hiveUnlockedEggs : []);
@@ -2857,6 +3058,88 @@
           };
           grid.append(btn);
         }
+      }
+    }
+    renderHiveProgress(data.hiveProgress);
+  }
+
+  function renderHiveProgress(progress) {
+    if (!progress) return;
+    const intimacy = progress.intimacy || { level: 0, label: 'Lv.0 初次见面', total: 0, progressPct: 0 };
+    if ($('hive-intimacy-level')) {
+      $('hive-intimacy-level').textContent = `${intimacy.label || ('Lv.' + (intimacy.level || 0))} · 亲密度 ${intimacy.total || 0}`;
+    }
+    if ($('hive-intimacy-bar')) {
+      $('hive-intimacy-bar').style.width = `${Math.max(0, Math.min(100, Number(intimacy.progressPct || 0)))}%`;
+    }
+    if ($('hive-achievements-badge')) {
+      $('hive-achievements-badge').textContent = `${progress.unlockedCount || 0} / ${progress.totalCount || 18}`;
+    }
+    const sig = JSON.stringify({
+      selected: selectedTriviewRole,
+      triviews: (progress.triviews || []).map((t) => [t.role, t.pats, t.url]),
+      achs: (progress.achievements || []).map((a) => [a.id, a.unlocked]),
+    });
+    if (sig === lastHiveProgressSig) return;
+    lastHiveProgressSig = sig;
+
+    const gallery = $('hive-triview-gallery');
+    if (gallery) {
+      gallery.textContent = '';
+      for (const item of progress.triviews || []) {
+        const displayName = item.name ? String(item.name).split(' · ')[0] : (item.label || item.role);
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'triview-card' + (selectedTriviewRole === item.role ? ' active' : '');
+        card.dataset.role = item.role;
+        card.title = [item.name, item.title].filter(Boolean).join(' — ');
+
+        const wrap = document.createElement('div');
+        wrap.className = 'triview-img-wrap';
+        const img = document.createElement('img');
+        img.className = 'triview-thumb';
+        img.src = item.url || '';
+        img.alt = item.name || item.role;
+        img.loading = 'eager';
+        wrap.appendChild(img);
+
+        const meta = document.createElement('div');
+        meta.className = 'triview-meta';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'triview-name';
+        nameEl.textContent = displayName;
+        const patEl = document.createElement('span');
+        patEl.className = 'triview-pats';
+        patEl.textContent = `${item.pats || 0} 摸头`;
+        meta.append(nameEl, patEl);
+
+        card.append(wrap, meta);
+        card.onclick = async () => {
+          selectedTriviewRole = item.role;
+          const res = await api.headpatHiveRole(item.role);
+          if (res) applyState(res);
+          const unlocked = res?.patResult?.newlyUnlocked || [];
+          toast(unlocked.length ? `已摸头 ${displayName}，并解锁 ${unlocked.length} 项新成就！` : `摸了摸 ${displayName} 的猫耳 ✨`);
+        };
+        gallery.appendChild(card);
+      }
+    }
+
+    const achGrid = $('hive-achievements-grid');
+    if (achGrid) {
+      achGrid.textContent = '';
+      for (const ach of progress.achievements || []) {
+        const tile = document.createElement('div');
+        tile.className = 'ach-tile' + (ach.unlocked ? ' unlocked' : '');
+        tile.dataset.achId = ach.id;
+        const titleEl = document.createElement('div');
+        titleEl.className = 'ach-title';
+        titleEl.textContent = `${ach.unlocked ? (ach.icon || '🏅') : '🔒'} ${ach.title || ach.id}`;
+        const descEl = document.createElement('div');
+        descEl.className = 'ach-desc';
+        descEl.textContent = [ach.desc || ach.description || '', ach.rewardText ? `奖励：${ach.rewardText}` : ''].filter(Boolean).join(' · ');
+        tile.append(titleEl, descEl);
+        achGrid.appendChild(tile);
       }
     }
   }
@@ -2919,6 +3202,21 @@
   if ($('hive-voice-muted')) $('hive-voice-muted').onchange = async (e) => applyState(await api.saveSkin({ hiveVoiceMuted: e.target.checked }));
   if ($('hive-sfx-muted')) $('hive-sfx-muted').onchange = async (e) => applyState(await api.saveSkin({ hiveSfxMuted: e.target.checked }));
   if ($('hive-eggs-enabled')) $('hive-eggs-enabled').onchange = async (e) => applyState(await api.saveSkin({ hiveEasterEggsEnabled: e.target.checked }));
+  if ($('hive-meme-enabled')) {
+    $('hive-meme-enabled').onchange = async (e) => {
+      applyState(await api.saveSkin({ hiveMemeEnabled: e.target.checked }));
+      toast(e.target.checked ? '已开启助手回复内嵌猫娘贴纸渲染' : '已关闭内嵌猫娘贴纸并还原原文');
+    };
+  }
+  if ($('hive-triview-pat-btn')) {
+    $('hive-triview-pat-btn').onclick = async () => {
+      const role = selectedTriviewRole || 'neon';
+      const res = await api.headpatHiveRole(role);
+      if (res) applyState(res);
+      const unlocked = res?.patResult?.newlyUnlocked || [];
+      toast(unlocked.length ? `摸头互动 +1 · 解锁 ${unlocked.length} 项新成就！` : `亲密度 +1 (${role}) ✨`);
+    };
+  }
   $('cat-scale').oninput = async (e) => {
     $('cat-scale-out').textContent = e.target.value + 'px';
     applyState(await api.saveCat({ scale: Number(e.target.value) }));
@@ -3025,6 +3323,13 @@
       if (res) applyState(res);
       const n = res?.hostMemoryResult?.restoredCount || 0;
       toast(n > 0 ? `已重新绑定宿主并恢复 ${n} 项功能配置` : '暂无可恢复的历史配置');
+    };
+  }
+  if ($('sys-replay-onboarding')) {
+    $('sys-replay-onboarding').onclick = async () => {
+      const res = await api.onboardingAction('reset');
+      if (res) applyState(res);
+      toast('已重置并重新启动新手引导');
     };
   }
   $('sys-quit').onclick = () => api.systemAction('quit');
@@ -3202,9 +3507,26 @@
   if ($('asar-restore-all-btn')) {
     $('asar-restore-all-btn').onclick = async () => {
       const res = await api.restoreAsarPatch('all');
+      perfAsarBoxesInitialized = false;
       if (res) applyState(res);
       const r = res?.asarResult;
-      toast(r?.ok ? '已完成 ASAR 无损剥离与还原' : (r?.host?.error || r?.startup?.error || '还原提示：未检测到目标 ASAR'));
+      toast(r?.ok ? '已完成 ASAR 无损剥离与还原' : (r?.host?.error || r?.startup?.error || r?.perf?.error || '还原提示：未检测到目标 ASAR'));
+    };
+  }
+  if ($('asar-apply-perf-btn')) {
+    $('asar-apply-perf-btn').onclick = async () => {
+      const features = {
+        coldBootCache: Boolean($('asar-perf-coldboot')?.checked),
+        preExecScheduler: Boolean($('asar-perf-preexec')?.checked),
+        updateGuardian: Boolean($('asar-perf-guardian')?.checked),
+      };
+      const res = await api.applyPerfAsar(features);
+      perfAsarBoxesInitialized = false;
+      if (res) applyState(res);
+      const r = res?.asarResult;
+      if (r && !r.canceled) {
+        toast(r.ok ? '已成功应用所选 ASAR 性能优化补丁' : (r.error || '写入性能优化补丁失败'));
+      }
     };
   }
 
@@ -3304,6 +3626,38 @@
     };
   }
 
+  function renderOnboardingCard(snap) {
+    const card = $('hub-onboarding-card');
+    if (!card) return;
+    const s = snap || state?.onboarding;
+    const visible = Boolean(s && (s.state === 'SPOTLIGHT' || s.state === 'CONTEXTUAL_HINT' || s.spotlightVisible));
+    card.hidden = !visible;
+    if (!visible || !s.currentStep) return;
+    if ($('onboarding-step-badge')) $('onboarding-step-badge').textContent = `${s.stepIndex + 1} / ${s.totalSteps}`;
+    if ($('onboarding-title')) $('onboarding-title').textContent = s.currentStep.title || '';
+    if ($('onboarding-hint')) $('onboarding-hint').textContent = s.currentStep.hint || '';
+    if ($('onboarding-next-btn')) {
+      $('onboarding-next-btn').textContent = s.stepIndex + 1 >= s.totalSteps ? '完成引导 ✓' : '下一步 →';
+    }
+  }
+
+  if ($('onboarding-next-btn')) {
+    $('onboarding-next-btn').onclick = async () => {
+      const res = await api.onboardingAction('next');
+      if (res) applyState(res);
+      if (res?.onboarding?.state === 'DONE') {
+        toast('已完成首次使用引导，随时可在「连接与系统」重播');
+      }
+    };
+  }
+  if ($('onboarding-skip-btn')) {
+    $('onboarding-skip-btn').onclick = async () => {
+      const res = await api.onboardingAction('skip');
+      if (res) applyState(res);
+      toast('已跳过新手引导');
+    };
+  }
+
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopPreviewAtmo();
     else if (state) syncPreviewAtmo(state.skin?.settings?.wallpaperEnabled !== false ? (state.skin?.settings?.wallpaperAtmosphere || 'off') : 'off');
@@ -3319,5 +3673,9 @@
   if (initial) {
     applyState(initial);
     setTab(initial.hub?.activeTab || 'wallpaper');
+    if (!initial.hub?.onboardingStatus && typeof api.onboardingAction === 'function') {
+      const started = await api.onboardingAction('start');
+      if (started) applyState(started);
+    }
   }
 })();

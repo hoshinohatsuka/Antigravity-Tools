@@ -19,6 +19,7 @@ const DEFAULT_HUB_CONFIG = {
   mobileBridgeEnabled: false,
   mobileBridgeLan: false,
   mobileBridgePort: 28016,
+  onboardingStatus: '',
 };
 
 const HOST_PROFILE_SKIN_BOOL_KEYS = [
@@ -46,6 +47,12 @@ const HOST_PROFILE_SKIN_BOOL_KEYS = [
   'hiveNightLampEnabled',
   'hiveCodeFoldEnabled',
   'willowShortModelPillEnabled',
+  'forkChatEnabled',
+  'forkChatWorktreeDefault',
+  'enhancedCompactEnabled',
+  'hiveMemeEnabled',
+  'horizonOrbEnabled',
+  'horizonOrbByokEnabled',
 ];
 
 const HOST_PROFILE_LABS_BOOL_KEYS = [
@@ -177,6 +184,12 @@ function countActiveHostFeatures(profile) {
   if (p.skin.hiveNightLampEnabled) count++;
   if (p.skin.hiveCodeFoldEnabled) count++;
   if (p.skin.willowShortModelPillEnabled) count++;
+  if (p.skin.forkChatEnabled) count++;
+  if (p.skin.forkChatWorktreeDefault) count++;
+  if (p.skin.enhancedCompactEnabled) count++;
+  if (p.skin.hiveMemeEnabled) count++;
+  if (p.skin.horizonOrbEnabled) count++;
+  if (p.skin.horizonOrbByokEnabled) count++;
   if (p.labs.shaderEnabled) count++;
   if (p.labs.pixelRtsEnabled) count++;
   if (p.labs.petParkourEnabled) count++;
@@ -282,6 +295,9 @@ function sanitizeHubConfig(input = {}) {
     mobileBridgeEnabled: bool(input.mobileBridgeEnabled, DEFAULT_HUB_CONFIG.mobileBridgeEnabled),
     mobileBridgeLan: bool(input.mobileBridgeLan, DEFAULT_HUB_CONFIG.mobileBridgeLan),
     mobileBridgePort,
+    onboardingStatus: ['done', 'skipped'].includes(input.onboardingStatus)
+      ? input.onboardingStatus
+      : DEFAULT_HUB_CONFIG.onboardingStatus,
   };
 }
 

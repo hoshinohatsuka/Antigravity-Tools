@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { execFileSync } = require("node:child_process");
 const { readJson, writeJson } = require("./storage.cjs");
 
 const MAX_TRANSCRIPT_BYTES = 16 * 1024 * 1024; // 16 MB safety guard
@@ -397,6 +398,245 @@ function exportConversation(options = {}) {
   };
 }
 
+function estimateTokenCount(text) {
+  const s = String(text || "");
+  if (!s) return 0;
+  const cjkMatches = s.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g);
+  const cjkCount = cjkMatches ? cjkMatches.length : 0;
+  const nonCjkCount = Math.max(0, s.length - cjkCount);
+  return Math.max(1, Math.ceil(cjkCount / 1.5 + nonCjkCount / 4));
+}
+
+function buildForkSeedPrompt(turns = [], forkIndex = -1, options = {}) {
+  const cleanTurns = (Array.isArray(turns) ? turns : [])
+    .filter((t) => t && typeof t.text === "string" && t.text.trim())
+    .map((t, i) => ({
+      index: i + 1,
+      role: t.role === "user" ? "user" : "assistant",
+      text: t.text.trim(),
+      toolCalls: Array.isArray(t.toolCalls) ? t.toolCalls : [],
+    }));
+
+  if (cleanTurns.length === 0) {
+    return {
+      ok: false,
+      seedPrompt: "",
+      turnCount: 0,
+      totalTurns: 0,
+      charCount: 0,
+      estimatedTokens: 0,
+      truncated: false,
+      error: "没有可供分叉的对话轮次",
+    };
+  }
+
+  const endIdx =
+    Number.isInteger(forkIndex) && forkIndex >= 0
+      ? Math.min(forkIndex, cleanTurns.length - 1)
+      : cleanTurns.length - 1;
+  const slice = cleanTurns.slice(0, endIdx + 1);
+  const maxChars = Math.min(24000, Math.max(1024, Number(options.maxChars) || 24000));
+
+  const headerLines = ["# 🌿 Forked Conversation Seed"];
+  if (options.title) headerLines.push(`- Topic: ${String(options.title).trim()}`);
+  if (options.branchName) headerLines.push(`- Git Branch: \`${String(options.branchName).trim()}\``);
+  if (options.worktreePath) headerLines.push(`- Worktree Path: \`${String(options.worktreePath).trim()}\``);
+  headerLines.push(`- Forked At: Turn ${slice.length} of ${cleanTurns.length}`, "");
+
+  const footer = `\n---\nPlease continue smoothly from Turn ${slice.length} above. Acknowledge the forked context briefly and proceed with the next task.`;
+  const header = headerLines.join("\n") + "\n";
+
+  const formatTurn = (t) => {
+    const label = t.role === "user" ? "User" : "Assistant";
+    const toolsLine =
+      t.toolCalls.length > 0 ? ` [tools: ${t.toolCalls.map((c) => c.name || c).filter(Boolean).join(", ")}]` : "";
+    return `### Turn ${t.index} (${label})${toolsLine}\n${t.text}\n`;
+  };
+
+  let truncated = false;
+  const blocks = [];
+  let bodyChars = 0;
+  const truncMarker = "\n... [truncated earlier context to stay within 24,000 chars] ...\n\n";
+  const budget = Math.max(400, maxChars - header.length - footer.length - truncMarker.length);
+
+  for (let i = slice.length - 1; i >= 0; i--) {
+    let chunk = formatTurn(slice[i]);
+    if (bodyChars + chunk.length > budget) {
+      if (blocks.length === 0) {
+        chunk = chunk.slice(0, Math.max(120, budget - 8)) + "\n";
+        blocks.unshift(chunk);
+      }
+      truncated = true;
+      break;
+    }
+    blocks.unshift(chunk);
+    bodyChars += chunk.length;
+  }
+
+  let seedPrompt = header + (truncated ? truncMarker : "") + blocks.join("\n") + footer;
+  if (seedPrompt.length > maxChars) {
+    truncated = true;
+    seedPrompt = seedPrompt.slice(0, maxChars - footer.length) + footer;
+  }
+
+  return {
+    ok: true,
+    seedPrompt,
+    turnCount: slice.length,
+    totalTurns: cleanTurns.length,
+    charCount: seedPrompt.length,
+    estimatedTokens: estimateTokenCount(seedPrompt),
+    truncated,
+  };
+}
+
+function resolveGitRepoRoot(repoDir) {
+  const dir = path.resolve(String(repoDir || process.cwd()));
+  if (!fs.existsSync(dir)) return null;
+  try {
+    const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: dir,
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+    return root ? path.resolve(root) : null;
+  } catch {
+    return null;
+  }
+}
+
+function createGitWorktreeForFork(opts = {}) {
+  const repoRoot = resolveGitRepoRoot(opts.repoDir);
+  if (!repoRoot) {
+    return { ok: false, error: "当前目录不是有效的 Git 仓库，无法创建隔离 worktree" };
+  }
+  try {
+    execFileSync("git", ["rev-parse", "--verify", "HEAD"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch {
+    return { ok: false, error: "当前 Git 仓库尚无任何提交 (HEAD)，请先完成至少一次 commit" };
+  }
+
+  const prefixRaw = String(opts.branchPrefix || "fork")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 16) || "fork";
+  const labelRaw = String(opts.label || "chat")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32) || "chat";
+  const suffix = crypto.randomBytes(3).toString("hex");
+  const branchName = `${prefixRaw}/${labelRaw}-${suffix}`;
+  const folderName = `${prefixRaw}-${labelRaw}-${suffix}`;
+
+  const baseDir = opts.worktreeBaseDir
+    ? path.resolve(String(opts.worktreeBaseDir))
+    : path.join(path.dirname(repoRoot), `${path.basename(repoRoot)}-worktrees`);
+  const targetPath = path.resolve(baseDir, folderName);
+  const rel = path.relative(baseDir, targetPath);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+    return { ok: false, error: "非法 worktree 目标路径" };
+  }
+
+  try {
+    fs.mkdirSync(baseDir, { recursive: true });
+    execFileSync("git", ["worktree", "add", "-b", branchName, targetPath, "HEAD"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { ok: true, repoRoot, branchName, worktreePath: targetPath };
+  } catch (err) {
+    return { ok: false, error: `创建 Git worktree 失败: ${err?.message || err}` };
+  }
+}
+
+function removeGitWorktree(opts = {}) {
+  const repoRoot = resolveGitRepoRoot(opts.repoDir);
+  if (!repoRoot) {
+    return { ok: false, error: "当前目录不是有效的 Git 仓库" };
+  }
+  const wtPath = opts.worktreePath ? path.resolve(String(opts.worktreePath)) : "";
+  const branch = typeof opts.branchName === "string" ? opts.branchName.trim() : "";
+  try {
+    if (wtPath && fs.existsSync(wtPath)) {
+      execFileSync("git", ["worktree", "remove", "--force", wtPath], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    }
+    execFileSync("git", ["worktree", "prune"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    if (branch && /^[a-z0-9/_-]{2,80}$/i.test(branch) && !branch.startsWith("-")) {
+      try {
+        execFileSync("git", ["branch", "-D", branch], {
+          cwd: repoRoot,
+          encoding: "utf8",
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+      } catch {}
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: `清理 Git worktree 失败: ${err?.message || err}` };
+  }
+}
+
+function buildEnhancedCompactPlan(turns = [], options = {}) {
+  const cleanTurns = (Array.isArray(turns) ? turns : []).filter((t) => t && typeof t.text === "string" && t.text.trim());
+  const sourceChars = cleanTurns.reduce((sum, t) => sum + t.text.length + (t.thinking ? t.thinking.length : 0), 0);
+  const sourceText = cleanTurns.map((t) => `${t.text}\n${t.thinking || ""}`).join("\n");
+  const currentTokens = cleanTurns.length > 0 ? estimateTokenCount(sourceText) : 0;
+
+  const focusLine = options.focusNote && String(options.focusNote).trim()
+    ? `\n> 额外聚焦要求：${String(options.focusNote).trim()}`
+    : "";
+
+  const compactPrompt = [
+    "/compact",
+    "请基于当前完整会话历史执行高密度 <CONTEXT_SUMMARY> 结构化压缩，严格保留以下 5 个章节：",
+    "1. 【目标与已拍板决策 (Goal & Decisions)】",
+    "2. 【精确文件与符号锚点 (Files & Code Anchors)】",
+    "3. 【已排查根因与红线约束 (Pitfalls & Redlines)】",
+    "4. 【当前进度与验证基线 (Status & Verified Output)】",
+    "5. 【下一步直接行动 (Next Direct Action)】",
+    "压缩后剪除冗余中间尝试与重复文件内容，后续回答严格以本检查点为准推进。" + focusLine,
+  ].join("\n");
+
+  const rawTarget = currentTokens > 0
+    ? Math.max(Math.min(currentTokens, 160), Math.min(Math.round(currentTokens * 0.28), Math.max(200, Math.round(currentTokens * 0.35))))
+    : 0;
+  const projectedTokens = currentTokens > 0 ? Math.min(currentTokens, rawTarget) : 0;
+  const savedTokens = Math.max(0, currentTokens - projectedTokens);
+  const savedPercent = currentTokens > 0 ? Math.round((savedTokens / currentTokens) * 100) : 0;
+
+  return {
+    ok: true,
+    compactPrompt,
+    turnCount: cleanTurns.length,
+    sourceChars,
+    currentTokens,
+    projectedTokens,
+    savedTokens,
+    savedPercent,
+  };
+}
+
 module.exports = {
   VALID_CARD_FOILS,
   DEFAULT_PROMPT_CARDS,
@@ -408,4 +648,9 @@ module.exports = {
   formatConversationMarkdown,
   formatConversationJson,
   exportConversation,
+  estimateTokenCount,
+  buildForkSeedPrompt,
+  createGitWorktreeForFork,
+  removeGitWorktree,
+  buildEnhancedCompactPlan,
 };

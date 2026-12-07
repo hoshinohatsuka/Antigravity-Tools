@@ -36,7 +36,7 @@ const { createTelemetryAggregator } = require('../shared/telemetry-aggregator.cj
 const { HostController } = require('../Antigravity-Dream-Skin/src/domain/host-controller.cjs');
 const { HostGuard } = require('../shared/host-guard.cjs');
 const { ContextMonitor, DEFAULT_COMPACT_TEMPLATE, buildHighFidelityCompactPrompt } = require('../shared/context-monitor.cjs');
-const { PromptVault, fusePromptCards, exportConversation } = require('../shared/conversation-tools.cjs');
+const { PromptVault, fusePromptCards, exportConversation, findActiveTranscriptPath, parseTranscriptTurns, buildEnhancedCompactPlan } = require('../shared/conversation-tools.cjs');
 const { CyberLabsSettings } = require('../shared/cyber-labs-settings.cjs');
 const { UnifiedCyberEventBus } = require('../shared/cyber-event-bus.cjs');
 const { StardustRpgManager } = require('../shared/stardust-rpg.cjs');
@@ -64,6 +64,15 @@ const {
   applyStartupAsarPatch,
   restoreStartupAsarPatch,
 } = require('../Antigravity-Dream-Skin/src/domain/startup-asar-patcher.cjs');
+const {
+  getPerfAsarStatus,
+  applyPerfAsarPatches,
+  restorePerfAsarPatches,
+} = require('../Antigravity-Dream-Skin/src/domain/perf-asar-patcher.cjs');
+const { HorizonByokStore, VALID_BYOK_VOICES } = require('../shared/horizon-byok-store.cjs');
+const { HiveAchievementStore } = require('../shared/gemineko-achievements.cjs');
+const { HORIZON_ORB_PALETTES } = require('../Antigravity-Dream-Skin/src/host/horizon-orb-runtime.cjs');
+const { createOnboardingFsm } = require('../shared/onboarding-fsm.cjs');
 const { createDesktopLiveService } = require('../shared/desktop-live.cjs');
 const { createMobileBridge } = require('../shared/mobile-bridge.cjs');
 const { createMobileConnectManager } = require('../shared/mobile-connect-manager.cjs');
@@ -145,6 +154,50 @@ if (!app.requestSingleInstanceLock()) {
     cssThemeManager,
   });
   const promptVault = new PromptVault(paths.promptsPath);
+  const byokStore = new HorizonByokStore(path.join(paths.rootDir, 'horizon-byok.json'));
+  const hiveAchievementStore = new HiveAchievementStore(path.join(paths.rootDir, 'hive-achievements.json'));
+  const HUB_ONBOARDING_STEPS = [
+    {
+      id: 'welcome-theme',
+      title: '1/4 · 主题与壁纸即时预览',
+      hint: '默认零性能开销、纯 CDP 零侵入；左侧可随心切换视觉皮肤、壁纸预设与护眼浅色主题。',
+    },
+    {
+      id: 'fork-compact',
+      title: '2/4 · 对话分叉 Fork / Worktree 与增强 /compact',
+      hint: '在「会话增强」标签开启「分叉至此」与结构化 /compact，可一键隔离 Git Worktree 并预览 Token 节省率。',
+    },
+    {
+      id: 'horizon-orb',
+      title: '3/4 · 离线 Horizon Orb 全息光球',
+      hint: '在「次元实验室」可开启 16× 超采样水彩分形光球与离线 Web Audio 五度和弦合成器，零 API Key 即开即用。',
+    },
+    {
+      id: 'social-progress',
+      title: '4/4 · 5 角色三视图、贴纸与 18 项伴侣成就',
+      hint: '前往「双桌宠管理」可查看 Neon / Hydrogen / Carbon / Claude / GPT 三视图，摸头提升亲密度解锁成就！',
+    },
+  ];
+  function createHubOnboardingController() {
+    return createOnboardingFsm({
+      steps: HUB_ONBOARDING_STEPS,
+      storage: {
+        getItem: () => (hubCfg.onboardingStatus === 'done' || hubCfg.onboardingStatus === 'skipped' ? hubCfg.onboardingStatus : null),
+        setItem: (_k, raw) => {
+          let token = String(raw || '').trim().toLowerCase();
+          if (token.startsWith('{')) {
+            try { token = String(JSON.parse(token)?.status || '').trim().toLowerCase(); } catch {}
+          }
+          const clean = token === 'done' || token === 'skipped' ? token : '';
+          hubCfg = updateHubConfig({ onboardingStatus: clean }, paths.hubSettingsPath);
+        },
+        removeItem: () => {
+          hubCfg = updateHubConfig({ onboardingStatus: '' }, paths.hubSettingsPath);
+        },
+      },
+    });
+  }
+  let onboardingFsm = createHubOnboardingController();
   const cyberLabs = new CyberLabsSettings(paths.cyberLabsPath);
   const cyberBus = new UnifiedCyberEventBus();
   const stardustRpg = new StardustRpgManager(paths.stardustPath);
@@ -252,6 +305,7 @@ if (!app.requestSingleInstanceLock()) {
       asar: {
         host: getHostAsarStatus({ skipProcessCheck: !checkProcess }),
         startup: getStartupAsarStatus({ skipProcessCheck: !checkProcess }),
+        perf: getPerfAsarStatus({ skipProcessCheck: !checkProcess }),
       },
     };
     return cachedEpoch4State;
@@ -594,6 +648,16 @@ if (!app.requestSingleInstanceLock()) {
       },
       epoch4: cachedEpoch4State || refreshEpoch4Cache({ checkProcess: false }),
       epoch5: cachedEpoch5State || refreshEpoch5Cache(),
+      byok: byokStore.getPublicState(),
+      horizonOrbPalettes: HORIZON_ORB_PALETTES,
+      onboarding: onboardingFsm.getState(),
+      hiveProgress: {
+        ...hiveAchievementStore.getSnapshot(),
+        triviews: hiveAchievementStore.getSnapshot().triviews.map((t) => ({
+          ...t,
+          url: mediaServer.port ? mediaServer.hiveTriviewUrl(t.file) : pathToFileURL(path.join(hiveAssetsDir, 'triviews', t.file)).href,
+        })),
+      },
     };
   }
 
@@ -1528,6 +1592,9 @@ if (!app.requestSingleInstanceLock()) {
       'hivePrivacyMode', 'hiveLightCrystalMode', 'hiveStartupEnabled', 'hiveStartupAudioEnabled',
       'hiveHomeEmblemEnabled', 'hiveNightLampEnabled', 'hiveCodeFoldEnabled', 'willowShortModelPillEnabled',
       'hiveStartupStyle', 'hiveStartupVideoPath',
+      'forkChatEnabled', 'forkChatWorktreeDefault', 'enhancedCompactEnabled',
+      'hiveMemeEnabled', 'horizonOrbEnabled', 'horizonOrbPalette',
+      'horizonOrbAudioEnabled', 'horizonOrbByokEnabled', 'horizonOrbByokVoice',
     ];
     const clean = Object.fromEntries(Object.entries(partial || {}).filter(([k]) => allowedKeys.includes(k)));
     if ('hiveCustomSkinDir' in clean && clean.hiveCustomSkinDir) {
@@ -2255,6 +2322,7 @@ if (!app.requestSingleInstanceLock()) {
       clipboard.writeText(txt);
       const drop = stardustRpg.award('compact');
       if (drop.ok) emitStardustDropNotice(drop);
+      hiveAchievementStore.recordEvent('workflowActions', 1);
       cyberBus.triggerCompactSingularity({ source: 'copy-compact' });
       if (cyberLabs.get('shaderEnabled')) {
         hostController?.triggerHostEffect('blackhole').catch(() => {});
@@ -2347,16 +2415,175 @@ if (!app.requestSingleInstanceLock()) {
     if (!trustedHub(e)) return null;
     const hostRes = (kind === 'host' || kind === 'all') ? restoreHostAsarPatch() : null;
     const startupRes = (kind === 'startup' || kind === 'all') ? restoreStartupAsarPatch() : null;
+    const perfRes = (kind === 'perf' || kind === 'all') ? restorePerfAsarPatches() : null;
     refreshEpoch4Cache({ checkProcess: false });
     pushHubState(true);
     return {
       ...buildFullSnapshot(),
       asarResult: {
-        ok: (!hostRes || hostRes.ok) && (!startupRes || startupRes.ok),
+        ok: (!hostRes || hostRes.ok) && (!startupRes || startupRes.ok) && (!perfRes || perfRes.ok),
         host: hostRes,
         startup: startupRes,
+        perf: perfRes,
       },
     };
+  });
+
+  ipcMain.handle('tools:asar-apply-perf', async (e, features = {}) => {
+    if (!trustedHub(e)) return null;
+    const preStatus = getPerfAsarStatus();
+    if (!preStatus.found) {
+      return {
+        ...buildFullSnapshot(),
+        asarResult: { ok: false, found: false, error: '未在本机检测到 Antigravity resources/app.asar，仅可使用纯 CDP 优化。' },
+      };
+    }
+    if (preStatus.integrity?.blocked) {
+      return {
+        ...buildFullSnapshot(),
+        asarResult: {
+          ok: false,
+          blockedByIntegrityLock: true,
+          integrity: preStatus.integrity,
+          error: '检测到宿主启用了 Electron ASAR 完整性校验锁，已禁止写入 app.asar；请继续使用纯 CDP 模式。',
+        },
+      };
+    }
+    const enabledNames = [];
+    if (features?.coldBootCache) enabledNames.push('冷启动首帧缓存 (dist/preload.js)');
+    if (features?.preExecScheduler) enabledNames.push('JS 预执行调度优化 (dist/main.js)');
+    if (features?.updateGuardian) enabledNames.push('更新守护与漂移检测 (dist/main.js)');
+    const summaryText = enabledNames.length ? enabledNames.join('、') : '清空所有性能优化补丁（还原为纯净状态）';
+    const box = await dialog.showMessageBox(hubWin, {
+      type: 'warning',
+      title: '确认写入高级 app.asar 性能优化补丁',
+      message: `即将把【${summaryText}】写入宿主文件：\n${preStatus.asarPath}`,
+      detail: '风险提示：\n• 高级性能补丁直接修改宿主 app.asar，宿主升级后可能会被覆盖；\n• 修改前将自动保留 app.asar.bak 并检测完整性校验锁与第三方共存补丁；\n• 可随时点击“全部还原 (app.asar)”恢复，或点取消保持纯 CDP 无损模式。',
+      buttons: ['取消（保持纯 CDP 模式）', '我已知晓风险，确认写入'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (box.response !== 1) {
+      return {
+        ...buildFullSnapshot(),
+        asarResult: { ok: false, canceled: true, error: '用户已取消写入高级性能补丁，保持纯 CDP 模式' },
+      };
+    }
+    const asarResult = applyPerfAsarPatches({ confirmed: true, features: features || {} });
+    refreshEpoch4Cache({ checkProcess: false });
+    pushHubState(true);
+    return { ...buildFullSnapshot(), asarResult };
+  });
+
+  ipcMain.handle('tools:fork-chat', async (e, opts = {}) => {
+    if (!trustedHub(e)) return null;
+    try {
+      const forkResult = await hostController?.forkHostConversation?.({
+        turns: Array.isArray(opts?.turns) ? opts.turns : [],
+        turnIndex: Number.isFinite(Number(opts?.turnIndex)) ? Number(opts.turnIndex) : -1,
+        useWorktree: Boolean(opts?.useWorktree ?? skinSettings.get('forkChatWorktreeDefault')),
+        repoDir: typeof opts?.repoDir === 'string' && opts.repoDir.trim() ? opts.repoDir.trim() : ROOT,
+        label: typeof opts?.label === 'string' ? opts.label : 'chat',
+        title: typeof opts?.title === 'string' ? opts.title : '',
+      });
+      if (forkResult?.ok) {
+        hiveAchievementStore.recordEvent('workflowActions', 1);
+      }
+      pushHubState(true);
+      return { ...buildFullSnapshot(), forkResult: forkResult || { ok: false, error: '宿主控制器未就绪' } };
+    } catch (err) {
+      return { ...buildFullSnapshot(), forkResult: { ok: false, error: err?.message || '分叉对话失败' } };
+    }
+  });
+
+  ipcMain.handle('tools:compact-preview', async (e, opts = {}) => {
+    if (!trustedHub(e)) return null;
+    try {
+      let sourceTurns = Array.isArray(opts?.turns) ? opts.turns : [];
+      if (!sourceTurns.length && hostController) {
+        const res = await hostController.extractHostConversation().catch(() => null);
+        if (res?.ok && Array.isArray(res.turns)) sourceTurns = res.turns;
+      }
+      const compactPlan = buildEnhancedCompactPlan(sourceTurns, {
+        focusNote: typeof opts?.focusNote === 'string' ? opts.focusNote : '',
+      });
+      return { ...buildFullSnapshot(), compactPlan };
+    } catch (err) {
+      return { ...buildFullSnapshot(), compactPlan: { ok: false, error: err?.message || '预览失败' } };
+    }
+  });
+
+  ipcMain.handle('tools:compact-inject', async (e, opts = {}) => {
+    if (!trustedHub(e)) return null;
+    try {
+      const compactResult = await hostController?.injectEnhancedCompactToHost?.({
+        turns: Array.isArray(opts?.turns) ? opts.turns : [],
+        focusNote: typeof opts?.focusNote === 'string' ? opts.focusNote : '',
+      });
+      if (compactResult?.ok) {
+        hiveAchievementStore.recordEvent('workflowActions', 1);
+        const drop = stardustRpg.award('compact');
+        if (drop?.ok) emitStardustDropNotice(drop);
+      }
+      pushHubState(true);
+      return { ...buildFullSnapshot(), compactResult: compactResult || { ok: false, error: '宿主控制器未就绪' } };
+    } catch (err) {
+      return { ...buildFullSnapshot(), compactResult: { ok: false, error: err?.message || '注入 /compact 失败' } };
+    }
+  });
+
+  ipcMain.handle('tools:byok-save', (e, apiKey = '') => {
+    if (!trustedHub(e)) return null;
+    const byokResult = byokStore.setKey(apiKey);
+    if (byokResult.ok) {
+      hostController?.update?.(skinSettings.getAll())?.catch?.(() => {});
+    }
+    pushHubState(true);
+    return { ...buildFullSnapshot(), byokResult };
+  });
+
+  ipcMain.handle('tools:byok-clear', (e) => {
+    if (!trustedHub(e)) return null;
+    const byokResult = byokStore.clearKey();
+    hostController?.update?.(skinSettings.getAll())?.catch?.(() => {});
+    pushHubState(true);
+    return { ...buildFullSnapshot(), byokResult };
+  });
+
+  ipcMain.handle('tools:hive-headpat-role', (e, role = 'neon') => {
+    if (!trustedHub(e)) return null;
+    const patResult = hiveAchievementStore.recordHeadpat(role);
+    pushHubState(true);
+    return { ...buildFullSnapshot(), patResult };
+  });
+
+  ipcMain.handle('tools:onboarding-save', (e, status = '') => {
+    if (!trustedHub(e)) return null;
+    const norm = status === 'completed' ? 'done' : status;
+    const clean = norm === 'done' || norm === 'skipped' ? norm : '';
+    hubCfg = updateHubConfig({ onboardingStatus: clean }, paths.hubSettingsPath);
+    onboardingFsm = createHubOnboardingController();
+    pushHubState(true);
+    return { ...buildFullSnapshot(), onboardingStatus: hubCfg.onboardingStatus };
+  });
+
+  ipcMain.handle('tools:onboarding-fsm', (e, action = 'state') => {
+    if (!trustedHub(e)) return null;
+    if (action === 'reset') {
+      hubCfg = updateHubConfig({ onboardingStatus: '' }, paths.hubSettingsPath);
+      onboardingFsm = createHubOnboardingController();
+      onboardingFsm.start();
+    } else if (action === 'start') {
+      onboardingFsm.start();
+    } else if (action === 'next') {
+      onboardingFsm.next();
+    } else if (action === 'skip') {
+      onboardingFsm.skip();
+    } else if (action === 'complete') {
+      onboardingFsm.complete();
+    }
+    pushHubState(true);
+    return { ...buildFullSnapshot(), onboarding: onboardingFsm.getState() };
   });
 
   ipcMain.handle('tools:mobile-config', async (e, patch = {}) => {
@@ -2509,6 +2736,7 @@ if (!app.requestSingleInstanceLock()) {
         hint: () => hostGuard.hint,
         getPromptCards: () => promptVault.list(),
         getHiveActivity: () => hiveActivityMonitor.snapshot,
+        getByokPublicState: () => byokStore.getPublicState(),
         getCyberLabs: () => ({
           ...cyberLabs.getAll(),
           shaderAlertLevel: contextMonitor.snapshot?.online ? (contextMonitor.snapshot.level || 'normal') : 'normal',
@@ -2552,7 +2780,28 @@ if (!app.requestSingleInstanceLock()) {
             return;
           }
           if (action?.type === 'hive-headpat') {
+            hiveAchievementStore.recordHeadpat(action.role || 'neon');
             notifyHachimiBubble('看到你在摸宿主伙伴的小脑袋啦，也顺便摸摸我嘛喵 ✨', 'happy', 'hop');
+            pushHubState(true);
+            return;
+          }
+          if (action?.type === 'fork-chat') {
+            hostController?.forkHostConversation?.({
+              turns: Array.isArray(action.turns) ? action.turns : [],
+              turnIndex: Number.isFinite(Number(action.turnIndex)) ? Number(action.turnIndex) : -1,
+              useWorktree: Boolean(action.useWorktree ?? skinSettings.get('forkChatWorktreeDefault')),
+              repoDir: ROOT,
+              label: action.label || 'chat',
+              title: action.title || '',
+            }).then((r) => {
+              if (r?.ok) hiveAchievementStore.recordEvent('workflowActions', 1);
+              pushHubState(true);
+            }).catch(() => {});
+            return;
+          }
+          if (action?.type === 'enhanced-compact') {
+            hiveAchievementStore.recordEvent('workflowActions', 1);
+            pushHubState(true);
             return;
           }
           if (action?.type === 'hive-slot-change' && ALLOWED_WIDGET_SLOTS.has(action.slotId) && typeof action.packId === 'string') {

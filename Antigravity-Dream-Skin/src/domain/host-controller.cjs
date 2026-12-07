@@ -8,6 +8,9 @@ const { buildHostTelemetryDeckBootstrapScript } = require("../host/telemetry-dec
 const { buildHostPrivacyShowcaseBootstrapScript } = require("../host/privacy-showcase.cjs");
 const { buildHostLightCrystalBootstrapScript } = require("../host/light-crystal-labs.cjs");
 const { buildHostStartupBootstrapScript } = require("../host/startup-runtime.cjs");
+const { buildHostHorizonOrbBootstrapScript } = require("../host/horizon-orb-runtime.cjs");
+const { buildHostMemeBootstrapScript } = require("../host/host-meme-runtime.cjs");
+const { buildForkSeedPrompt, createGitWorktreeForFork, buildEnhancedCompactPlan } = require("../../../shared/conversation-tools.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
 
 const COMPANION_ACTIVE_SLOTS = ["composer-dock", "inline-cat", "corner-watermark", "home-stage", "ask-stage", "voice-pack"];
@@ -25,7 +28,9 @@ function hasActiveEpoch3Slot(settings) {
   return Boolean(
     settings?.hivePrivacyMode ||
     (settings?.hiveLightCrystalMode && settings.hiveLightCrystalMode !== "off") ||
-    settings?.hiveStartupEnabled
+    settings?.hiveStartupEnabled ||
+    settings?.hiveMemeEnabled ||
+    settings?.horizonOrbEnabled
   );
 }
 
@@ -42,6 +47,7 @@ class HostController {
     this.getPromptCards = typeof options.getPromptCards === "function" ? options.getPromptCards : () => [];
     this.getCyberLabs = typeof options.getCyberLabs === "function" ? options.getCyberLabs : () => null;
     this.getHiveActivity = typeof options.getHiveActivity === "function" ? options.getHiveActivity : () => null;
+    this.getByokPublicState = typeof options.getByokPublicState === "function" ? options.getByokPublicState : () => ({ hasKey: false });
     this.mediaServer = options.mediaServer || null;
     this.rotationTickScaleMs = options.rotationTickScaleMs || 60000;
     this.client = null;
@@ -443,7 +449,7 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
+        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
@@ -473,6 +479,10 @@ class HostController {
         settings.hiveNightLampEnabled ||
         settings.hiveCodeFoldEnabled ||
         settings.willowShortModelPillEnabled ||
+        settings.forkChatEnabled ||
+        settings.enhancedCompactEnabled ||
+        settings.hiveMemeEnabled ||
+        settings.horizonOrbEnabled ||
         Number(settings.composerOffsetY || 0) > 0
       );
       if (!hostModActive) {
@@ -716,7 +726,7 @@ class HostController {
     try {
       const own = JSON.stringify(this.owner);
       await this.client.evaluate(
-        `(["__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own})x.destroy?.();}))`
+        `(["__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own})x.destroy?.();}))`
       );
     } catch {}
   }
@@ -740,6 +750,12 @@ class HostController {
       voiceVolume: Math.max(0, Math.min(100, Math.round(Number(settings.hiveVoiceVolume ?? 75)))),
       voiceMuted: Boolean(settings.hiveVoiceMuted),
       sfxMuted: Boolean(settings.hiveSfxMuted),
+      memeEnabled: Boolean(settings.hiveMemeEnabled),
+      horizonOrbEnabled: Boolean(settings.horizonOrbEnabled),
+      horizonOrbPalette: settings.horizonOrbPalette || "default",
+      horizonOrbAudioEnabled: settings.horizonOrbAudioEnabled !== false,
+      horizonOrbByokEnabled: Boolean(settings.horizonOrbByokEnabled),
+      horizonOrbByokVoice: settings.horizonOrbByokVoice || "Puck",
       performanceGuardEnabled: Boolean(settings.performanceGuardEnabled),
       zeroBlur: false,
       widgetSlots: settings.widgetSlots || {},
@@ -754,6 +770,8 @@ class HostController {
     const wantPs = Boolean(cfg.privacyMode);
     const wantLc = Boolean(cfg.lightCrystalMode && cfg.lightCrystalMode !== "off");
     const wantSt = Boolean(cfg.startupEnabled || (slots["startup-stage"] && slots["startup-stage"] !== "native"));
+    const wantHo = Boolean(cfg.horizonOrbEnabled);
+    const wantHm = Boolean(cfg.memeEnabled);
 
     const e3 = current?.epoch3 || {};
     const missingAny =
@@ -762,7 +780,9 @@ class HostController {
       (wantTd && !e3.td) ||
       (wantPs && !e3.ps) ||
       (wantLc && !e3.lc) ||
-      (wantSt && !e3.st);
+      (wantSt && !e3.st) ||
+      (wantHo && !e3.ho) ||
+      (wantHm && !e3.hm);
     const sig = JSON.stringify({ cfg, mediaOrigin, mediaToken });
     if (!missingAny && sig === this.epoch3Signature) {
       return { active: true };
@@ -816,12 +836,101 @@ class HostController {
     } else if (e3.st) {
       scripts.push(`(window.__agyStartupRuntimeV1?.owner===${own}?window.__agyStartupRuntimeV1.destroy():null)`);
     }
+    if (wantHo) {
+      const byokPub = this.getByokPublicState ? this.getByokPublicState() : { hasKey: false };
+      scripts.push(buildHostHorizonOrbBootstrapScript({
+        owner: this.owner,
+        enabled: true,
+        palette: cfg.horizonOrbPalette || "default",
+        audioEnabled: cfg.horizonOrbAudioEnabled !== false,
+        byokEnabled: Boolean(cfg.horizonOrbByokEnabled),
+        byokHasKey: Boolean(byokPub?.hasKey),
+        byokVoice: cfg.horizonOrbByokVoice || "Puck",
+        performanceGuardEnabled: Boolean(cfg.performanceGuardEnabled),
+      }));
+    } else if (e3.ho) {
+      scripts.push(`(window.__agyHorizonOrbV1?.owner===${own}?window.__agyHorizonOrbV1.destroy():null)`);
+    }
+    if (wantHm) {
+      scripts.push(buildHostMemeBootstrapScript({
+        owner: this.owner,
+        enabled: true,
+        mediaOrigin,
+        mediaToken,
+      }));
+    } else if (e3.hm) {
+      scripts.push(`(window.__agyHostMemeV1?.owner===${own}?window.__agyHostMemeV1.destroy():null)`);
+    }
 
     if (scripts.length > 0) {
       await this.client.evaluate(scripts.join(";\n"));
     }
     this.epoch3Signature = sig;
     return { active: true };
+  }
+
+  async forkHostConversation({ turns = [], turnIndex = -1, useWorktree = false, repoDir = "", label = "chat", title = "" } = {}) {
+    let sourceTurns = Array.isArray(turns) && turns.length ? turns : [];
+    if (!sourceTurns.length && this.client && !this.client.closed) {
+      try {
+        const res = await this.extractHostConversation();
+        if (res?.ok && Array.isArray(res.turns)) sourceTurns = res.turns;
+      } catch {}
+    }
+    let worktreeRes = null;
+    if (useWorktree && repoDir) {
+      worktreeRes = createGitWorktreeForFork({ repoDir, label: label || "fork-chat" });
+      if (!worktreeRes.ok) {
+        return { ok: false, error: worktreeRes.error, worktree: worktreeRes };
+      }
+    }
+    const seedRes = buildForkSeedPrompt(sourceTurns, turnIndex, {
+      title,
+      branchName: worktreeRes?.branchName || "",
+      worktreePath: worktreeRes?.worktreePath || "",
+    });
+    if (!seedRes.ok) {
+      return { ok: false, error: seedRes.error || "当前未采集到对话内容，无法分叉", worktree: worktreeRes };
+    }
+    let hostResult = null;
+    if (this.client && !this.client.closed) {
+      try {
+        hostResult = await this.client.evaluate(
+          `window.__agyDreamSkinV2?.startNewChatAndSeed?.(${JSON.stringify(seedRes.seedPrompt)}) || { ok: false, reason: "no-host-api" }`
+        );
+      } catch (err) {
+        hostResult = { ok: false, reason: String(err?.message || err) };
+      }
+    }
+    return {
+      ok: true,
+      ...seedRes,
+      worktree: worktreeRes,
+      hostResult,
+    };
+  }
+
+  async injectEnhancedCompactToHost({ turns = [], focusNote = "" } = {}) {
+    let sourceTurns = Array.isArray(turns) && turns.length ? turns : [];
+    if (!sourceTurns.length && this.client && !this.client.closed) {
+      try {
+        const res = await this.extractHostConversation();
+        if (res?.ok && Array.isArray(res.turns)) sourceTurns = res.turns;
+      } catch {}
+    }
+    const plan = buildEnhancedCompactPlan(sourceTurns, { focusNote });
+    let insertRes = null;
+    if (this.client && !this.client.closed) {
+      try {
+        insertRes = await this.insertPromptToHost(plan.compactPrompt, { mode: "replace", allowDirectFallback: true });
+      } catch (err) {
+        insertRes = { ok: false, reason: String(err?.message || err) };
+      }
+    }
+    return {
+      ...plan,
+      insertResult: insertRes,
+    };
   }
 
   async toggleHostTelemetryDeck(open) {

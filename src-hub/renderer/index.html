@@ -427,6 +427,22 @@
         </div>
 
         <div class="card">
+          <div class="row-between">
+            <h2>Epoch 8 · 对话分支 Fork Chat / Worktree 与增强 /compact</h2>
+            <span class="badge">Pure CDP</span>
+          </div>
+          <label class="toggle compact"><span>在 Antigravity 每轮回答旁显示「🌿 分叉至此」按钮 (Fork Chat)</span><input type="checkbox" id="enhance-fork-chat"></label>
+          <label class="toggle compact"><span>分叉编程会话时默认创建隔离 Git Worktree 分支</span><input type="checkbox" id="enhance-fork-worktree"></label>
+          <label class="toggle compact"><span>启用底部结构化 /compact 一键注入浮条</span><input type="checkbox" id="enhance-compact-enabled"></label>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap">
+            <button id="enhance-fork-now-btn" type="button" class="btn">🌿 立即分叉当前对话</button>
+            <button id="enhance-compact-preview-btn" type="button" class="btn">📊 预览 /compact 省流</button>
+            <button id="enhance-compact-inject-btn" type="button" class="btn-primary">⚗️ 一键注入结构化 /compact</button>
+          </div>
+          <p class="hint" id="enhance-compact-stats" style="margin-top:6px">尚未统计：点击「预览 /compact 省流」可评估当前对话压缩后的 Token 节省比例。</p>
+        </div>
+
+        <div class="card">
           <h2>一键导出当前 Antigravity 对话</h2>
           <label class="toggle compact"><span>包含模型思考过程 (Thinking)</span><input type="checkbox" id="export-include-thinking" checked></label>
           <label class="toggle compact"><span>包含工具调用摘要 (Tool Calls)</span><input type="checkbox" id="export-include-tools" checked></label>
@@ -595,6 +611,48 @@
           </div>
           <p class="hint" style="margin-top:4px">当前开屏媒体：<span id="hive-startup-video-label">默认双生星轨星座</span></p>
         </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h3>Epoch 8 · 离线 Horizon Orb 全息光球 &amp; 五度和弦合成器</h3>
+            <span class="badge">WebGL2 离线可用</span>
+          </div>
+          <p class="hint">基于 16x DPR 超采样分形水彩片元着色器与 Web Audio 五度和弦合成器；零 API Key 离线可用，亦支持本机可选 BYOK Gemini Key。</p>
+          <label class="toggle compact"><span>启用宿主 Horizon Orb 悬浮全息光球（默认关闭）</span><input id="horizon-orb-enabled" type="checkbox"></label>
+          <label class="field-row"><span>光球色板</span><select id="horizon-orb-palette">
+            <option value="default">Horizon Blue (默认星蓝)</option>
+            <option value="blue">Sapphire (宝石蓝)</option>
+            <option value="purple">Starlight Purple (星梦紫)</option>
+            <option value="pink">Sakura Rose (樱花粉)</option>
+            <option value="green">Emerald (翡翠绿)</option>
+            <option value="yellow">Amber Gold (琥珀金)</option>
+            <option value="orange">Solar Flame (烈日橙)</option>
+            <option value="workspace-teal">Willow Teal (工作区青碧)</option>
+            <option value="workspace-lilac">Willow Lilac (工作区丁香)</option>
+          </select></label>
+          <label class="toggle compact"><span>开启 Web Audio 五度和弦连接 / 挂断提示音（零网离线合成）</span><input id="horizon-orb-audio" type="checkbox"></label>
+          <div class="row" style="margin-top:6px">
+            <button id="horizon-orb-test-connect" type="button" class="btn-sm">♪ 试听上行五度和弦 (Connect)</button>
+            <button id="horizon-orb-test-hangup" type="button" class="btn-sm">♪ 试听下行五度和弦 (Hangup)</button>
+          </div>
+          <div class="divider"></div>
+          <label class="toggle compact"><span>启用可选本机 BYOK Gemini Live 实时语音钥匙（绝不出本机）</span><input id="horizon-byok-enabled" type="checkbox"></label>
+          <div class="row" style="margin-top:6px;gap:6px">
+            <input id="horizon-byok-key" type="password" placeholder="可选：输入 Gemini API Key (AIzaSy...)" autocomplete="off">
+            <select id="horizon-byok-voice" style="max-width:120px" aria-label="BYOK 音色">
+              <option value="Puck">Puck</option>
+              <option value="Charon">Charon</option>
+              <option value="Kore">Kore</option>
+              <option value="Fenrir">Fenrir</option>
+              <option value="Aoede">Aoede</option>
+            </select>
+          </div>
+          <div class="row" style="margin-top:6px">
+            <button id="horizon-byok-save" type="button" class="btn-sm btn-primary">本机加密保存 Key</button>
+            <button id="horizon-byok-clear" type="button" class="btn-sm">清除 Key</button>
+            <span class="hint" id="horizon-byok-status" style="margin:0;flex:1">当前为纯离线模式（未保存 Key）</span>
+          </div>
+        </div>
       </div>
 
       <!-- TAB 7: 上下文与配额 -->
@@ -735,11 +793,31 @@
             <label class="toggle compact" style="flex:1"><span>静音互动音效</span><input type="checkbox" id="hive-sfx-muted"></label>
           </div>
           <label class="toggle compact"><span>🥚 启用 12 枚哈基米热梗互动彩蛋</span><input type="checkbox" id="hive-eggs-enabled"></label>
+          <label class="toggle compact"><span>🖼️ 开启助手回复内嵌猫娘贴纸 ([表情: ...]) 渲染</span><input type="checkbox" id="hive-meme-enabled"></label>
           <div class="row-between" style="margin-top:8px">
             <strong style="font-size:12px">12 枚彩蛋收集图鉴（点击可立即预览）</strong>
             <span class="badge" id="hive-eggs-progress">0 / 12</span>
           </div>
           <div id="hive-eggs-grid" class="eggs-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2>Epoch 8 · 角色三视图立绘台、好感度与 18 项成就</h2>
+            <span class="badge" id="hive-intimacy-level">Lv.1 初遇</span>
+          </div>
+          <p class="hint">点击下方任意角色三视图立绘（Neon / Hydrogen / Carbon / Claude / GPT）或点击「摸头互动」即可提升好感度并解锁 18 项伴侣成就。</p>
+          <div class="intimacy-meter"><div id="hive-intimacy-bar" class="intimacy-bar-fill"></div></div>
+          <div class="row-between" style="margin-top:8px">
+            <strong style="font-size:12px">5 大角色 Q 版三视图展示台</strong>
+            <button id="hive-triview-pat-btn" type="button" class="btn-sm btn-primary">✋ 摸头互动 (+1)</button>
+          </div>
+          <div id="hive-triview-gallery" class="triview-grid"></div>
+          <div class="row-between" style="margin-top:10px">
+            <strong style="font-size:12px">伴侣图鉴与工作流成就</strong>
+            <span class="badge" id="hive-achievements-badge">0 / 18</span>
+          </div>
+          <div id="hive-achievements-grid" class="ach-grid"></div>
         </div>
 
         <div class="card">
@@ -878,6 +956,7 @@
           <div class="row" style="margin-top:10px;flex-wrap:wrap">
             <button id="sys-disable-skin" class="btn">取消绑定并还原宿主</button>
             <button id="sys-restore-host" class="btn-primary" disabled>🔗 重新绑定并恢复上次配置</button>
+            <button id="sys-replay-onboarding" type="button" class="btn">🎓 重播新手引导</button>
             <button id="sys-quit" class="btn-danger">全部退出 Antigravity-tools</button>
           </div>
         </div>
@@ -909,6 +988,15 @@
             <button id="asar-apply-host-btn" type="button" class="btn">注入主进程引导</button>
             <button id="asar-apply-startup-btn" type="button" class="btn">注入 0ms 防闪烁</button>
             <button id="asar-restore-all-btn" type="button" class="btn-primary">一键无损还原 ASAR</button>
+          </div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:10px 0">
+          <strong style="font-size:12px;display:block;margin-bottom:4px">Epoch 8 · 可选性能补丁（默认全部关闭，需弹窗授权写入 app.asar）</strong>
+          <label class="toggle compact"><span>⚡ 冷启动首帧缓存 (dist/preload.js)</span><input type="checkbox" id="asar-perf-coldboot"></label>
+          <label class="toggle compact"><span>⏱️ JS 预执行调度优化 (dist/main.js)</span><input type="checkbox" id="asar-perf-preexec"></label>
+          <label class="toggle compact"><span>🛡️ 更新守护与 ASAR 漂移检测 (dist/main.js)</span><input type="checkbox" id="asar-perf-guardian"></label>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;align-items:center">
+            <button id="asar-apply-perf-btn" type="button" class="btn">应用勾选的性能补丁 (app.asar)</button>
+            <span class="hint" id="asar-perf-status-note" style="margin:0;flex:1">当前未写入高级性能补丁，保持纯 CDP 零侵入。</span>
           </div>
         </div>
 
@@ -1060,6 +1148,18 @@ export function greet(user: string) {
   return `Welcome to Antigravity-tools, ${user}`;
 }</pre>
           </div>
+        </div>
+      </div>
+
+      <div id="hub-onboarding-card" class="onboarding-card" hidden role="region" aria-label="首次使用新手引导">
+        <div class="row-between">
+          <span class="badge" id="onboarding-step-badge">1 / 4</span>
+          <button id="onboarding-skip-btn" type="button" class="btn-sm">跳过引导</button>
+        </div>
+        <h3 id="onboarding-title">欢迎来到 Antigravity-tools</h3>
+        <p id="onboarding-hint">默认零性能开销、纯 CDP 零侵入；左侧可随心搭配视觉皮肤、提示词卡片与实验工坊。</p>
+        <div class="row" style="margin-top:10px;justify-content:flex-end">
+          <button id="onboarding-next-btn" type="button" class="btn-sm btn-primary">下一步 →</button>
         </div>
       </div>
 
