@@ -119,6 +119,10 @@ ${eggsSnippet}
   let askLitIdx = 0;
   let askOptCount = 2;
 
+  let composerObs = null;
+  let observedComposerAnchor = null;
+  let stagePosRaf = 0;
+
   const docControllers = [];
   let mutatingOwnDom = false;
   let domObserver = null;
@@ -525,48 +529,74 @@ ${eggsSnippet}
 #\${WATERMARK_ID}[data-agy-wm-mode="crest-only"] img.agy-wm-sprite { display: none; }
 #\${WATERMARK_ID} .agy-wm-tag { font-size: 10px; font-weight: 800; color: #cbd5e1; letter-spacing: 0.05em; }
 #\${HOME_STAGE_ID} {
-  width: min(720px, calc(100% - 24px));
-  margin: 0 auto 12px;
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: rgba(20, 18, 38, 0.78);
+  position: fixed;
+  left: 50%;
+  bottom: 112px;
+  z-index: 2147482305;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: rgba(22, 18, 40, 0.72);
   border: 1px solid rgba(167, 139, 250, 0.36);
-  box-shadow: 0 12px 32px rgba(10, 12, 26, 0.32);
+  box-shadow: 0 8px 24px rgba(10, 12, 26, 0.28);
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
   pointer-events: auto;
   user-select: none;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+#\${HOME_STAGE_ID}.is-light,
+html[data-agy-tools-theme="light"] #\${HOME_STAGE_ID} {
+  background: rgba(255, 253, 255, 0.78);
+  border-color: rgba(124, 58, 237, 0.24);
+  box-shadow: 0 6px 18px rgba(36, 25, 56, 0.12);
 }
 #\${HOME_STAGE_ID} .agy-home-stage-sub {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   color: #ddd6fe;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+#\${HOME_STAGE_ID}.is-light .agy-home-stage-sub,
+html[data-agy-tools-theme="light"] #\${HOME_STAGE_ID} .agy-home-stage-sub {
+  color: #4c1d95;
 }
 #\${HOME_STAGE_ID} .agy-home-cast {
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 #\${HOME_STAGE_ID} .agy-home-actor {
   border: none;
   background: transparent;
   color: #f8fafc;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 10px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  white-space: nowrap;
+  transition: background-color 140ms ease, transform 140ms ease;
 }
-#\${HOME_STAGE_ID} .agy-home-actor:hover { background: rgba(139, 92, 246, 0.18); }
-#\${HOME_STAGE_ID} .agy-home-actor img { width: 52px; height: 52px; object-fit: contain; }
-#\${HOME_STAGE_ID}[data-agy-hs-mode="compact-roster"] .agy-home-actor img { width: 38px; height: 38px; }
+#\${HOME_STAGE_ID}.is-light .agy-home-actor,
+html[data-agy-tools-theme="light"] #\${HOME_STAGE_ID} .agy-home-actor {
+  color: #241938;
+}
+#\${HOME_STAGE_ID} .agy-home-actor:hover { background: rgba(139, 92, 246, 0.18); transform: translateY(-1px); }
+#\${HOME_STAGE_ID} .agy-home-actor img { width: 30px; height: 30px; object-fit: contain; }
+#\${HOME_STAGE_ID}[data-agy-hs-mode="compact-roster"] .agy-home-actor img { width: 24px; height: 24px; }
 #\${HOME_STAGE_ID} .agy-home-actor span { font-size: 10.5px; font-weight: 700; }
 .agy-ask-mascot-col {
   display: inline-flex;
@@ -638,6 +668,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       '[data-testid="agent-input-box"]',
       '.surface-composer',
       '.surface-composer-card',
+      '.composer-box',
     ];
     for (const sel of selectors) {
       const el = document.querySelector(sel);
@@ -1102,16 +1133,70 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     }
   }
 
+  function positionHomeStage() {
+    const stage = document.getElementById(HOME_STAGE_ID);
+    if (!stage || stopped) return;
+    stage.classList.toggle('is-light', !isHostDarkTheme());
+    const anchor = findComposerAnchor();
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    if (!anchor || typeof anchor.getBoundingClientRect !== 'function') {
+      const fallbackW = Math.min(540, vw - 24);
+      stage.style.width = fallbackW + 'px';
+      stage.style.left = Math.max(12, Math.round((vw - fallbackW) / 2)) + 'px';
+      stage.style.top = 'auto';
+      stage.style.bottom = '112px';
+      return;
+    }
+    if (observedComposerAnchor !== anchor && typeof ResizeObserver === 'function') {
+      try { composerObs?.disconnect?.(); } catch {}
+      composerObs = new ResizeObserver(() => scheduleStageReposition());
+      try { composerObs.observe(anchor); } catch {}
+      observedComposerAnchor = anchor;
+    }
+    const r = anchor.getBoundingClientRect();
+    const barW = Math.max(260, Math.min(vw - 24, Math.round(r.width || 560)));
+    const clampedLeft = Math.max(12, Math.min(vw - barW - 12, Math.round(r.left || 12)));
+    const subEl = stage.querySelector('.agy-home-stage-sub');
+    if (subEl) subEl.style.display = barW < 470 ? 'none' : '';
+    const labels = stage.querySelectorAll('.agy-home-actor span');
+    for (const sp of labels) sp.style.display = barW < 340 ? 'none' : '';
+
+    stage.style.width = barW + 'px';
+    stage.style.left = clampedLeft + 'px';
+    stage.style.bottom = 'auto';
+
+    const stageH = Math.max(38, Math.ceil(stage.getBoundingClientRect?.().height || stage.offsetHeight || 44));
+    let anchorTop = Number(r.top || (vh - 140));
+    const statusBar = document.getElementById('agy-pro-statusline');
+    if (statusBar && statusBar.isConnected && typeof statusBar.getBoundingClientRect === 'function') {
+      const sr = statusBar.getBoundingClientRect();
+      if (sr.width > 0 && sr.height > 0 && sr.top < anchorTop + 4) {
+        anchorTop = Math.min(anchorTop, sr.top);
+      }
+    }
+    const topPx = Math.max(8, Math.round(anchorTop - stageH - 6));
+    stage.style.top = topPx + 'px';
+  }
+
+  function scheduleStageReposition() {
+    if (stopped || stagePosRaf) return;
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+    stagePosRaf = raf(() => {
+      stagePosRaf = 0;
+      if (!stopped) {
+        positionHomeStage();
+        syncComposerDock();
+      }
+    });
+  }
+
   function syncHomeStage() {
     const renderer = resolveSlotRenderer('home-stage', 'five-cats');
     const existing = document.getElementById(HOME_STAGE_ID);
     const homeHost = document.querySelector('.agy-home, [data-testid="home-greeting"]');
     const inputBox = findComposerAnchor();
     if (stopped || !cfg.enabled || cfg.focusMode || renderer === 'native' || (!homeHost && !inputBox)) {
-      if (existing) existing.remove();
-      return;
-    }
-    if (!homeHost && document.querySelector('[data-testid="conversation-view"]')) {
       if (existing) existing.remove();
       return;
     }
@@ -1122,7 +1207,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       stage.id = HOME_STAGE_ID;
       stage.setAttribute('data-agy-hive-own', '1');
       stage.innerHTML =
-        '<div class="agy-home-stage-sub">✦ 5 位星穹伙伴已就位 · 点击互动 ✦</div>' +
+        '<div class="agy-home-stage-sub">✦ 5 位星穹伙伴</div>' +
         '<div class="agy-home-cast">' +
           HOME_ROLES.map((r) =>
             '<button type="button" class="agy-home-actor" data-home-role="' + r.id + '" title="' + r.tip + '">' +
@@ -1147,13 +1232,8 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       });
     }
     stage.setAttribute('data-agy-hs-mode', renderer);
-    const targetParent = homeHost || inputBox?.parentElement || document.body;
-    if (targetParent && stage.parentElement !== targetParent) {
-      if (inputBox && inputBox.parentElement === targetParent) {
-        targetParent.insertBefore(stage, inputBox);
-      } else {
-        targetParent.appendChild(stage);
-      }
+    if (document.body && stage.parentElement !== document.body) {
+      document.body.appendChild(stage);
     }
     stage.querySelectorAll('.agy-home-actor').forEach((btn, idx) => {
       const r = HOME_ROLES[idx];
@@ -1161,6 +1241,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       const im = btn.querySelector('img');
       bindSpriteImage(im, spriteUrlFor(r.id, 'thinking'), r.id);
     });
+    positionHomeStage();
   }
 
   let askOptListeners = [];
@@ -1431,7 +1512,11 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
 
     window.addEventListener('resize', () => scheduleSync(), ctrl ? { signal: ctrl.signal } : false);
     window.addEventListener('agy-composer-moved', () => {
-      if (!stopped) syncComposerDock();
+      if (!stopped) {
+        positionHomeStage();
+        syncComposerDock();
+        scheduleStageReposition();
+      }
     }, ctrl ? { signal: ctrl.signal } : false);
 
     if (ctrl) docControllers.push(ctrl);
@@ -1523,6 +1608,13 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     docControllers.length = 0;
     try { domObserver?.disconnect(); } catch {}
     domObserver = null;
+    try { composerObs?.disconnect(); } catch {}
+    composerObs = null;
+    observedComposerAnchor = null;
+    if (stagePosRaf && typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(stagePosRaf); } catch {}
+    }
+    stagePosRaf = 0;
     try { sseSource?.close(); } catch {}
     sseSource = null;
     voiceRuntime.destroy();

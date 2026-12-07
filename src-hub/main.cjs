@@ -10,6 +10,7 @@ const {
   ensureToolsDataDir,
   readHubConfig,
   updateHubConfig,
+  normalizeHostKey,
   captureHostProfile,
   hasActiveHostFeatures,
   countActiveHostFeatures,
@@ -267,6 +268,37 @@ if (!app.requestSingleInstanceLock()) {
     }
     cachedAccountProfileAt = now;
     return cachedAccountProfile;
+  }
+
+  function resolveCurrentHostKey() {
+    const exeHint = hostGuard?.hostExe || cachedEpoch4State?.asar?.asarPath || cachedEpoch4State?.startup?.asarPath || '';
+    const trimmed = String(exeHint || '').trim();
+    if (trimmed) return normalizeHostKey(trimmed);
+    if (hubCfg.lastHostKey) return normalizeHostKey(hubCfg.lastHostKey);
+    return 'antigravity-default';
+  }
+
+  function getRememberedHostProfile() {
+    const hostKey = resolveCurrentHostKey();
+    const map = hubCfg.hostProfiles && typeof hubCfg.hostProfiles === 'object' ? hubCfg.hostProfiles : {};
+    return map[hostKey] || hubCfg.lastHostProfile || null;
+  }
+
+  function persistBoundHostProfile({ forceSkinData = null, forceLabsData = null, forceHubData = null } = {}) {
+    if (hubCfg.hostDetached) return null;
+    const hostKey = resolveCurrentHostKey();
+    const skinData = forceSkinData || skinSettings.getAll();
+    const labsData = forceLabsData || cyberLabs.getAll();
+    const hubData = forceHubData || hubCfg;
+    const candidate = captureHostProfile(skinData, labsData, hubData);
+    if (!hasActiveHostFeatures(candidate)) return null;
+    const existingMap = (hubCfg.hostProfiles && typeof hubCfg.hostProfiles === 'object') ? hubCfg.hostProfiles : {};
+    hubCfg = updateHubConfig({
+      lastHostKey: hostKey,
+      lastHostProfile: candidate,
+      hostProfiles: { ...existingMap, [hostKey]: candidate },
+    }, paths.hubSettingsPath);
+    return candidate;
   }
 
   const desktopLive = createDesktopLiveService({
@@ -762,12 +794,18 @@ if (!app.requestSingleInstanceLock()) {
       hachimi: hachimiService ? hachimiService.getState() : null,
       pluginStatus: checkHachimiPluginInstalled(),
       startupManagerAvailable: getCachedStartupManagerAvailable(),
-      hostMemory: {
-        detached: Boolean(hubCfg.hostDetached),
-        hasProfile: Boolean(hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)),
-        rememberedCount: countActiveHostFeatures(hubCfg.lastHostProfile),
-        savedAt: hubCfg.lastHostProfile?.savedAt || null,
-      },
+      hostMemory: (() => {
+        const activeHostKey = resolveCurrentHostKey();
+        const activeProfile = getRememberedHostProfile();
+        return {
+          detached: Boolean(hubCfg.hostDetached),
+          hasProfile: Boolean(activeProfile && hasActiveHostFeatures(activeProfile)),
+          rememberedCount: countActiveHostFeatures(activeProfile),
+          savedAt: activeProfile?.savedAt || null,
+          hostKey: activeHostKey,
+          savedHostCount: hubCfg.hostProfiles && typeof hubCfg.hostProfiles === 'object' ? Object.keys(hubCfg.hostProfiles).length : 0,
+        };
+      })(),
       epoch4: cachedEpoch4State || refreshEpoch4Cache({ checkProcess: false }),
       epoch5: cachedEpoch5State || refreshEpoch5Cache(),
       byok: byokStore.getPublicState(),
@@ -933,7 +971,7 @@ if (!app.requestSingleInstanceLock()) {
       ctxLabel,
       actPhase: act.phase,
       promptIds: promptList.map((p) => p.id + ':' + p.title),
-      detached: Boolean(hubCfg.hostDetached && hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)),
+      detached: Boolean(hubCfg.hostDetached && (() => { const p = getRememberedHostProfile(); return p && hasActiveHostFeatures(p); })()),
       mobileActive,
     });
     if (!force && traySig === lastTraySig) return;
@@ -961,7 +999,8 @@ if (!app.requestSingleInstanceLock()) {
             type: 'checkbox',
             checked: Boolean(s.enabled),
             click: async () => {
-              if (!s.enabled && hubCfg.hostDetached && hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)) {
+              const p = getRememberedHostProfile();
+              if (!s.enabled && hubCfg.hostDetached && p && hasActiveHostFeatures(p)) {
                 await restoreHostFromMemory({ forceSkinEnabled: true });
                 pushHubState();
                 return;
@@ -1273,6 +1312,7 @@ if (!app.requestSingleInstanceLock()) {
               const nextVal = !catService.isEnabled();
               hubCfg = updateHubConfig({ catPetEnabled: nextVal }, paths.hubSettingsPath);
               catService.setEnabled(nextVal);
+              persistBoundHostProfile({ forceHubData: hubCfg });
               pushHubState();
             },
           },
@@ -1338,6 +1378,7 @@ if (!app.requestSingleInstanceLock()) {
               const nextVal = !hachimiService.isEnabled();
               hubCfg = updateHubConfig({ hachimiPetEnabled: nextVal }, paths.hubSettingsPath);
               hachimiService.setEnabled(nextVal);
+              persistBoundHostProfile({ forceHubData: hubCfg });
               pushHubState();
             },
           },
@@ -1414,16 +1455,20 @@ if (!app.requestSingleInstanceLock()) {
         ],
       },
       { type: 'separator' },
-      ...(hubCfg.hostDetached && hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)
-        ? [{
-            label: `🔗 重新绑定宿主并恢复上次配置（${countActiveHostFeatures(hubCfg.lastHostProfile)} 项）`,
-            click: () => { restoreHostFromMemory({ forceSkinEnabled: false }).then(() => pushHubState()).catch(() => {}); },
-          }]
-        : []),
+      ...((() => {
+        const p = getRememberedHostProfile();
+        return hubCfg.hostDetached && p && hasActiveHostFeatures(p)
+          ? [{
+              label: `🔗 重新绑定宿主并恢复上次配置（${countActiveHostFeatures(p)} 项）`,
+              click: () => { restoreHostFromMemory({ forceSkinEnabled: false }).then(() => pushHubState()).catch(() => {}); },
+            }]
+          : [];
+      })()),
       {
         label: '🔗 一键连接 / 修复 Antigravity',
         click: async () => {
-          if (hubCfg.hostDetached && hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)) {
+          const p = getRememberedHostProfile();
+          if (hubCfg.hostDetached && p && hasActiveHostFeatures(p)) {
             await restoreHostFromMemory({ forceSkinEnabled: false });
             pushHubState();
           }
@@ -1592,10 +1637,19 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   async function detachHostWithMemory() {
-    const candidate = captureHostProfile(skinSettings.getAll(), cyberLabs.getAll());
-    const savedProfile = hasActiveHostFeatures(candidate) ? candidate : (hubCfg.lastHostProfile || null);
+    const hostKey = resolveCurrentHostKey();
+    const candidate = captureHostProfile(skinSettings.getAll(), cyberLabs.getAll(), hubCfg);
+    const existingMap = (hubCfg.hostProfiles && typeof hubCfg.hostProfiles === 'object') ? hubCfg.hostProfiles : {};
+    const existingForHost = existingMap[hostKey] || hubCfg.lastHostProfile || null;
+    const savedProfile = hasActiveHostFeatures(candidate) ? candidate : existingForHost;
     hubCfg = updateHubConfig(
-      { skinEnabled: false, hostDetached: true, lastHostProfile: savedProfile },
+      {
+        skinEnabled: false,
+        hostDetached: true,
+        lastHostKey: hostKey,
+        lastHostProfile: savedProfile,
+        ...(savedProfile ? { hostProfiles: { ...existingMap, [hostKey]: savedProfile } } : {}),
+      },
       paths.hubSettingsPath
     );
     cyberLabs.update({
@@ -1607,13 +1661,20 @@ if (!app.requestSingleInstanceLock()) {
     });
     const nextSkin = skinSettings.update({
       enabled: false,
+      wallpaperEnabled: false,
+      uiColorCustomEnabled: false,
       greetingsEnabled: false,
       welcomeCardsEnabled: false,
       fontEnabled: false,
       translationEnabled: false,
       activeCssThemes: [],
+      activeWorkspacePreset: '',
       widgetSlots: { ...NATIVE_WIDGET_SLOTS },
       activeThemePackId: '',
+      catppuccinAccentEnabled: false,
+      willowColorEnabled: false,
+      willowHomeGlowEnabled: false,
+      willowStreamRevealEnabled: false,
       willowMaxWidthEnabled: false,
       willowTopAccentLine: false,
       willowSlimScrollbar: false,
@@ -1623,6 +1684,18 @@ if (!app.requestSingleInstanceLock()) {
       hivePrivacyMode: false,
       hiveLightCrystalMode: 'off',
       hiveStartupEnabled: false,
+      hiveHomeEmblemEnabled: false,
+      hiveNightLampEnabled: false,
+      hiveCodeFoldEnabled: false,
+      willowShortModelPillEnabled: false,
+      forkChatEnabled: false,
+      forkChatWorktreeDefault: false,
+      enhancedCompactEnabled: false,
+      proStatuslineEnabled: false,
+      commandPaletteEnabled: false,
+      gitCheckpointAutoEnabled: false,
+      hiveMemeEnabled: false,
+      horizonOrbEnabled: false,
     });
     await syncSpatialServices();
     await hostController.update(nextSkin);
@@ -1631,27 +1704,29 @@ if (!app.requestSingleInstanceLock()) {
       ...buildFullSnapshot(),
       hostMemoryResult: {
         action: 'detach',
+        hostKey,
         rememberedCount: countActiveHostFeatures(savedProfile),
       },
     };
   }
 
   async function restoreHostFromMemory({ forceSkinEnabled = false } = {}) {
-    const profile = hubCfg.lastHostProfile;
+    const hostKey = resolveCurrentHostKey();
+    const profile = getRememberedHostProfile();
     if (!profile || !hasActiveHostFeatures(profile)) {
       const nextSkin = forceSkinEnabled ? skinSettings.update({ enabled: true }) : skinSettings.getAll();
       hubCfg = updateHubConfig(
-        { hostDetached: false, skinEnabled: nextSkin.enabled },
+        { hostDetached: false, skinEnabled: nextSkin.enabled, lastHostKey: hostKey },
         paths.hubSettingsPath
       );
       await hostController.update(nextSkin);
       rebuildTrayMenu();
       return {
         ...buildFullSnapshot(),
-        hostMemoryResult: { action: 'restore', restoredCount: 0 },
+        hostMemoryResult: { action: 'restore', hostKey, restoredCount: 0 },
       };
     }
-    const { skinPatch, labsPatch, restoredCount } = mergeRestoredProfile(
+    const { skinPatch, labsPatch, hubPatch, restoredCount } = mergeRestoredProfile(
       skinSettings.getAll(),
       cyberLabs.getAll(),
       profile,
@@ -1659,16 +1734,29 @@ if (!app.requestSingleInstanceLock()) {
     );
     if (Object.keys(labsPatch).length) cyberLabs.update(labsPatch);
     const nextSkin = skinSettings.update(skinPatch);
+    mediaServer.setCustomSkinDir(nextSkin.hiveCustomSkinDir || '');
+    mediaServer.setStartupVideoPath(nextSkin.hiveStartupVideoPath || '');
+    const existingMap = (hubCfg.hostProfiles && typeof hubCfg.hostProfiles === 'object') ? hubCfg.hostProfiles : {};
     hubCfg = updateHubConfig(
-      { hostDetached: false, skinEnabled: nextSkin.enabled },
+      {
+        ...(hubPatch || {}),
+        hostDetached: false,
+        skinEnabled: nextSkin.enabled,
+        lastHostKey: hostKey,
+        lastHostProfile: profile,
+        hostProfiles: { ...existingMap, [hostKey]: profile },
+      },
       paths.hubSettingsPath
     );
+    if (catService && hubPatch && 'catPetEnabled' in hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
+    if (hachimiService && hubPatch && 'hachimiPetEnabled' in hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
     await syncSpatialServices();
     await hostController.update(nextSkin);
+    getCachedCssThemes(true);
     rebuildTrayMenu();
     return {
       ...buildFullSnapshot(),
-      hostMemoryResult: { action: 'restore', restoredCount },
+      hostMemoryResult: { action: 'restore', hostKey, restoredCount },
     };
   }
 
@@ -1731,11 +1819,12 @@ if (!app.requestSingleInstanceLock()) {
       const check = validateCustomSkinDir(clean.hiveCustomSkinDir);
       clean.hiveCustomSkinDir = check.ok ? check.path : '';
     }
-    if (clean.enabled === true && hubCfg.hostDetached && hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)) {
-      const { skinPatch, labsPatch, restoredCount } = mergeRestoredProfile(
+    const rememberedProfile = getRememberedHostProfile();
+    if (clean.enabled === true && hubCfg.hostDetached && rememberedProfile && hasActiveHostFeatures(rememberedProfile)) {
+      const { skinPatch, labsPatch, hubPatch, restoredCount } = mergeRestoredProfile(
         skinSettings.getAll(),
         cyberLabs.getAll(),
-        hubCfg.lastHostProfile,
+        rememberedProfile,
         { forceSkinEnabled: true }
       );
       if (Object.keys(labsPatch).length) {
@@ -1743,8 +1832,13 @@ if (!app.requestSingleInstanceLock()) {
         await syncSpatialServices();
       }
       const next = skinSettings.update({ ...skinPatch, ...clean, enabled: true });
-      hubCfg = updateHubConfig({ skinEnabled: true, hostDetached: false }, paths.hubSettingsPath);
+      mediaServer.setCustomSkinDir(next.hiveCustomSkinDir || '');
+      mediaServer.setStartupVideoPath(next.hiveStartupVideoPath || '');
+      hubCfg = updateHubConfig({ ...(hubPatch || {}), skinEnabled: true, hostDetached: false }, paths.hubSettingsPath);
+      if (catService && hubPatch && 'catPetEnabled' in hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
+      if (hachimiService && hubPatch && 'hachimiPetEnabled' in hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
       await hostController.update(next);
+      persistBoundHostProfile({ forceSkinData: next });
       rebuildTrayMenu();
       return {
         ...buildFullSnapshot(),
@@ -1771,6 +1865,7 @@ if (!app.requestSingleInstanceLock()) {
         paths.hubSettingsPath
       );
     }
+    persistBoundHostProfile({ forceSkinData: next });
     await hostController.update(next);
     mediaServer.broadcastSse('skin-updated', { ts: Date.now() });
     rebuildTrayMenu();
@@ -2235,6 +2330,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('tools:labs-save', async (e, partial) => {
     if (!trustedHub(e)) return null;
     cyberLabs.update(partial || {});
+    persistBoundHostProfile({ forceLabsData: cyberLabs.getAll() });
     await syncSpatialServices();
     await hostController?.update(skinSettings.getAll());
     rebuildTrayMenu();
@@ -2356,6 +2452,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!trustedHub(e)) return null;
     hubCfg = updateHubConfig({ catPetEnabled: Boolean(nextVal) }, paths.hubSettingsPath);
     catService.setEnabled(hubCfg.catPetEnabled);
+    persistBoundHostProfile({ forceHubData: hubCfg });
     rebuildTrayMenu();
     return buildFullSnapshot();
   });
@@ -2385,6 +2482,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!trustedHub(e)) return null;
     hubCfg = updateHubConfig({ hachimiPetEnabled: Boolean(nextVal) }, paths.hubSettingsPath);
     hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
+    persistBoundHostProfile({ forceHubData: hubCfg });
     rebuildTrayMenu();
     return buildFullSnapshot();
   });
@@ -2837,6 +2935,7 @@ if (!app.requestSingleInstanceLock()) {
     if (catService && 'catPetEnabled' in hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
     if (hachimiService && 'hachimiPetEnabled' in hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
     await syncSpatialServices();
+    persistBoundHostProfile({ forceSkinData: nextSkin });
     await hostController?.update?.(nextSkin);
     getCachedCssThemes(true);
     rebuildTrayMenu();
@@ -2858,6 +2957,7 @@ if (!app.requestSingleInstanceLock()) {
     if (catService && 'catPetEnabled' in restoreRes.hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
     if (hachimiService && 'hachimiPetEnabled' in restoreRes.hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
     await syncSpatialServices();
+    persistBoundHostProfile({ forceSkinData: nextSkin });
     await hostController?.update?.(nextSkin);
     rebuildTrayMenu();
     pushHubState(true);
@@ -3152,7 +3252,8 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('tools:system-action', async (e, action) => {
     if (!trustedHub(e)) return false;
     if (action === 'connect') {
-      if (hubCfg.hostDetached && hubCfg.lastHostProfile && hasActiveHostFeatures(hubCfg.lastHostProfile)) {
+      const remembered = getRememberedHostProfile();
+      if (hubCfg.hostDetached && remembered && hasActiveHostFeatures(remembered)) {
         await restoreHostFromMemory({ forceSkinEnabled: false });
         pushHubState(true);
       }
@@ -3233,6 +3334,7 @@ if (!app.requestSingleInstanceLock()) {
           if (action?.type === 'composer-offset-change') {
             const offsetY = Math.max(0, Math.min(1200, Math.round(Number(action.offsetY) || 0)));
             const next = skinSettings.update({ composerOffsetY: offsetY });
+            persistBoundHostProfile({ forceSkinData: next });
             hostController?.syncSilentSettings?.({ composerOffsetY: next.composerOffsetY });
             pushHubState();
             return;
@@ -3244,6 +3346,7 @@ if (!app.requestSingleInstanceLock()) {
             if ('hiveDockPosition' in action.patch) patch.hiveDockPosition = action.patch.hiveDockPosition || null;
             if (Object.keys(patch).length > 0) {
               const next = skinSettings.update(patch);
+              persistBoundHostProfile({ forceSkinData: next });
               hostController.update(next).catch(() => {});
               pushHubState();
             }

@@ -1868,12 +1868,13 @@
         : '🔗 重新绑定并恢复上次配置';
     }
     if (memoryNote) {
+      const hostTag = hm.hostKey ? `（宿主档案 ${hm.hostKey}）` : '';
       if (hm.detached && hm.hasProfile) {
-        memoryNote.textContent = `📌 当前已取消绑定宿主，已记住上次开启的 ${hm.rememberedCount} 项功能配置（再次开启总开关或点击下方按钮即可一键恢复）。`;
+        memoryNote.textContent = `📌 当前已取消绑定宿主${hostTag}，已完整保存全部 ${hm.rememberedCount} 项配置（壁纸/配色/预设/字体/实验室/Epoch 6–12/桌宠状态；重新绑定同一宿主即可一键无损恢复）。`;
       } else if (hm.hasProfile) {
-        memoryNote.textContent = `💾 已保存最近一次宿主配置记忆（${hm.rememberedCount} 项功能），随时支持无损切换。`;
+        memoryNote.textContent = `💾 已按宿主身份保存完整配置记忆${hostTag}（${hm.rememberedCount} 项配置，解绑后重新绑定同一宿主免重配）。`;
       } else {
-        memoryNote.textContent = '取消绑定并还原宿主时，会自动记住当前已开启的功能配置（壁纸、配色、字体、翻译、流光等细节设置始终保留）。';
+        memoryNote.textContent = '取消绑定并还原宿主时，会自动按宿主保存当前全部配置（壁纸、配色、预设、字体、翻译、实验室、桌宠与输入框位置等细节，重新绑定同一宿主时自动恢复）。';
       }
     }
 

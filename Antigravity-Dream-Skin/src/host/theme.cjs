@@ -158,7 +158,7 @@ async function installTheme(config){
  let rimPtrX=-9999,rimPtrY=-9999,rimRafId=0,lastRimFlushAt=0,activeRimTarget=null,rimMoveHandler=null,rimLeaveHandler=null;
  let nightLampTimer=null;
  const savedPillNodes=new Map();
- let dragComposerEl=null,dragToolbarEl=null,composerDragState=null,composerDragRaf=0,composerDragPill=null,composerDragSnapTimer=null;
+ let dragComposerEl=null,dragToolbarEl=null,composerDragState=null,composerDragRaf=0,composerDragPill=null,composerDragSnapTimer=null,composerSlotEl=null,composerUnderflowEl=null,composerResizeObs=null;
  let composerDownHandler=null,composerDblHandler=null,composerResizeHandler=null,composerOffsetY=Math.max(0,Math.min(1200,Math.round(Number(config.composerOffsetY)||0)));
  const dragUnclippedEls=new Set();
  let atmoCanvas=null,atmoCtx=null,atmoRafId=0,atmoMode="off",atmoLastTs=0,fortuneTimer=null;
@@ -413,6 +413,22 @@ async function installTheme(config){
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
  }
  [data-agy-composer-unclip="1"] { overflow: visible !important; }
+ html.agy-composer-lifted-flow [data-agy-composer-slot="1"] { margin-top: calc(-1 * var(--agy-composer-lift-h, 110px)) !important; pointer-events: none !important; position: relative !important; z-index: 45 !important; overflow: visible !important; background: transparent !important; border-color: transparent !important; }
+ html.agy-composer-lifted-flow [data-agy-composer-slot="1"] [data-agy-composer-draggable="1"],
+ html.agy-composer-lifted-flow [data-agy-composer-draggable="1"][data-agy-composer-lifted="1"] { pointer-events: auto !important; }
+ html.agy-composer-drag-on [data-agy-composer-draggable="1"][data-agy-composer-lifted="1"] {
+  background-color: rgba(20, 17, 36, 0.92) !important;
+  background-image: none !important;
+  backdrop-filter: blur(20px) saturate(1.28) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.28) !important;
+  box-shadow: 0 14px 38px rgba(8, 6, 18, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+ }
+ html.agy-composer-drag-on[data-agy-tools-theme="light"] [data-agy-composer-draggable="1"][data-agy-composer-lifted="1"] {
+  background-color: rgba(255, 252, 255, 0.94) !important;
+  background-image: none !important;
+  box-shadow: 0 14px 36px rgba(36, 25, 56, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.88) !important;
+ }
+ html.agy-composer-lifted-flow [data-agy-composer-underflow="1"] { flex: 1 1 auto !important; min-height: 0 !important; padding-bottom: 42px !important; }
  html.agy-composer-drag-on [data-agy-composer-drag-bar="1"] { cursor: ns-resize !important; }
  html.agy-composer-drag-on [data-agy-composer-drag-bar="1"] :is(button, a, select, [role="button"], [role="combobox"], [role="menuitem"], [role="tab"]) { cursor: pointer !important; }
  html.agy-composer-drag-on [data-agy-composer-drag-bar="1"] :is(input, textarea, [contenteditable="true"]) { cursor: text !important; }
@@ -436,13 +452,14 @@ async function installTheme(config){
   color: #4c1d95;
   box-shadow: 0 6px 18px rgba(36,25,56,0.14);
  }
- #agy-tools-welcome-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;max-width:640px;margin:14px auto 8px;padding:0 10px;position:relative;z-index:5;box-sizing:border-box;}
- #agy-tools-welcome-cards .agy-wcard {text-align:left;padding:12px 13px;border-radius:14px;border:1px solid rgba(185,155,234,0.34);background:rgba(28,22,44,0.74);color:#f3ecff;box-shadow:0 8px 22px rgba(10,8,20,0.24);backdrop-filter:blur(14px);cursor:pointer;display:flex;flex-direction:column;gap:5px;transition:transform 130ms ease,border-color 130ms ease,background-color 130ms ease;}
- #agy-tools-welcome-cards .agy-wcard:hover {transform:translateY(-2px);border-color:var(--agy-ui-accent,#b99bea);background:rgba(44,34,68,0.86);}
- #agy-tools-welcome-cards .agy-wcard-head {display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;line-height:1.3;}
- #agy-tools-welcome-cards .agy-wcard-desc {font-size:11px;line-height:1.4;color:#cfc4ea;}
- html[data-agy-tools-theme="light"] #agy-tools-welcome-cards .agy-wcard {background:rgba(255,253,255,0.82);border-color:rgba(124,58,237,0.22);color:#241938;box-shadow:0 8px 22px rgba(95,80,140,0.12);}
- html[data-agy-tools-theme="light"] #agy-tools-welcome-cards .agy-wcard:hover {background:rgba(255,255,255,0.96);border-color:var(--agy-ui-accent,#7c3aed);}
+ #agy-tools-welcome-cards {display:flex;justify-content:center;align-items:stretch;gap:10px;width:fit-content;max-width:min(350px,calc(100% - 20px));margin:10px auto 6px;padding:0;position:relative;z-index:5;box-sizing:border-box;flex-wrap:nowrap;}
+ #agy-tools-welcome-cards .agy-wcard {width:98px;min-height:74px;padding:8px 6px;border-radius:12px;border:1px solid rgba(185,155,234,0.34);background:rgba(28,22,44,0.68);color:#f3ecff;box-shadow:0 6px 18px rgba(10,8,20,0.22);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;box-sizing:border-box;transition:transform 130ms ease,border-color 130ms ease,background-color 130ms ease;}
+ #agy-tools-welcome-cards .agy-wcard:hover {transform:translateY(-2px);border-color:var(--agy-ui-accent,#b99bea);background:rgba(44,34,68,0.84);}
+ #agy-tools-welcome-cards .agy-wcard-icon {font-size:18px;line-height:1;}
+ #agy-tools-welcome-cards .agy-wcard-head {font-size:11px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+ #agy-tools-welcome-cards .agy-wcard-desc {font-size:9.5px;line-height:1.2;color:#cfc4ea;opacity:0.84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+ html[data-agy-tools-theme="light"] #agy-tools-welcome-cards .agy-wcard {background:rgba(255,253,255,0.78);border-color:rgba(124,58,237,0.24);color:#241938;box-shadow:0 6px 18px rgba(95,80,140,0.12);}
+ html[data-agy-tools-theme="light"] #agy-tools-welcome-cards .agy-wcard:hover {background:rgba(255,255,255,0.94);border-color:var(--agy-ui-accent,#7c3aed);}
  html[data-agy-tools-theme="light"] #agy-tools-welcome-cards .agy-wcard-desc {color:#5b4b7a;}
  #agy-tools-fortune-toast {position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:2147482300;max-width:440px;width:calc(100vw - 40px);padding:12px 15px;border-radius:14px;border:1px solid rgba(250,204,21,0.52);background:rgba(22,18,36,0.92);color:#f8f3ff;box-shadow:0 12px 32px rgba(10,8,20,0.42);backdrop-filter:blur(14px);cursor:pointer;font-size:12px;line-height:1.5;}
  #agy-tools-fortune-toast strong {display:block;font-size:13px;color:#fde68a;margin-bottom:3px;}
@@ -2195,9 +2212,9 @@ async function installTheme(config){
   }
  }
  const WELCOME_QUICK_CARDS=[
-  {id:"card-audit",icon:"🔍",title:"星光代码体检",desc:"快速定位项目最易忽略的缺陷与重构细节",kind:"prompt",prompt:"请帮我快速体检当前改动的核心代码：检查边界条件、潜在空值异常、异步状态竞态以及可精简的冗余逻辑，给出简洁高价值的修复建议。"},
-  {id:"card-plan",icon:"✨",title:"灵感三步拆解",desc:"把模糊想法拆成清晰可执行的小步骤",kind:"prompt",prompt:"请帮我把这个想法拆解成 3 个清晰、可验证的实现步骤，每一步列出涉及文件、核心改动点与验收标准："},
-  {id:"card-fortune",icon:"🌸",title:"每日星语签文",desc:"听听星语猫娘今天的运势与签到 (+20✦)",kind:"fortune"},
+  {id:"card-audit",icon:"🔍",title:"代码体检",tag:"查漏重构",desc:"快速定位项目最易忽略的缺陷与重构细节",kind:"prompt",prompt:"请帮我快速体检当前改动的核心代码：检查边界条件、潜在空值异常、异步状态竞态以及可精简的冗余逻辑，给出简洁高价值的修复建议。"},
+  {id:"card-plan",icon:"✨",title:"三步拆解",tag:"规划步骤",desc:"把模糊想法拆成清晰可执行的小步骤",kind:"prompt",prompt:"请帮我把这个想法拆解成 3 个清晰、可验证的实现步骤，每一步列出涉及文件、核心改动点与验收标准："},
+  {id:"card-fortune",icon:"🌸",title:"星语签文",tag:"签到 +20✦",desc:"听听星语猫娘今天的运势与签到 (+20✦)",kind:"fortune"},
  ];
  function showFortune(data){
   const f=data?.fortune||data||{};
@@ -2262,11 +2279,14 @@ async function installTheme(config){
    btn.type="button";btn.className="agy-wcard";
    btn.setAttribute("data-agy-tools-ui","1");
    btn.setAttribute("data-wcard-id",c.id);
+   btn.title=c.title+" — "+c.desc;
+   const iconEl=document.createElement("div");iconEl.className="agy-wcard-icon";iconEl.setAttribute("data-agy-tools-ui","1");
+   iconEl.textContent=c.icon;
    const head=document.createElement("div");head.className="agy-wcard-head";head.setAttribute("data-agy-tools-ui","1");
-   head.textContent=c.icon+" "+c.title;
+   head.textContent=c.title;
    const desc=document.createElement("div");desc.className="agy-wcard-desc";desc.setAttribute("data-agy-tools-ui","1");
-   desc.textContent=c.desc;
-   btn.append(head,desc);
+   desc.textContent=c.tag||c.desc;
+   btn.append(iconEl,head,desc);
    btn.onclick=()=>{
     if(c.kind==="fortune"){emitHostAction({type:"daily-fortune"});return;}
     const check=inspectComposer();
@@ -2797,6 +2817,64 @@ async function installTheme(config){
    if(!keep.has(el)){restoreTrackedAttr(el,"data-agy-composer-unclip");dragUnclippedEls.delete(el);}
   }
  }
+ function clearComposerUnderflow(){
+  if(composerSlotEl){
+   restoreStyleProp(composerSlotEl,"--agy-composer-lift-h");
+   restoreTrackedAttr(composerSlotEl,"data-agy-composer-slot");
+   composerSlotEl=null;
+  }
+  if(composerUnderflowEl){
+   restoreTrackedAttr(composerUnderflowEl,"data-agy-composer-underflow");
+   composerUnderflowEl=null;
+  }
+  document.documentElement.classList.remove("agy-composer-lifted-flow");
+ }
+ function findChatSiblingForSlot(slotEl){
+  const parent=slotEl?.parentElement;
+  if(!parent||parent===document.body||parent===document.documentElement)return null;
+  const kids=parent.children?[...parent.children]:[];
+  for(const sib of kids){
+   if(!sib||sib===slotEl||hasClosest(sib,"[data-agy-tools-ui],[data-agy-hive-own],#agy-dream-wallpaper-v2"))continue;
+   if(sib.matches?.(".agy-sheet,[data-testid='conversation-view'],[data-agy-dream-reading],main,[role='main']"))return sib;
+   const sr=sib.getBoundingClientRect?.();
+   if(sr&&sr.height>100){
+    try{
+     const cs=typeof getComputedStyle==="function"?getComputedStyle(sib):null;
+     const oy=cs?(cs.overflowY||cs.overflow||""):"";
+     if(oy==="auto"||oy==="scroll"||sib.scrollHeight>sib.clientHeight+10||sib.querySelector?.("[data-message-author-role],[role='article'],.turn-box"))return sib;
+    }catch{
+     return sib;
+    }
+   }
+  }
+  return null;
+ }
+ function syncComposerUnderflow(composerEl,lifted){
+  if(!lifted||!composerEl){clearComposerUnderflow();return;}
+  let candidate=composerEl,slot=null,scrollEl=null;
+  for(let depth=0;depth<=2&&candidate&&candidate!==root&&candidate!==document.body;depth++){
+   const foundScroll=findChatSiblingForSlot(candidate);
+   if(foundScroll){slot=candidate;scrollEl=foundScroll;break;}
+   candidate=candidate.parentElement;
+  }
+  if(!slot||!scrollEl){clearComposerUnderflow();return;}
+  if(composerSlotEl&&composerSlotEl!==slot){
+   restoreStyleProp(composerSlotEl,"--agy-composer-lift-h");
+   restoreTrackedAttr(composerSlotEl,"data-agy-composer-slot");
+  }
+  if(composerUnderflowEl&&composerUnderflowEl!==scrollEl){
+   restoreTrackedAttr(composerUnderflowEl,"data-agy-composer-underflow");
+  }
+  const sr=slot.getBoundingClientRect?.();
+  const cr=composerEl.getBoundingClientRect?.();
+  const liftH=Math.max(44,Math.round((sr&&sr.height>0?sr.height:0)||(cr&&cr.height>0?cr.height:110)));
+  composerSlotEl=slot;
+  composerUnderflowEl=scrollEl;
+  variable(slot,"--agy-composer-lift-h",liftH+"px");
+  setTrackedAttr(slot,"data-agy-composer-slot","1");
+  setTrackedAttr(scrollEl,"data-agy-composer-underflow","1");
+  document.documentElement.classList.add("agy-composer-lifted-flow");
+ }
  function updateComposerDragPill(offsetPx,show=true){
   if(!show){
    composerDragPill?.remove?.();
@@ -2835,6 +2913,7 @@ async function installTheme(config){
   variable(dragComposerEl,"--agy-composer-offset-y",clamped+"px");
   setTrackedAttr(dragComposerEl,"data-agy-composer-lifted",clamped>0?"1":"0");
   syncComposerUnclip(dragComposerEl,clamped>0);
+  syncComposerUnderflow(dragComposerEl,clamped>0);
   if(notify){
    if(config.composerQuickBtnEnabled)syncComposerQuickBtn(dragComposerEl.getBoundingClientRect?.()||null);
    try{
@@ -2874,6 +2953,7 @@ async function installTheme(config){
    window.removeEventListener("resize",composerResizeHandler);
   }
   composerResizeHandler=null;
+  if(composerResizeObs){try{composerResizeObs.disconnect?.();}catch{}composerResizeObs=null;}
   if(dragToolbarEl){restoreTrackedAttr(dragToolbarEl,"data-agy-composer-drag-bar");dragToolbarEl=null;}
   if(dragComposerEl){
    restoreStyleProp(dragComposerEl,"--agy-composer-offset-y");
@@ -2883,8 +2963,10 @@ async function installTheme(config){
    dragComposerEl=null;
   }
   syncComposerUnclip(null,false);
+  clearComposerUnderflow();
   document.documentElement.classList.remove("agy-composer-drag-on");
   document.documentElement.classList.remove("agy-composer-dragging");
+  document.documentElement.classList.remove("agy-composer-lifted-flow");
  }
  function syncComposerDrag(){
   if(config.composerDragEnabled===false){detachComposerDrag();return;}
@@ -2895,6 +2977,21 @@ async function installTheme(config){
   document.documentElement.classList.add("agy-composer-drag-on");
   dragComposerEl=target;
   setTrackedAttr(dragComposerEl,"data-agy-composer-draggable","1");
+  if(!composerResizeObs&&typeof ResizeObserver==="function"){
+   composerResizeObs=new ResizeObserver(()=>{
+    if(!active||!dragComposerEl)return;
+    if(composerOffsetY>0)applyComposerOffset(composerOffsetY,{notify:true});
+    else{
+     if(config.composerQuickBtnEnabled)syncComposerQuickBtn(dragComposerEl.getBoundingClientRect?.()||null);
+     try{
+      if(typeof CustomEvent==="function"&&typeof window.dispatchEvent==="function"){
+       window.dispatchEvent(new CustomEvent("agy-composer-moved",{detail:{offsetY:0}}));
+      }
+     }catch{}
+    }
+   });
+   try{composerResizeObs.observe(dragComposerEl);}catch{}
+  }
   const nextBar=findComposerDragToolbar(dragComposerEl);
   if(dragToolbarEl&&dragToolbarEl!==nextBar)restoreTrackedAttr(dragToolbarEl,"data-agy-composer-drag-bar");
   dragToolbarEl=nextBar;
@@ -3298,6 +3395,7 @@ async function installTheme(config){
   document.documentElement.classList.remove("agy-tab-hidden");
   document.documentElement.classList.remove("agy-composer-drag-on");
   document.documentElement.classList.remove("agy-composer-dragging");
+  document.documentElement.classList.remove("agy-composer-lifted-flow");
   if(appliedLatteMode){document.body.classList?.remove?.("ctp-latte-mode");appliedLatteMode=false;}
   markedGlowEl=null;
   if(activeBlobUrl){try{URL.revokeObjectURL(activeBlobUrl);}catch{}activeBlobUrl=null;}

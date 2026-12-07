@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -5,6 +6,25 @@ const { readJson, writeJson, bool } = require('../shared/storage.cjs');
 const { NATIVE_WIDGET_SLOTS, sanitizeWidgetSlots } = require('../Antigravity-Dream-Skin/src/domain/widget-store.cjs');
 const { ALLOWED_EASTER_EGG_IDS } = require('../Antigravity-Dream-Skin/src/host/easter-eggs-runtime.cjs');
 const { isValidWorkspacePresetId, sanitizePrePresetSnapshot } = require('../shared/workspace-presets.cjs');
+
+function normalizeHostKey(raw) {
+  if (typeof raw !== 'string') return 'antigravity-default';
+  const trimmed = raw.trim();
+  if (!trimmed) return 'antigravity-default';
+  if (!/[\\/:]/.test(trimmed) && /^[a-z0-9._-]{2,48}$/i.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  let canon = trimmed.replace(/\\/g, '/').replace(/\/+$/g, '').toLowerCase();
+  canon = canon
+    .replace(/\/resources\/app\.asar$/i, '')
+    .replace(/\/app\.asar$/i, '')
+    .replace(/\/antigravity\.exe$/i, '')
+    .replace(/\/antigravity$/i, '')
+    .replace(/\/+$/g, '');
+  if (!canon) return 'antigravity-default';
+  const digest = crypto.createHash('sha256').update(canon).digest('hex').slice(0, 10);
+  return `host-${digest}`;
+}
 
 const DEFAULT_HUB_CONFIG = {
   skinEnabled: false,
@@ -18,7 +38,9 @@ const DEFAULT_HUB_CONFIG = {
   prePresetSnapshot: null,
   autoOpenHubOnLaunch: true,
   hostDetached: false,
+  lastHostKey: 'antigravity-default',
   lastHostProfile: null,
+  hostProfiles: {},
   hubTheme: 'dark',
   navCompact: false,
   mobileBridgeEnabled: false,
@@ -59,6 +81,9 @@ const HOST_PROFILE_SKIN_BOOL_KEYS = [
   'forkChatEnabled',
   'forkChatWorktreeDefault',
   'enhancedCompactEnabled',
+  'proStatuslineEnabled',
+  'commandPaletteEnabled',
+  'gitCheckpointAutoEnabled',
   'hiveMemeEnabled',
   'horizonOrbEnabled',
   'horizonOrbByokEnabled',
@@ -75,6 +100,7 @@ const HOST_PROFILE_LABS_BOOL_KEYS = [
 ];
 
 const VALID_PROFILE_LANGS = new Set(['off', 'zh-CN', 'neko-zh', 'zh-TW', 'ja', 'ko']);
+const MAX_SAVED_HOST_PROFILES = 16;
 
 function sanitizeProfileCssThemes(list) {
   if (!Array.isArray(list)) return [];
@@ -97,6 +123,7 @@ function sanitizeHostProfile(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const rawSkin = input.skin && typeof input.skin === 'object' ? input.skin : {};
   const rawLabs = input.labs && typeof input.labs === 'object' ? input.labs : {};
+  const rawHub = input.hub && typeof input.hub === 'object' && !Array.isArray(input.hub) ? input.hub : null;
   const skin = {};
   for (const k of HOST_PROFILE_SKIN_BOOL_KEYS) {
     const defVal = k === 'wallpaperEnabled' || k === 'uiColorCustomEnabled';
@@ -138,12 +165,77 @@ function sanitizeHostProfile(input) {
   skin.composerDragEnabled = bool(rawSkin.composerDragEnabled, true);
   skin.composerOffsetY = Number.isFinite(Number(rawSkin.composerOffsetY)) ? Math.max(0, Math.min(1200, Math.round(Number(rawSkin.composerOffsetY)))) : 0;
 
+  // Extended visual, typography, wallpaper, and greeting fidelity
+  if (typeof rawSkin.wallpaperId === 'string' && rawSkin.wallpaperId.trim()) {
+    skin.wallpaperId = rawSkin.wallpaperId.trim().slice(0, 128);
+  }
+  if (typeof rawSkin.activeWallpaper === 'string' && rawSkin.activeWallpaper.trim()) {
+    skin.activeWallpaper = rawSkin.activeWallpaper.trim().slice(0, 512);
+  }
+  if (Array.isArray(rawSkin.customWallpapers)) {
+    skin.customWallpapers = rawSkin.customWallpapers.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 512)).slice(0, 200);
+  }
+  if (['transparent', 'glass', 'opaque'].includes(rawSkin.outputMode)) skin.outputMode = rawSkin.outputMode;
+  if (['adaptive', 'cover', 'contain'].includes(rawSkin.fit)) skin.fit = rawSkin.fit;
+  if (Number.isFinite(Number(rawSkin.opacity))) skin.opacity = Math.max(0, Math.min(100, Math.round(Number(rawSkin.opacity))));
+  if (Number.isFinite(Number(rawSkin.scrim))) skin.scrim = Math.max(0, Math.min(90, Math.round(Number(rawSkin.scrim))));
+  if (Number.isFinite(Number(rawSkin.zoom))) skin.zoom = Math.max(0.5, Math.min(3, Number(rawSkin.zoom)));
+  if (Number.isFinite(Number(rawSkin.positionX))) skin.positionX = Math.max(0, Math.min(100, Math.round(Number(rawSkin.positionX))));
+  if (Number.isFinite(Number(rawSkin.positionY))) skin.positionY = Math.max(0, Math.min(100, Math.round(Number(rawSkin.positionY))));
+  if (['off', 'stardust', 'petals', 'fireflies', 'grid'].includes(rawSkin.wallpaperAtmosphere)) {
+    skin.wallpaperAtmosphere = rawSkin.wallpaperAtmosphere;
+  }
+  if (typeof rawSkin.uiPreset === 'string' && rawSkin.uiPreset.trim()) {
+    skin.uiPreset = rawSkin.uiPreset.trim().slice(0, 64);
+  }
+  if (rawSkin.uiPalettes && typeof rawSkin.uiPalettes === 'object' && !Array.isArray(rawSkin.uiPalettes)) {
+    skin.uiPalettes = JSON.parse(JSON.stringify(rawSkin.uiPalettes));
+  }
+  if (typeof rawSkin.fontPreset === 'string' && rawSkin.fontPreset.trim()) skin.fontPreset = rawSkin.fontPreset.trim().slice(0, 64);
+  if (typeof rawSkin.fontCustomFile === 'string') skin.fontCustomFile = rawSkin.fontCustomFile.trim().slice(0, 512);
+  if (typeof rawSkin.fontCustomName === 'string') skin.fontCustomName = rawSkin.fontCustomName.trim().slice(0, 128);
+  if (Number.isFinite(Number(rawSkin.fontScale))) skin.fontScale = Math.max(75, Math.min(160, Math.round(Number(rawSkin.fontScale))));
+  if (typeof rawSkin.fontApplyToCode === 'boolean') skin.fontApplyToCode = rawSkin.fontApplyToCode;
+  if (['random', 'sequential'].includes(rawSkin.greetingsOrder)) skin.greetingsOrder = rawSkin.greetingsOrder;
+  if (Array.isArray(rawSkin.greetingsList) && rawSkin.greetingsList.length) {
+    skin.greetingsList = rawSkin.greetingsList.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 120)).slice(0, 30);
+  }
+  if (Number.isFinite(Number(rawSkin.willowMaxWidthPx))) {
+    skin.willowMaxWidthPx = Math.max(640, Math.min(1800, Math.round(Number(rawSkin.willowMaxWidthPx))));
+  }
+  if (typeof rawSkin.horizonOrbPalette === 'string' && /^[a-z0-9-]{2,32}$/.test(rawSkin.horizonOrbPalette.trim())) {
+    skin.horizonOrbPalette = rawSkin.horizonOrbPalette.trim();
+  }
+  if (typeof rawSkin.horizonOrbAudioEnabled === 'boolean') skin.horizonOrbAudioEnabled = rawSkin.horizonOrbAudioEnabled;
+  if (['Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede'].includes(rawSkin.horizonOrbByokVoice)) {
+    skin.horizonOrbByokVoice = rawSkin.horizonOrbByokVoice;
+  }
+
   const labs = {};
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
     labs[k] = bool(rawLabs[k], false);
   }
   if (labs.codeGalaxyEnabled && !labs.codeGalaxyConfirmed) {
     labs.codeGalaxyEnabled = false;
+  }
+  if (['google', 'gemini', 'prism'].includes(rawLabs.composerGlowStyle)) labs.composerGlowStyle = rawLabs.composerGlowStyle;
+  if (Number.isFinite(Number(rawLabs.composerGlowIntensity))) {
+    labs.composerGlowIntensity = Math.max(20, Math.min(100, Math.round(Number(rawLabs.composerGlowIntensity))));
+  }
+  if (typeof rawLabs.shaderComboParticles === 'boolean') labs.shaderComboParticles = rawLabs.shaderComboParticles;
+  if (typeof rawLabs.shaderAtFieldAlert === 'boolean') labs.shaderAtFieldAlert = rawLabs.shaderAtFieldAlert;
+  if (typeof rawLabs.shaderBlackHoleCompact === 'boolean') labs.shaderBlackHoleCompact = rawLabs.shaderBlackHoleCompact;
+  if (typeof rawLabs.shaderEdgeVignette === 'boolean') labs.shaderEdgeVignette = rawLabs.shaderEdgeVignette;
+
+  let hub = null;
+  if (rawHub) {
+    hub = {
+      hubProfileMode: rawHub.hubProfileMode === 'pro' ? 'pro' : 'dream',
+      activeWorkspacePreset: isValidWorkspacePresetId(rawHub.activeWorkspacePreset) ? rawHub.activeWorkspacePreset.trim() : '',
+      prePresetSnapshot: sanitizePrePresetSnapshot(rawHub.prePresetSnapshot),
+    };
+    if (typeof rawHub.catPetEnabled === 'boolean') hub.catPetEnabled = rawHub.catPetEnabled;
+    if (typeof rawHub.hachimiPetEnabled === 'boolean') hub.hachimiPetEnabled = rawHub.hachimiPetEnabled;
   }
 
   let savedAt = null;
@@ -152,14 +244,16 @@ function sanitizeHostProfile(input) {
     if (Number.isFinite(t)) savedAt = new Date(t).toISOString();
   }
 
-  return { savedAt, skin, labs };
+  return hub ? { savedAt, hostKey: input.hostKey ? normalizeHostKey(input.hostKey) : undefined, skin, labs, hub } : { savedAt, hostKey: input.hostKey ? normalizeHostKey(input.hostKey) : undefined, skin, labs };
 }
 
-function captureHostProfile(skinData = {}, labsData = {}) {
+function captureHostProfile(skinData = {}, labsData = {}, hubData = null) {
   return sanitizeHostProfile({
     savedAt: new Date().toISOString(),
+    hostKey: hubData?.hostKey || hubData?.lastHostKey || undefined,
     skin: skinData || {},
     labs: labsData || {},
+    ...(hubData && typeof hubData === 'object' ? { hub: hubData } : {}),
   });
 }
 
@@ -197,6 +291,9 @@ function countActiveHostFeatures(profile) {
   if (p.skin.forkChatEnabled) count++;
   if (p.skin.forkChatWorktreeDefault) count++;
   if (p.skin.enhancedCompactEnabled) count++;
+  if (p.skin.proStatuslineEnabled) count++;
+  if (p.skin.commandPaletteEnabled) count++;
+  if (p.skin.gitCheckpointAutoEnabled) count++;
   if (p.skin.hiveMemeEnabled) count++;
   if (p.skin.horizonOrbEnabled) count++;
   if (p.skin.horizonOrbByokEnabled) count++;
@@ -216,13 +313,18 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
   const p = sanitizeHostProfile(profile);
   const skinPatch = {};
   const labsPatch = {};
+  const hubPatch = {};
   if (!p) {
     if (options.forceSkinEnabled) skinPatch.enabled = true;
-    return { skinPatch, labsPatch, restoredCount: 0 };
+    return { skinPatch, labsPatch, hubPatch, restoredCount: 0 };
   }
 
   for (const k of HOST_PROFILE_SKIN_BOOL_KEYS) {
-    skinPatch[k] = Boolean(curSkin[k] || p.skin[k]);
+    if (k === 'wallpaperEnabled' || k === 'uiColorCustomEnabled') {
+      skinPatch[k] = Boolean(p.skin[k]);
+    } else {
+      skinPatch[k] = Boolean(curSkin[k] || p.skin[k]);
+    }
   }
   if (options.forceSkinEnabled) skinPatch.enabled = true;
 
@@ -272,18 +374,79 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
   skinPatch.composerDragEnabled = p.skin.composerDragEnabled !== false;
   skinPatch.composerOffsetY = curSkin.composerOffsetY || p.skin.composerOffsetY || 0;
 
+  if (p.skin.wallpaperId) skinPatch.wallpaperId = p.skin.wallpaperId;
+  if (p.skin.activeWallpaper) skinPatch.activeWallpaper = p.skin.activeWallpaper;
+  if (Array.isArray(p.skin.customWallpapers) && p.skin.customWallpapers.length) {
+    skinPatch.customWallpapers = Array.from(new Set([
+      ...(Array.isArray(curSkin.customWallpapers) ? curSkin.customWallpapers : []),
+      ...p.skin.customWallpapers,
+    ])).slice(0, 200);
+  }
+  if (p.skin.outputMode) skinPatch.outputMode = p.skin.outputMode;
+  if (p.skin.fit) skinPatch.fit = p.skin.fit;
+  if (Number.isFinite(p.skin.opacity)) skinPatch.opacity = p.skin.opacity;
+  if (Number.isFinite(p.skin.scrim)) skinPatch.scrim = p.skin.scrim;
+  if (Number.isFinite(p.skin.zoom)) skinPatch.zoom = p.skin.zoom;
+  if (Number.isFinite(p.skin.positionX)) skinPatch.positionX = p.skin.positionX;
+  if (Number.isFinite(p.skin.positionY)) skinPatch.positionY = p.skin.positionY;
+  if (p.skin.wallpaperAtmosphere) skinPatch.wallpaperAtmosphere = p.skin.wallpaperAtmosphere;
+  if (p.skin.uiPreset) skinPatch.uiPreset = p.skin.uiPreset;
+  if (p.skin.uiPalettes) skinPatch.uiPalettes = JSON.parse(JSON.stringify(p.skin.uiPalettes));
+  if (p.skin.fontPreset) skinPatch.fontPreset = p.skin.fontPreset;
+  if (typeof p.skin.fontCustomFile === 'string' && p.skin.fontCustomFile) skinPatch.fontCustomFile = p.skin.fontCustomFile;
+  if (typeof p.skin.fontCustomName === 'string' && p.skin.fontCustomName) skinPatch.fontCustomName = p.skin.fontCustomName;
+  if (Number.isFinite(p.skin.fontScale)) skinPatch.fontScale = p.skin.fontScale;
+  if (typeof p.skin.fontApplyToCode === 'boolean') skinPatch.fontApplyToCode = p.skin.fontApplyToCode;
+  if (p.skin.greetingsOrder) skinPatch.greetingsOrder = p.skin.greetingsOrder;
+  if (Array.isArray(p.skin.greetingsList) && p.skin.greetingsList.length) skinPatch.greetingsList = [...p.skin.greetingsList];
+  if (Number.isFinite(p.skin.willowMaxWidthPx)) skinPatch.willowMaxWidthPx = p.skin.willowMaxWidthPx;
+  if (p.skin.horizonOrbPalette) skinPatch.horizonOrbPalette = p.skin.horizonOrbPalette;
+  if (typeof p.skin.horizonOrbAudioEnabled === 'boolean') skinPatch.horizonOrbAudioEnabled = p.skin.horizonOrbAudioEnabled;
+  if (p.skin.horizonOrbByokVoice) skinPatch.horizonOrbByokVoice = p.skin.horizonOrbByokVoice;
+
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
     labsPatch[k] = Boolean(curLabs[k] || p.labs[k]);
   }
   if (labsPatch.codeGalaxyEnabled && !labsPatch.codeGalaxyConfirmed) {
     labsPatch.codeGalaxyEnabled = false;
   }
+  if (p.labs.composerGlowStyle) labsPatch.composerGlowStyle = p.labs.composerGlowStyle;
+  if (Number.isFinite(p.labs.composerGlowIntensity)) labsPatch.composerGlowIntensity = p.labs.composerGlowIntensity;
+  if (typeof p.labs.shaderComboParticles === 'boolean') labsPatch.shaderComboParticles = p.labs.shaderComboParticles;
+  if (typeof p.labs.shaderAtFieldAlert === 'boolean') labsPatch.shaderAtFieldAlert = p.labs.shaderAtFieldAlert;
+  if (typeof p.labs.shaderBlackHoleCompact === 'boolean') labsPatch.shaderBlackHoleCompact = p.labs.shaderBlackHoleCompact;
+  if (typeof p.labs.shaderEdgeVignette === 'boolean') labsPatch.shaderEdgeVignette = p.labs.shaderEdgeVignette;
+
+  if (p.hub) {
+    hubPatch.hubProfileMode = p.hub.hubProfileMode === 'pro' ? 'pro' : 'dream';
+    hubPatch.activeWorkspacePreset = p.hub.activeWorkspacePreset || '';
+    hubPatch.prePresetSnapshot = p.hub.prePresetSnapshot || null;
+    if (typeof p.hub.catPetEnabled === 'boolean') hubPatch.catPetEnabled = p.hub.catPetEnabled;
+    if (typeof p.hub.hachimiPetEnabled === 'boolean') hubPatch.hachimiPetEnabled = p.hub.hachimiPetEnabled;
+  }
 
   return {
     skinPatch,
     labsPatch,
+    hubPatch,
     restoredCount: countActiveHostFeatures(p),
   };
+}
+
+function sanitizeHostProfilesMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= MAX_SAVED_HOST_PROFILES) break;
+    const nk = normalizeHostKey(k);
+    const sp = sanitizeHostProfile(v);
+    if (sp) {
+      out[nk] = { ...sp, hostKey: nk };
+      count++;
+    }
+  }
+  return out;
 }
 
 function sanitizeHubConfig(input = {}) {
@@ -293,6 +456,9 @@ function sanitizeHubConfig(input = {}) {
     ? rawPort
     : DEFAULT_HUB_CONFIG.mobileBridgePort;
   const rawPreset = typeof input.activeWorkspacePreset === 'string' ? input.activeWorkspacePreset.trim() : '';
+  const hostProfiles = sanitizeHostProfilesMap(input.hostProfiles);
+  const lastHostKey = normalizeHostKey(input.lastHostKey || DEFAULT_HUB_CONFIG.lastHostKey);
+  const lastHostProfile = sanitizeHostProfile(input.lastHostProfile) || hostProfiles[lastHostKey] || null;
   return {
     skinEnabled: bool(input.skinEnabled, DEFAULT_HUB_CONFIG.skinEnabled),
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),
@@ -305,7 +471,9 @@ function sanitizeHubConfig(input = {}) {
     prePresetSnapshot: sanitizePrePresetSnapshot(input.prePresetSnapshot),
     autoOpenHubOnLaunch: bool(input.autoOpenHubOnLaunch, DEFAULT_HUB_CONFIG.autoOpenHubOnLaunch),
     hostDetached: bool(input.hostDetached, DEFAULT_HUB_CONFIG.hostDetached),
-    lastHostProfile: sanitizeHostProfile(input.lastHostProfile),
+    lastHostKey,
+    lastHostProfile,
+    hostProfiles,
     hubTheme: input.hubTheme === 'light' ? 'light' : 'dark',
     navCompact: bool(input.navCompact, DEFAULT_HUB_CONFIG.navCompact),
     mobileBridgeEnabled: bool(input.mobileBridgeEnabled, DEFAULT_HUB_CONFIG.mobileBridgeEnabled),
@@ -449,6 +617,7 @@ module.exports = {
   DEFAULT_HUB_CONFIG,
   HOST_PROFILE_SKIN_BOOL_KEYS,
   HOST_PROFILE_LABS_BOOL_KEYS,
+  normalizeHostKey,
   sanitizeHostProfile,
   captureHostProfile,
   countActiveHostFeatures,

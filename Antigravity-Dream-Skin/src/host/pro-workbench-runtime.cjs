@@ -466,6 +466,7 @@ function buildHostProWorkbenchRuntimeSource() {
 
   document.addEventListener?.("keydown", onKeyDown, true);
   window.addEventListener?.("resize", onResize, { passive: true });
+  window.addEventListener?.("agy-composer-moved", onResize, { passive: true });
 
   function update(nextCfg) {
     if (stopped) return;
@@ -505,6 +506,7 @@ function buildHostProWorkbenchRuntimeSource() {
     posRaf = 0;
     document.removeEventListener?.("keydown", onKeyDown, true);
     window.removeEventListener?.("resize", onResize);
+    window.removeEventListener?.("agy-composer-moved", onResize);
     document.getElementById(STATUS_ID)?.remove?.();
     document.getElementById(STYLE_ID)?.remove?.();
     if (window.__agyProWorkbenchV1?.owner === cfg.owner) {
