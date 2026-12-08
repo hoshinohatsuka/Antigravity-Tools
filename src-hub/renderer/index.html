@@ -848,6 +848,27 @@
 
         <div class="card">
           <div class="row-between">
+            <h2>💬 星语读屏陪伴与本地记忆 (agy-soul · 实验性 / 默认关闭)</h2>
+            <span class="badge" id="cat-screen-chat-badge">已关闭</span>
+          </div>
+          <p class="hint">⚠️ 开启并触发「读屏」后，仅在您主动开启时截取 Antigravity/桌面画面并调用本机官方 Antigravity CLI（固定锁定 <code>gemini-4-hydrogen</code> + <code>low</code> 推理）生成短句吐槽，对话记忆仅保存在本机 <code>agy-soul</code> 目录，零第三方云端上传。</p>
+          <label class="toggle compact"><span>👁️ 启用星语读屏悄悄话（默认关闭；需本机已登录官方 Antigravity CLI）</span><input type="checkbox" id="cat-screen-chat-enabled"></label>
+          <label class="toggle compact"><span>⏱️ 允许定时/步骤结束后自动看屏吐槽（默认关闭；关闭时仅手动点击触发）</span><input type="checkbox" id="cat-screen-chat-auto-enabled" disabled></label>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center">
+            <select id="cat-screen-chat-tone" aria-label="读屏性格档位">
+              <option value="warm">灵动拌嘴 (Warm)</option>
+              <option value="tsundere">傲娇小恶魔 (Tsundere)</option>
+              <option value="concise">精炼短句 (Concise)</option>
+            </select>
+            <button id="cat-screen-chat-trigger" type="button" class="btn-primary btn-sm">📸 立即看一眼</button>
+            <button id="cat-screen-chat-reset" type="button" class="btn-sm">🔄 新开一轮</button>
+            <button id="cat-screen-chat-clear" type="button" class="btn-sm">🗑️ 清空记忆</button>
+          </div>
+          <p class="hint" id="cat-screen-chat-cli">本机官方 CLI 检测中…</p>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
             <h2>🌟 宿主内 5 角色伴侣台 &amp; 12 彩蛋</h2>
             <span class="badge" id="hive-activity-badge">待命中</span>
           </div>

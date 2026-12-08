@@ -225,6 +225,101 @@
       }).catch(() => {});
     }
 
+    const scEnabledEl = $('cat-screen-chat-enabled');
+    const scAutoEl = $('cat-screen-chat-auto-enabled');
+    const scToneEl = $('cat-screen-chat-tone');
+    const scTriggerBtn = $('cat-screen-chat-trigger');
+    const scResetBtn = $('cat-screen-chat-reset');
+    const scClearBtn = $('cat-screen-chat-clear');
+    const scBadgeEl = $('cat-screen-chat-badge');
+    const scCliEl = $('cat-screen-chat-cli');
+
+    function renderScreenChatState(st, settingsFallback = {}) {
+      const enabled = st ? Boolean(st.enabled) : Boolean(settingsFallback.screenChatEnabled);
+      const autoOn = st ? Boolean(st.enabled && st.autoEnabled) : Boolean(settingsFallback.screenChatEnabled && settingsFallback.screenChatAutoEnabled);
+      const tone = st?.tone || settingsFallback.screenChatTone || 'warm';
+      if (scEnabledEl) scEnabledEl.checked = enabled;
+      if (scAutoEl) {
+        scAutoEl.checked = autoOn;
+        scAutoEl.disabled = !enabled;
+      }
+      if (scToneEl) scToneEl.value = ['warm', 'tsundere', 'concise'].includes(tone) ? tone : 'warm';
+      if (scTriggerBtn) scTriggerBtn.disabled = !enabled;
+      if (scResetBtn) scResetBtn.disabled = !enabled;
+      if (scBadgeEl) {
+        const label = !enabled
+          ? '已关闭'
+          : st?.status === 'working'
+            ? '看屏思考中…'
+            : st?.status === 'error'
+              ? 'CLI 异常'
+              : `已启用 · 记忆 ${Number(st?.memoryCount || 0)} 条`;
+        scBadgeEl.textContent = label;
+      }
+      if (scCliEl && st) {
+        const memInfo = `本地 agy-soul 记忆：${Number(st.memoryCount || 0)} 条 · 本轮 ${Number(st.sessionTurns || 0)}/${Number(st.maxSessionTurns || 6)}`;
+        scCliEl.textContent = st.cliAvailable
+          ? `✅ 已检测到官方 Antigravity CLI（gemini-4-hydrogen / low） · ${memInfo}`
+          : `⚠️ 未检测到官方 agy CLI（手动启用前不会调用） · ${memInfo}`;
+      }
+    }
+
+    if (scEnabledEl) {
+      scEnabledEl.onchange = async () => {
+        const res = await api.upstreamAction?.('set-screen-chat', {
+          enabled: Boolean(scEnabledEl.checked),
+          autoEnabled: scEnabledEl.checked ? Boolean(scAutoEl?.checked) : false,
+        });
+        if (res?.state) renderScreenChatState(res.state);
+        if (res?.cat) applyState({ cat: res.cat });
+        toast?.(scEnabledEl.checked ? '已启用星语读屏陪伴' : '已关闭星语读屏陪伴');
+      };
+    }
+    if (scAutoEl) {
+      scAutoEl.onchange = async () => {
+        const res = await api.upstreamAction?.('set-screen-chat', { autoEnabled: Boolean(scAutoEl.checked) });
+        if (res?.state) renderScreenChatState(res.state);
+        if (res?.cat) applyState({ cat: res.cat });
+      };
+    }
+    if (scToneEl) {
+      scToneEl.onchange = async () => {
+        const res = await api.upstreamAction?.('set-screen-chat', { tone: scToneEl.value });
+        if (res?.state) renderScreenChatState(res.state);
+      };
+    }
+    if (scTriggerBtn) {
+      scTriggerBtn.onclick = async () => {
+        scTriggerBtn.disabled = true;
+        try {
+          const res = await api.upstreamAction?.('trigger-screen-chat', {});
+          if (res?.state) renderScreenChatState(res.state);
+          toast?.(res?.state?.error ? `读屏失败：${res.state.error}` : '已完成一次看屏触发');
+        } finally {
+          scTriggerBtn.disabled = !scEnabledEl?.checked;
+        }
+      };
+    }
+    if (scResetBtn) {
+      scResetBtn.onclick = async () => {
+        const res = await api.upstreamAction?.('reset-screen-chat-session', {});
+        if (res?.state) renderScreenChatState(res.state);
+        toast?.('已新开一轮读屏对话上下文');
+      };
+    }
+    if (scClearBtn) {
+      scClearBtn.onclick = async () => {
+        const res = await api.upstreamAction?.('clear-screen-chat-memory', {});
+        if (res?.state) renderScreenChatState(res.state);
+        toast?.('已清空本机 agy-soul 读屏记忆');
+      };
+    }
+    if (scEnabledEl || scBadgeEl) {
+      Promise.resolve(api.upstreamAction?.('get-screen-chat-state', {})).then((res) => {
+        if (res?.state) renderScreenChatState(res.state);
+      }).catch(() => {});
+    }
+
     function renderUpstreamControls(data) {
       if ($('pets-low-gpu-idle')) {
         $('pets-low-gpu-idle').checked = Boolean(data?.hub?.petsLowGpuIdle);
@@ -236,6 +331,7 @@
         $('enhance-reply-stickers').checked = Boolean(data?.skin?.settings?.replyStickersEnabled);
       }
       renderH5Grid(data?.skin?.settings?.activeWallpaper || '');
+      if (data?.cat?.settings) renderScreenChatState(null, data.cat.settings);
       if (cropActiveBtn) {
         const activeId = data?.skin?.activeResolvedId || data?.skin?.settings?.activeWallpaper || 'builtin';
         const curItem = (data?.skin?.wallpapers || []).find((w) => w.id === activeId);

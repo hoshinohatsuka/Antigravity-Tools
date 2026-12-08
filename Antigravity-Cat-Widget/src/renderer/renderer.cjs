@@ -503,6 +503,8 @@
   add(document.querySelector?.(".widget-tools"),"rect");
   const bubble=$("bubble");
   if(bubble&&!bubble.hidden&&!bubble.inert&&bubble.dataset.open==="true")add(bubble,"ellipse");
+  const screenBubble=$("screen-bubble");
+  if(screenBubble&&!screenBubble.hidden)add(screenBubble,"rect");
   return regions;
  }
  function syncHitRegions(force=false){
@@ -594,6 +596,46 @@
  api.onForceRepaint?.(()=>{mascot.style.transform="translateZ(0)";requestAnimationFrame(()=>{mascot.style.transform="";});});
  api.onStep(step=>{if(!closed&&snapshot?.settings.turnCostOn){message("模型步骤完成",format(step.tokens.total)+" tokens","输入 "+format(step.tokens.input)+" · 输出 "+format(step.tokens.output),snapshot.settings.turnCostDurationMs,"真实本机记录 · 非整轮计费");play("release");}});
  api.onComicBubble?.(b=>{if(!b||!b.line)return;if(b.expression){mascot.dataset.expression=b.expression;clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;render();},4200);}message(b.title||"🐾 喵喵播报",b.line,"",4400,"纯文字漫画气泡 · 零语音打扰");});
+ let lastScreenTurnId=0;
+ function renderScreenBubble(st){
+  const box=$("screen-bubble"),txt=$("screen-bubble-text"),replies=$("screen-bubble-replies");
+  if(!box||!txt||!replies)return;
+  const turn=st&&st.status==="ready"&&st.turn&&st.turn.text?st.turn:null;
+  if(!turn){
+   box.hidden=true;
+   txt.textContent="";
+   replies.replaceChildren();
+   syncHitRegions();
+   return;
+  }
+  txt.textContent=String(turn.text||"");
+  replies.replaceChildren();
+  const list=Array.isArray(turn.quickReplies)?turn.quickReplies.slice(0,2):[];
+  for(const label of list){
+   const btn=document.createElement("button");
+   btn.type="button";
+   btn.textContent=String(label);
+   btn.onclick=()=>{
+    box.hidden=true;
+    syncHitRegions();
+    api.screenChatReply?.(String(label));
+   };
+   replies.append(btn);
+  }
+  box.hidden=false;
+  if(turn.cue&&turn.id!==lastScreenTurnId&&typeof applyStickerCue==="function"){
+   lastScreenTurnId=turn.id;
+   applyStickerCue(turn.cue,3200);
+  }
+  syncHitRegions();
+ }
+ $("screen-bubble-close")?.addEventListener("click",()=>{
+  const box=$("screen-bubble");
+  if(box)box.hidden=true;
+  syncHitRegions();
+  api.screenChatDismiss?.();
+ });
+ api.onScreenChat?.(renderScreenBubble);
  function showExpression(kind,durationMs=3200){
   stopCue(true);stopBlink();
   mascot.dataset.expression=kind;

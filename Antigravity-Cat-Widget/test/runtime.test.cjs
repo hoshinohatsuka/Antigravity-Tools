@@ -278,3 +278,86 @@ test("D-04: quota-chart 15-day SVG, UsageLedger deferLoad & model, TranscriptAda
  sm.update({bubblePage:"cache"});
  assert.equal(new SettingsManager(setFile).get("bubblePage"),"cache");
 });
+
+test("screen-chat defaults OFF, enforces separate auto gate, writes/clears agy-soul memory with stub CLI, and locks gemini-4-hydrogen low (D-07)",async t=>{
+ const sFs=require("node:fs");
+ const sOs=require("node:os");
+ const sPath=require("node:path");
+ const {SettingsManager}=require("../src/domain/settings.cjs");
+ const {ScreenChat,parseResponse}=require("../src/domain/screen-chat.cjs");
+ const {SCREEN_CHAT_MODEL,askAntigravity}=require("../src/domain/screen-model.cjs");
+
+ assert.equal(SCREEN_CHAT_MODEL,"gemini-4-hydrogen");
+ await assert.rejects(askAntigravity({text:"hello",cli:null}),/未找到官方 Antigravity CLI/);
+
+ const dir=sFs.mkdtempSync(sPath.join(sOs.tmpdir(),"cat-screen-chat-"));
+ t.after(()=>sFs.rmSync(dir,{recursive:true,force:true}));
+ const setFile=sPath.join(dir,"settings.json");
+ const sm=new SettingsManager(setFile);
+ assert.equal(sm.get("screenChatEnabled"),false);
+ assert.equal(sm.get("screenChatAutoEnabled"),false);
+ assert.equal(sm.get("screenChatTone"),"warm");
+ assert.equal(sm.get("screenChatSeconds"),90);
+ assert.equal(sm.get("screenCaptureScope"),"host");
+ sm.update({screenChatSeconds:5});
+ assert.equal(sm.get("screenChatSeconds"),30);
+ sm.update({screenChatAutoEnabled:true});
+ assert.equal(sm.get("screenChatAutoEnabled"),false,"auto gate must stay false when master is false");
+ sm.update({screenChatEnabled:true,screenChatAutoEnabled:true});
+ assert.equal(new SettingsManager(setFile).get("screenChatAutoEnabled"),true);
+
+ const parsedSkip=parseResponse("SKIP.");
+ assert.equal(parsedSkip.skip,true);
+ const longParsed=parseResponse("[happy] "+("喵".repeat(60)));
+ assert.ok(Array.from(longParsed.text).length<=44);
+
+ let askCalls=0,capCalls=0;
+ const updates=[];
+ const sc=new ScreenChat({
+  dataDir:sPath.join(dir,"agy-soul"),
+  isAvailable:()=>true,
+  quota:()=>[80,90],
+  capture:async()=>{capCalls++;return{source:"window:1",image:Buffer.from([0xff,0xd8,0xff,0xd9]),signature:Buffer.from([1,2,3,4,5,6,7,8])};},
+  ask:async({text,image})=>{
+   askCalls++;
+   assert.ok(text.includes("星语"));
+   assert.ok(Buffer.isBuffer(image));
+   return "[playful] 你最好真的只改一行\n选项：真的 | 再改两行";
+  },
+  onUpdate:st=>updates.push(st),
+ });
+
+ sc.configure({screenChat:false,screenChatAuto:false,screenChatTone:"warm",screenChatSeconds:90,screenCaptureScope:"host"});
+ assert.equal(sc.state.status,"off");
+ assert.equal(askCalls,0);
+ assert.equal(capCalls,0);
+
+ sc.configure({screenChat:true,screenChatAuto:false,screenChatTone:"warm",screenChatSeconds:90,screenCaptureScope:"host"});
+ assert.equal(sc.state.status,"waiting");
+ assert.equal(sc.state.nextAutoAt,null,"must not arm periodic timer when screenChatAuto is false");
+ sc.notifyActivity("step-settled");
+ assert.equal(capCalls,0,"must ignore activity triggers when screenChatAuto is false");
+
+ const ran=await sc.run("",{reason:"manual",forceFresh:true});
+ assert.equal(ran,true);
+ assert.equal(askCalls,1);
+ assert.equal(capCalls,1);
+ assert.equal(sc.state.status,"ready");
+ assert.equal(sc.state.turn.mood,"playful");
+ assert.equal(sc.state.turn.text,"你最好真的只改一行");
+ assert.deepEqual(sc.state.turn.quickReplies,["真的","再改两行"]);
+ assert.ok(sc.state.memoryCount>=1,"must persist screen-chat entry into agy-soul");
+
+ const memCount=await sc.refreshMemoryStats();
+ assert.ok(memCount>=1);
+ const cleared=await sc.clearMemory();
+ assert.ok(cleared>=1);
+ assert.equal(sc.state.memoryCount,0);
+ sc.stop();
+
+ const modelSrc=sFs.readFileSync(sPath.join(__dirname,"../src/domain/screen-model.cjs"),"utf8");
+ const chatSrc=sFs.readFileSync(sPath.join(__dirname,"../src/domain/screen-chat.cjs"),"utf8");
+ assert.ok(modelSrc.includes('model="gemini-4-hydrogen"')&&modelSrc.includes('"thought_level"')&&modelSrc.includes('"low"'));
+ assert.equal(modelSrc.includes("task"+"kill"),false);
+ assert.equal(chatSrc.includes("task"+"kill"),false);
+});

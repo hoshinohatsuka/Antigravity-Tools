@@ -52,3 +52,7 @@
 - **H5 交互壁纸目录**：`Antigravity-Dream-Skin/assets/wallpapers/h5-wallpapers/`（含 `LICENSE`、`README.md`、`UPSTREAM.txt` 与 `argon-gemini` / `carbon-c06` / `gemini-neon` / `hydrogen-h01` / `pisces-deepseek` 共 5 套）。来源：`ricedebucat-glitch/h5-wallpapers@2b7f26a7`，独立遵循 **Creative Commons Attribution-NonCommercial 4.0 International (`CC BY-NC 4.0`)**，严禁商用，运行时经 `<iframe sandbox="allow-scripts">` 与独立 Loopback HTTP + CSP 隔离加载。
 - **AI 回复哈基米表情包目录**：`Antigravity-Dream-Skin/assets/reply-stickers/`（`01.webp`–`64.webp` + `NOTICE.md`）。来源：`Aster-Sirius-gemigemi/agy-meme`（原设：`zipzippipe`），默认关闭（`replyStickersEnabled: false`），开启后仅通过 Loopback URL 挂载，**零 base64 内联进 `.cjs`**。
 - **优雅降级保证**：上述两个目录均可独立删除而不影响主程序启动或 `npm test` 通过（H5 壁纸缺失时自动回退至内置壁纸，回复表情缺失时静默跳过）。
+
+### 可选本地记忆组件 (`agy-soul`) 与读屏陪伴提示词
+
+- `Antigravity-Cat-Widget/src/domain/agy-soul/`（含独立 `LICENSE`，`MIT License`, `Copyright (c) 2026 SparkBubble`）与 `screen-interaction-skill.md`：仅在用户主动打开 `screenChatEnabled` 时于 `~/.antigravity-cat-widget/agy-soul/` 本地持久化短句上下文，默认关闭且支持随时清空。

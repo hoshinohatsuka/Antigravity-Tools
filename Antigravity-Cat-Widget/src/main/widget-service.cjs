@@ -93,6 +93,7 @@ function createCatWidgetService(options = {}) {
   let uptimeCheckTimer = null;
   let saveTimer = null;
   let dragTimer = null;
+  let screenChat = null;
   let visualChecking = false;
   let blankFrames = 0;
   let healthyChecks = 0;
@@ -377,6 +378,98 @@ function createCatWidgetService(options = {}) {
     } catch {}
     emitOverlayEvent("snapshot", snap);
   };
+
+  async function captureScreenForChat(scope = "host") {
+    try {
+      const electron = require("electron");
+      const desktopCapturer = electron?.desktopCapturer;
+      if (!desktopCapturer || typeof desktopCapturer.getSources !== "function") return null;
+      const types = scope === "screen" ? ["screen"] : ["window", "screen"];
+      const sources = await desktopCapturer.getSources({ types, thumbnailSize: { width: 1280, height: 720 } });
+      if (!Array.isArray(sources) || !sources.length) return null;
+      const picked = scope === "host"
+        ? (sources.find((item) => /antigravity/i.test(String(item.name || ""))) || sources.find((item) => item.id?.startsWith("window:")) || sources[0])
+        : sources[0];
+      if (!picked || !picked.thumbnail || typeof picked.thumbnail.toJPEG !== "function") return null;
+      const image = picked.thumbnail.toJPEG(72);
+      if (!image || !image.length) return null;
+      const signature = typeof picked.thumbnail.resize === "function"
+        ? picked.thumbnail.resize({ width: 24, height: 14 }).toBitmap()
+        : null;
+      return { source: picked.id || picked.name || scope, image, signature };
+    } catch {
+      return null;
+    }
+  }
+
+  function getScreenChatState() {
+    const s = settings.getAll();
+    let cliAvailable = false;
+    try {
+      cliAvailable = Boolean(require("../domain/screen-model.cjs").locateCli());
+    } catch {}
+    const baseState = screenChat
+      ? screenChat.state
+      : { status: "off", turn: null, memoryCount: 0, sessionTurns: 0, maxSessionTurns: 6, error: "", nextAutoAt: null };
+    return {
+      ...baseState,
+      enabled: Boolean(s.screenChatEnabled),
+      autoEnabled: Boolean(s.screenChatEnabled && s.screenChatAutoEnabled),
+      tone: s.screenChatTone || "warm",
+      seconds: s.screenChatSeconds || 90,
+      scope: s.screenCaptureScope || "host",
+      cliAvailable,
+    };
+  }
+
+  function ensureScreenChat() {
+    if (screenChat) return screenChat;
+    const { ScreenChat } = require("../domain/screen-chat.cjs");
+    screenChat = new ScreenChat({
+      dataDir: path.join(dataDir, "agy-soul"),
+      capture: (scope) => captureScreenForChat(scope),
+      isAvailable: () => Boolean(enabled && !quitting && win && !win.isDestroyed()),
+      quota: () => {
+        const q = quotaAdapter?.state || {};
+        return [q.remainingPercent, q.weeklyRemainingPercent];
+      },
+      getContext: () => ({
+        localTime: new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }),
+        isRunning: running.size > 0,
+        todaySteps: ledger.getSnapshot?.()?.activity?.todaySteps || 0,
+      }),
+      onUpdate: () => {
+        const st = getScreenChatState();
+        send("widget:screen-chat", st);
+        emitOverlayEvent("screen-chat", st);
+        publish();
+      },
+    });
+    return screenChat;
+  }
+
+  function syncScreenChat() {
+    const s = settings.getAll();
+    const enabledChat = s.screenChatEnabled === true;
+    if (!enabledChat) {
+      if (screenChat) {
+        try { screenChat.stop(); } catch {}
+        screenChat = null;
+      }
+      const offSt = getScreenChatState();
+      send("widget:screen-chat", offSt);
+      return offSt;
+    }
+    const sc = ensureScreenChat();
+    sc.configure({
+      screenChat: true,
+      screenChatAuto: Boolean(s.screenChatAutoEnabled),
+      screenChatTone: s.screenChatTone || "warm",
+      screenChatSeconds: s.screenChatSeconds || 90,
+      screenCaptureScope: s.screenCaptureScope || "host",
+    });
+    return getScreenChatState();
+  }
 
   function syncQuotaState() {
     if (["idle", "warning"].includes(sm.persistentState)) {
@@ -707,6 +800,7 @@ function createCatWidgetService(options = {}) {
       "dockLock", "roamMinMinutes", "roamMaxMinutes",
       "easterEggs", "characterPack", "headpatVoice", "contextAlertOn", "contextWarnPercent", "contextCritPercent",
       "compactPromptTemplate",
+      "screenChatEnabled", "screenChatAutoEnabled", "screenChatTone", "screenChatSeconds", "screenCaptureScope",
     ];
     const oldScale = settings.get("scale");
     const oldHostOnly = settings.get("hostWindowOnly");
@@ -758,6 +852,7 @@ function createCatWidgetService(options = {}) {
       scheduleRoam();
     }
     syncFrameRate(partial && "lowGpuIdle" in partial ? 1200 : 0);
+    syncScreenChat();
     publish();
     return snapshot();
   }
@@ -1019,6 +1114,20 @@ function createCatWidgetService(options = {}) {
     },
     command: (e, command) => {
       if (!trusted(e)) return;
+      if (command && typeof command === "object") {
+        if (command.type === "screen-chat-reply") {
+          if (screenChat && settings.get("screenChatEnabled")) {
+            screenChat.run(String(command.text || ""), { reason: "reply", forceFresh: true }).catch(() => {});
+          }
+        } else if (command.type === "screen-chat-dismiss") {
+          screenChat?.dismiss?.();
+        } else if (command.type === "screen-chat-trigger") {
+          if (settings.get("screenChatEnabled")) {
+            ensureScreenChat().run("", { reason: "manual", forceFresh: true }).catch(() => {});
+          }
+        }
+        return;
+      }
       if (command === "settings") onOpenSettings?.();
       else if (command === "menu") onOpenMenu?.();
       else if (command === "reset") reset();
@@ -1095,6 +1204,9 @@ function createCatWidgetService(options = {}) {
           sm.handleTurnSuccess();
           send("widget:step", recorded);
           try { onStepComplete?.(recorded); } catch {}
+          if (screenChat && settings.get("screenChatEnabled") && settings.get("screenChatAutoEnabled")) {
+            screenChat.notifyActivity("step-settled");
+          }
         }
       }
     });
@@ -1222,6 +1334,10 @@ function createCatWidgetService(options = {}) {
     adapter.stop();
     quotaAdapter.stop();
     if (!sharedContextMonitor) contextMonitor.stop();
+    if (screenChat) {
+      try { screenChat.stop(); } catch {}
+      screenChat = null;
+    }
     sm.destroy();
     ledger.save();
     activity.save();
@@ -1369,6 +1485,47 @@ function createCatWidgetService(options = {}) {
     previewReaction: () => send("widget:reaction", {}),
     refresh: () => { adapter.scan(); quotaAdapter.tick(); contextMonitor.scan(); publish(); },
     openNativeQuota: () => quotaAdapter.openNativeQuota().catch(() => {}),
+    getScreenChatState,
+    updateScreenChatSettings: (patch = {}) => {
+      const next = {};
+      if ("enabled" in patch) next.screenChatEnabled = Boolean(patch.enabled);
+      if ("autoEnabled" in patch) next.screenChatAutoEnabled = Boolean(patch.autoEnabled);
+      if ("tone" in patch) next.screenChatTone = patch.tone;
+      if ("seconds" in patch) next.screenChatSeconds = patch.seconds;
+      if ("scope" in patch) next.screenCaptureScope = patch.scope;
+      apply(next);
+      return getScreenChatState();
+    },
+    triggerScreenChat: async () => {
+      if (!settings.get("screenChatEnabled")) return getScreenChatState();
+      syncScreenChat();
+      await ensureScreenChat().run("", { reason: "manual", forceFresh: true });
+      return getScreenChatState();
+    },
+    replyScreenChat: async (text) => {
+      if (!settings.get("screenChatEnabled")) return getScreenChatState();
+      syncScreenChat();
+      await ensureScreenChat().run(String(text || ""), { reason: "reply", forceFresh: true });
+      return getScreenChatState();
+    },
+    dismissScreenChat: () => {
+      screenChat?.dismiss?.();
+      return getScreenChatState();
+    },
+    resetScreenChatSession: () => {
+      screenChat?.resetSession?.("manual");
+      return getScreenChatState();
+    },
+    clearScreenChatMemory: async () => {
+      if (!screenChat) {
+        const { ScreenChat } = require("../domain/screen-chat.cjs");
+        const tmp = new ScreenChat({ dataDir: path.join(dataDir, "agy-soul"), capture: async () => null, isAvailable: () => false, onUpdate: () => {} });
+        await tmp.clearMemory();
+        return { cleared: true, state: getScreenChatState() };
+      }
+      await screenChat.clearMemory();
+      return { cleared: true, state: getScreenChatState() };
+    },
   };
 }
 

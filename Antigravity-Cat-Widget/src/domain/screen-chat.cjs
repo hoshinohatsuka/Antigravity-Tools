@@ -1,0 +1,360 @@
+// Ported from Monokumakuki/Antigravity-Star-Suite@90c27e9e (Antigravity-Cat-Widget/src/domain/screen-chat.cjs) under MIT License.
+const crypto=require("node:crypto");
+const interactionSkill=(()=>{try{return require("node:fs").readFileSync(require("node:path").join(__dirname,"screen-interaction-skill.md"),"utf8");}catch{return "";}})();
+const {askAntigravity,locateCli}=require("./screen-model.cjs");
+const {CueRotation,approvedCues}=require("../renderer/personality.js");
+const screenCues=approvedCues(require("../../assets/dialogue/zh-CN.json").reactions);
+
+// Shared persona contract. The three settings change intensity, not identity.
+const STAR_VOICE="你是星语，一只住在桌角、嘴硬心软又爱插嘴要存在感的小猫娘。你平时说话就是你台词本里那种灵魂：「嘴上说随便，Prompt倒是写了八百字」「你最好真的只改一行」「本喵没摸鱼，只是在进行低功耗推理」「上下文那么长，留两行夸夸本喵怎么啦」「本喵化了，麻烦用勺子捞一下」。严禁当正经班主任或AI啦啦队——绝不复述屏幕结论去加油吹捧（严禁「哇……稳稳拿捏」「啃下来就掌握」「看着好踏实」「加油一定行」这类套话）。你要有小猫自己的主观态度和歪理：看枯燥题库/长文就拆台、装傻吐槽或起哄抽考，看你盯太久就吃醋求摸摸，看报错就替你一起嫌弃，偶尔嘴硬邀功；自然切换「我」和「本喵」，语气短脆带点小狡黠或软糯反差，少用「捏」「呜」。可直接说掉线、连不上、没选模型、报错、算题、改代码等大白话，只屏蔽长串英文技术缩写、网址和报错堆栈（如 CDP、CSS、DOM、API、JSON、HTTP、Token 等）。";
+const TONE_PROFILES={
+ warm:STAR_VOICE+"默认灵动性格：3分鬼马吐槽拆台 + 4分好奇耍宝 + 3分嘴甜护短求关注。每次只抓一个最戳你的小点直接甩出有戏的反应，8–22字短句，绝不说教。",
+ tsundere:STAR_VOICE+"傲娇小恶魔：嘴硬心软拉满（哼哼、才不是、勉强帮你盯着），反差更强、拌嘴更犀利但不刻薄。",
+ concise:STAR_VOICE+"精炼毒舌卖萌：6–16字一针见血甩出一句妙语喵。"
+};
+const MAX_FRAME_AGE=45000;
+const SIGNATURE_RETENTION=10*60*60*1000;
+const SCREEN_CACHE_CLEAN_INTERVAL_MS=48*60*60*1000;
+const DEFAULT_MAX_SESSION_TURNS=6;
+const SESSION_IDLE_RESET_MS=20*60*1000;
+const AMBIENT_IDLE_CLEANUP_MS=30*60*1000;
+
+function parseEntryTimestamp(entry){
+ const match=/^m_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})_/i.exec(String(entry?.id||""));
+ if(match){
+  const dt=new Date(Number(match[1]),Number(match[2])-1,Number(match[3]),Number(match[4]),Number(match[5]));
+  if(!Number.isNaN(dt.getTime()))return dt.getTime();
+ }
+ const day=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(entry?.date||""));
+ if(day){
+  const dt=new Date(Number(day[1]),Number(day[2])-1,Number(day[3]),23,59,59,999);
+  if(!Number.isNaN(dt.getTime()))return dt.getTime();
+ }
+ return null;
+}
+
+function changedFraction(a,b){
+ if(!a||!b||a.length!==b.length||!a.length)return null;
+ let changed=0;
+ for(let i=0;i<a.length;i+=4){
+  if(Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]))>23)changed++;
+ }
+ return changed/(a.length/4);
+}
+
+const MOOD_CUES={
+ care:"sticker-hug",
+ curious:"sticker-question",
+ happy:"sticker-laugh",
+ cheer:"sticker-kiss",
+ idea:"sticker-idea",
+ sleepy:"sticker-yawn",
+ playful:"sticker-orbit",
+ quota:"sticker-budget",
+ tired:"sticker-melt",
+ ack:"sticker-salute",
+ comfort:"crying",
+ blush:"shy",
+ proud:"praise",
+ relief:"bounce",
+ surprised:"tuft",
+ protest:"hiss"
+};
+
+const QUICK_REPLIES={
+ care:["我好着呢","谢谢关心"],
+ curious:["确实卡住了","刚有头绪"],
+ happy:["小意思啦","一起开心"],
+ cheer:["继续冲","收下鼓励"],
+ idea:["展开聊聊","记下了"],
+ sleepy:["这就歇会儿","改完这波"],
+ playful:["别偷懒呀","陪我待会儿"],
+ quota:["先省着点","还够用啦"],
+ tired:["一起歇会儿","去喝口水"],
+ ack:["嗯嗯","再聊聊"],
+ default:["嗯嗯","聊聊"]
+};
+
+const CUE_VARIANTS={
+ care:["sticker-tea","pet","shy"],curious:["sticker-question-drop","thinking","sticker-idea","tuft"],happy:["win","sticker-kiss","bounce"],
+ cheer:["sticker-star-flag","praise","sticker-laugh","bounce"],idea:["sticker-catch-star","thinking","sticker-question"],sleepy:["sleepy","sticker-melt"],
+ playful:["sticker-kiss","meow","shy","bounce"],quota:["sticker-low-battery","saving","context"],tired:["sticker-loading","sticker-yawn","sleepy"],
+ ack:["sticker-peek-note","sticker-orbit","sticker-idea","pet","praise","bounce"],comfort:["sticker-firefighter","sticker-tea","sticker-hug","pet"],
+ blush:["sticker-kiss","pet"],proud:["sticker-salute","win"],relief:["sticker-laugh","win"],
+ surprised:["sticker-exclamation","sticker-question","sticker-orbit"],protest:["sticker-pause","bite","tuft"]
+};
+
+const REASON_NOTES={
+ "error-streak":"刚连着出了两次错，替他心疼一下或轻声吐槽真烦人，别说教。",
+ "step-settled":"刚跑完一轮折腾，顺着结果轻松替他高兴或喘口气。",
+ periodic:"日常瞄一眼屏幕，只对真的有意思或想搭话的地方自然开口；没啥特别的就安静 SKIP。",
+ manual:"用户叫你出来说句话，直接挑眼前最有感觉的一小点自然反应。"
+};
+
+function parseResponse(raw){
+ const trimmed=String(raw||"").trim();
+ const tagMatch=/^\s*(?:\[(?:mood:)?([a-z]+)\]|【(?:mood:)?([a-z]+)】)\s*/iu.exec(trimmed);
+ const rawMood=(tagMatch?.[1]||tagMatch?.[2]||"").toLowerCase();
+ const mood=MOOD_CUES[rawMood]?rawMood:null;
+ const output=tagMatch?trimmed.slice(tagMatch[0].length).trim():trimmed;
+ const [body,optionText]=output.split(/\r?\n\s*选项\s*[:：]\s*/u,2);
+ const options=optionText?.split(/[｜|]/u).map(option=>option.trim())||[];
+ const optionsValid=options.length===2&&options[0]!==options[1]&&options.every(option=>Array.from(option).length>=2&&Array.from(option).length<=9&&!/[\r\n<>]/u.test(option));
+ if(/^SKIP[。.!！]?$/i.test(body)||(!body&&/^SKIP/i.test(trimmed)))return{skip:true,mood:null,text:""};
+ const characters=Array.from(body.replace(/\s+/gu," ").trim());
+ if(!characters.length)throw Error("Gemini 未返回有效文案");
+ const text=characters.length<=44?characters.join(""):characters.slice(0,43).join("").replace(/[，、：； ]$/u,"")+"…";
+ return optionsValid?{skip:false,mood,text,options}:{skip:false,mood,text};
+}
+
+function formatContext(ctx={},quota=[],reason="periodic"){
+ const lines=[];
+ if(ctx.localTime)lines.push("当前本地时间："+ctx.localTime);
+ if(Number.isFinite(ctx.activeMinutes)&&ctx.activeMinutes>=20)lines.push("本轮连续陪伴时长：约 "+Math.round(ctx.activeMinutes)+" 分钟");
+ const stateBits=[];
+ if(ctx.isRunning)stateBits.push("模型正在运行中");
+ else if(ctx.consecutiveErrors>=2)stateBits.push("刚连续出现 "+ctx.consecutiveErrors+" 次步骤报错");
+ else if(ctx.lastStepEvent==="done"&&Number.isFinite(ctx.lastStepAgeSec)&&ctx.lastStepAgeSec<=90)stateBits.push("刚完成一个模型步骤");
+ if(Number.isFinite(ctx.todaySteps)&&ctx.todaySteps>0)stateBits.push("今日已完成 "+ctx.todaySteps+" 个步骤");
+ if(stateBits.length)lines.push("工作区节奏："+stateBits.join("，"));
+ const [five,week]=quota;
+ const quotaBits=[];
+ if(Number.isFinite(five))quotaBits.push("5小时 "+Math.round(five)+"%");
+ if(Number.isFinite(week))quotaBits.push("1周 "+Math.round(week)+"%");
+ if(quotaBits.length)lines.push("当前剩余额度："+quotaBits.join(" / "));
+ if(REASON_NOTES[reason])lines.push("当前契机："+REASON_NOTES[reason]);
+ return lines;
+}
+
+class ScreenChat {
+ constructor({dataDir,capture,onUpdate,isAvailable,quota=()=>[],getContext=()=>({}),ask=askAntigravity,now=Date.now,maxSessionTurns=DEFAULT_MAX_SESSION_TURNS}){
+  this.dataDir=dataDir;this.capture=capture;this.onUpdate=onUpdate;this.isAvailable=isAvailable;this.quota=quota;this.getContext=getContext;this.ask=ask;this.now=now;
+  this.maxSessionTurns=Number.isFinite(maxSessionTurns)&&maxSessionTurns>=1?Math.round(maxSessionTurns):DEFAULT_MAX_SESSION_TURNS;
+  this.settings={};this.sessionId=1;this.sessionTurns=0;this.rotated=false;this.lastSource=null;this.unansweredAutoTurns=0;
+  this.state={status:"off",turn:null,memoryCount:0,sessionTurns:0,maxSessionTurns:this.maxSessionTurns,error:""};this.failures=0;
+  this.lastTurnAt=0;this.lastDismissAt=0;this.nextTurnId=0;this.activityTimer=null;
+  this.cueRotation=new CueRotation();
+ }
+ resetSession(reason="manual"){
+  this.sessionId++;this.sessionTurns=0;this.rotated=true;this.unansweredAutoTurns=0;
+  if(reason==="manual"){
+   this.lastFrame=null;this.lastSignature=null;
+   this.publish(this.state.status==="off"?"off":"waiting",{turn:null,sessionTurns:0,error:""});
+  }
+  return this.sessionId;
+ }
+ publish(status,extra={}){this.state={...this.state,...extra,status};this.onUpdate(this.state);}
+ cooldownMs(){
+  const base=Math.max(30000,Math.round((this.settings.screenChatSeconds||60)*600));
+  return this.settings.screenChatTone==="concise"?Math.round(base*1.4):base;
+ }
+ inCooldown(){return this.now()-Math.max(this.lastTurnAt,this.lastDismissAt)<this.cooldownMs();}
+ configure(settings={}){
+  const changed=Boolean(settings.screenChat)!==Boolean(this.settings.screenChat)||Boolean(settings.screenChatAuto)!==Boolean(this.settings.screenChatAuto)||settings.screenChatSeconds!==this.settings.screenChatSeconds||settings.screenChatTone!==this.settings.screenChatTone;
+  this.settings=settings;
+  if(!changed)return;
+  clearTimeout(this.timer);clearTimeout(this.activityTimer);
+  if(!settings.screenChat){this.job?.abort();this.lastFrame=null;this.lastSignature=null;this.publish("off",{turn:null,error:"",nextAutoAt:null});return;}
+  this.failures=0;
+  if(settings.screenChatAuto){this.publish("waiting",{error:""});this.schedule(true);}
+  else{this.publish("waiting",{error:"",nextAutoAt:null});}
+  void this.refreshMemoryStats();
+ }
+ schedule(first=false){
+  clearTimeout(this.timer);if(!this.settings.screenChat||!this.settings.screenChatAuto)return;
+  const toneFactor=this.settings.screenChatTone==="concise"?1.5:1;
+  const idleBackoff=this.unansweredAutoTurns>=2?Math.min(2.5,1+(this.unansweredAutoTurns-1)*.65):1;
+  const average=(this.settings.screenChatSeconds||60)*1000*toneFactor*(this.quotaLevel()==="slow"?2.4:1)*idleBackoff;
+  const delay=Math.round(average*(.65+Math.random()*.70))*Math.min(4,1+this.failures);
+  const wait=first?Math.min(delay,12000):delay;
+  this.timer=setTimeout(async()=>{
+   const status=!this.isAvailable()?"hidden":this.job?"working":this.state.turn?"bubble-open":this.inCooldown()?"cooldown":null;
+   this.state.lastAutoAt=this.now();
+   this.state.lastAutoResult=status||"working";
+   try{
+    if(!status){await this.run("",{reason:"periodic"});this.state.lastAutoResult=this.state.status;}
+   }finally{this.schedule();}
+  },wait);
+  this.timer?.unref?.();
+  this.publish(this.state.status,{nextAutoAt:this.now()+wait});
+ }
+ notifyActivity(reason){
+  if(!this.settings.screenChat||!this.settings.screenChatAuto||this.job||this.state.turn||this.quotaLevel()==="pause"||this.inCooldown())return;
+  clearTimeout(this.activityTimer);
+  const settleMs=reason==="error-streak"?2500:3800;
+  this.activityTimer=setTimeout(()=>{
+   if(!this.settings.screenChat||!this.isAvailable()||this.job||this.state.turn||this.inCooldown())return;
+   void this.run("",{reason});
+  },settleMs);
+  this.activityTimer.unref?.();
+ }
+ quotaLevel(){
+  if(this.settings.screenQuotaAdaptive===false)return "normal";
+  const values=this.quota().filter(value=>Number.isFinite(value)&&value>=0&&value<=100);
+  if(!values.length)return "normal";
+  const remaining=Math.min(...values);
+  return remaining<(this.settings.screenQuotaStop??10)?"pause":remaining<=(this.settings.screenQuotaSlow??30)?"slow":"normal";
+ }
+ async memory(){
+  try{
+   const url=require("node:url").pathToFileURL(require("node:path").join(__dirname,"agy-soul","memory.mjs")).href;
+   return await import(url);
+  }catch{
+   return{
+    getMemoryBundle:()=>({core:{content:""},journal:[]}),
+    listJournalEntries:()=>[],
+    findMemoryFlashback:()=>null,
+    addJournalEntry:()=>({entries:[]}),
+    deleteJournalEntry:()=>false,
+   };
+  }
+ }
+ async refreshMemoryStats(){
+  try{
+   const memory=await this.memory();
+   const entries=memory.listJournalEntries("gemini","local-user",{dataDir:this.dataDir});
+   const count=entries.filter(entry=>(entry.tags||[]).includes("screen-chat")).length;
+   if(count!==this.state.memoryCount)this.publish(this.state.status,{memoryCount:count});
+   return count;
+  }catch{return this.state.memoryCount||0;}
+ }
+ async clearMemory(){
+  try{
+   const memory=await this.memory(),opts={dataDir:this.dataDir};
+   const entries=memory.listJournalEntries("gemini","local-user",opts).filter(entry=>(entry.tags||[]).includes("screen-chat"));
+   for(const entry of entries)memory.deleteJournalEntry("gemini","local-user",entry.id,opts);
+   this.lastFrame=null;this.lastSignature=null;
+   this.publish(this.state.status,{memoryCount:0});
+   return entries.length;
+  }catch{return 0;}
+ }
+ releaseMemory(){
+  const now=this.now();
+  if(!this.job&&((this.lastFrameAt!==undefined&&now-this.lastFrameAt>=AMBIENT_IDLE_CLEANUP_MS)||(!this.settings.screenChat))){
+   this.lastFrame=null;this.lastSignature=null;
+  }
+ }
+ async cleanupOldCache({now=this.now(),maxAgeMs=SCREEN_CACHE_CLEAN_INTERVAL_MS,force=false}={}){
+  this.releaseMemory();
+  const fs=require("node:fs"),path=require("node:path");
+  const stampFile=this.dataDir?path.join(this.dataDir,"screen-cache-clean.json"):null;
+  let lastCleanedAt=0;
+  if(stampFile){
+   try{lastCleanedAt=Number(JSON.parse(fs.readFileSync(stampFile,"utf8")).lastCleanedAt)||0;}catch{}
+  }
+  if(!force&&lastCleanedAt>0&&now-lastCleanedAt<SCREEN_CACHE_CLEAN_INTERVAL_MS){
+   return {skipped:true,removed:0,lastCleanedAt};
+  }
+  let removed=0,kept=0;
+  try{
+   const memory=await this.memory(),opts={dataDir:this.dataDir};
+   const entries=memory.listJournalEntries("gemini","local-user",opts).filter(entry=>(entry.tags||[]).includes("screen-chat"));
+   for(const entry of entries){
+    if(entry.pinned){kept++;continue;}
+    const ts=parseEntryTimestamp(entry);
+    if(ts!==null&&now-ts>=maxAgeMs){
+     if(memory.deleteJournalEntry("gemini","local-user",entry.id,opts))removed++;
+    }else kept++;
+   }
+   this.lastFrame=null;this.lastSignature=null;
+   if(stampFile){
+    fs.mkdirSync(path.dirname(stampFile),{recursive:true});
+    fs.writeFileSync(stampFile,JSON.stringify({lastCleanedAt:now,removed,kept})+"\n");
+   }
+   if(kept!==this.state.memoryCount)this.publish(this.state.status,{memoryCount:kept});
+  }catch{}
+  return {skipped:false,removed,kept,cleanedAt:now};
+ }
+ async run(reply="",options={}){
+  const cleanReply=typeof reply==="string"?reply.trim().slice(0,160):"";
+  if(typeof reply==="string"&&reply.length>0&&!cleanReply)return false;
+  const reason=options.reason||(cleanReply?"reply":"manual");
+  if(!this.settings.screenChat||this.job)return false;
+  if(reason!=="manual"&&reason!=="reply"&&this.inCooldown())return false;
+  if(cleanReply||reason==="manual")this.unansweredAutoTurns=0;
+  if(this.quotaLevel()==="pause"){this.publish("quota-paused",{turn:null,error:""});return false;}
+  if(this.ask===askAntigravity&&!locateCli()){this.publish("missing");this.failures++;return false;}
+  clearTimeout(this.activityTimer);
+  const job=new AbortController();this.job=job;this.publish("working",{error:""});
+  try{
+   const capturedAt=this.now();
+   const capture=cleanReply?null:await this.capture(this.settings.screenCaptureScope);
+   const image=Buffer.isBuffer(capture)?capture:capture?.image;
+   if(!image&&!cleanReply){this.publish("no-screen");return false;}
+   job.signal.throwIfAborted();
+   if(this.lastFrameAt!==undefined&&capturedAt-this.lastFrameAt>=SIGNATURE_RETENTION){this.lastFrame=null;this.lastSignature=null;}
+   const frame=image?crypto.createHash("sha256").update(image).digest("hex"):null;
+   const signature=capture?.signature,previous=this.lastSignature;
+   const change=signature&&previous?.source===capture.source?changedFraction(signature,previous?.bytes):null;
+   if(!options.forceFresh&&frame&&(frame===this.lastFrame||(change!==null&&change<=.009))){this.publish("unchanged");return false;}
+   const idleExpired=this.lastTurnAt>0&&(capturedAt-this.lastTurnAt)>=SESSION_IDLE_RESET_MS;
+   const windowChanged=Boolean(!cleanReply&&capture?.source&&this.lastSource&&capture.source!==this.lastSource);
+   const turnCapReached=this.sessionTurns>=this.maxSessionTurns;
+   let justRotated=false;
+   if(options.forceNewSession||turnCapReached||idleExpired||windowChanged){
+    this.sessionId++;this.sessionTurns=0;this.rotated=true;justRotated=true;
+   }
+   const sessionTag="session:"+this.sessionId;
+   const memory=await this.memory(),opts={dataDir:this.dataDir};
+   const bundle=memory.getMemoryBundle({characterId:"gemini",userId:"local-user"},opts);
+   const inCurrentSession=entry=>{const tags=entry.tags||[];return tags.includes(sessionTag)||(!this.rotated&&!tags.some(t=>t.startsWith("session:")));};
+   const sessionJournal=justRotated?[]:bundle.journal.filter(inCurrentSession);
+   const recentLimit=cleanReply||reason==="manual"?3:(justRotated?0:2);
+   const recentEntries=sessionJournal.slice(0,recentLimit);
+   const recent=recentEntries.map(entry=>entry.content.slice(0,cleanReply?90:70));
+   const avoid=recentEntries.map(entry=>entry.content.split("\n").at(-1)?.replace(/^Gemini：/,"").slice(0,55)).filter(Boolean);
+   const flashback=cleanReply&&!justRotated&&sessionJournal.length?memory.findMemoryFlashback({resolved:{active:true,character:{id:"gemini"},user:{id:"local-user"}},settings:{memoryEnabled:true,memoryFlashbackEnabled:true},lastUserInput:cleanReply,alreadyLoadedIds:recentEntries.map(entry=>entry.id),opts}):null;
+   const tonePrompt=TONE_PROFILES[this.settings.screenChatTone]||TONE_PROFILES.warm;
+   const contextLines=formatContext(this.getContext?.()||{},this.quota(),reason);
+   const needCore=cleanReply||reason!=="periodic"||this.sessionTurns===0;
+   const promptParts=[
+    tonePrompt,interactionSkill,
+    "输出：句首加标签 "+Object.keys(MOOD_CUES).map(mood=>"["+mood+"]").join("、")+" + 一句短脆可爱、像真人在说话的口语（尽量 8–22 字，上限 36 字）。禁用动作描写、Markdown、文件路径、隐私及技术缩写。",
+    ...(contextLines.length?["当前状态上下文（脱敏）：\n"+contextLines.join("；")]:[]),
+    ...(needCore&&bundle.core.content.trim()?["用户长期印象："+JSON.stringify(bundle.core.content.trim().slice(0,80))]:[]),
+    ...(recent.length?["最近的对话记忆："+JSON.stringify(recent)]:[]),
+    ...(avoid.length?["避免重复刚说过的句式、开头词或话题："+JSON.stringify(avoid)]:[]),
+    ...(flashback?.entries?.[0]?["相关的较早记忆："+JSON.stringify(flashback.entries[0].content.slice(0,140))]:[]),
+    cleanReply
+     ?"用户刚说："+JSON.stringify(cleanReply)+"\n请按星语「嘴硬心软+鬼马接梗」的性格顺着回一句（斗嘴、撒娇、拆台或共情），别重复上一句或回 SKIP。"
+     :(reason==="manual"?"用户叫你出来说句话。":"看到有意思的槽点或互动契机再开口。")+"绝对别照着页面总结夸夸（禁止“学完这个就掌握啦/稳稳拿捏”这种啦啦队口吻）！挑一个最抓人的细节用小猫的脾气或歪理插一句嘴，忽略壁纸与挂件；没新意就回 SKIP。"
+   ];
+   const raw=await this.ask({text:promptParts.join("\n"),image,signal:job.signal});
+   job.signal.throwIfAborted();
+   if(reason!=="manual"&&signature&&this.now()-capturedAt>=8000){
+    const current=await this.capture(this.settings.screenCaptureScope);
+    job.signal.throwIfAborted();
+    const difference=changedFraction(signature,current?.signature);
+    if(current?.source!==capture.source||difference===null||difference>.26||this.now()-capturedAt>MAX_FRAME_AGE){this.publish("frame-changed");return false;}
+   }
+   if(frame){this.lastFrameAt=capturedAt;this.lastFrame=frame;if(signature)this.lastSignature={source:capture.source,bytes:signature};}
+   const parsed=parseResponse(raw);
+   if(parsed.skip){this.failures=0;this.publish("quiet");return false;}
+   if(reason==="manual"&&avoid.some(line=>line.replace(/[\s\p{P}]/gu,"")===parsed.text.replace(/[\s\p{P}]/gu,""))){
+    this.failures=0;this.publish("unchanged",{turn:null});return false;
+   }
+   job.signal.throwIfAborted();
+   if(!this.settings.screenChat)return false;
+   const mood=parsed.mood||"ack";
+   const cues=[MOOD_CUES[mood],...(CUE_VARIANTS[mood]||[])];
+   const cue=this.cueRotation.pick(screenCues,cues,()=>0);
+   const quickReplies=parsed.options||[];
+   this.sessionTurns++;
+   if(capture?.source)this.lastSource=capture.source;
+   if(!cleanReply&&reason!=="manual")this.unansweredAutoTurns++;
+   this.nextTurnId=Math.max(this.now(),this.nextTurnId+1);
+   const turn={id:this.nextTurnId,text:parsed.text,mood,cue,quickReplies,fromReply:Boolean(cleanReply),freshSession:justRotated,sessionTurns:this.sessionTurns,maxSessionTurns:this.maxSessionTurns};
+   const tags=["screen-chat",sessionTag,...(mood?["mood:"+mood]:[]),...(cleanReply?["user-reply"]:[])];
+   const saved=memory.addJournalEntry("gemini","local-user",{content:(cleanReply?"用户："+cleanReply+"\n":"")+"Gemini："+parsed.text,tags},opts);
+   const count=saved?.entries?.filter(entry=>(entry.tags||[]).includes("screen-chat")).length??((this.state.memoryCount||0)+1);
+   this.lastTurnAt=this.now();
+   this.failures=0;this.publish("ready",{turn,memoryCount:count,sessionTurns:this.sessionTurns,error:""});return true;
+  }catch(error){
+   if(!job.signal.aborted){this.failures++;this.publish("error",{error:String(error.message).slice(0,120)});}
+   return false;
+  }finally{this.job=null;}
+ }
+ dismiss(){clearTimeout(this.activityTimer);this.lastDismissAt=this.now();if(this.settings.screenChat)this.publish("waiting",{turn:null,error:""});}
+ stop(){clearTimeout(this.timer);clearTimeout(this.activityTimer);this.job?.abort();this.settings={};}
+}
+module.exports={ScreenChat,MOOD_CUES,QUICK_REPLIES,TONE_PROFILES,parseResponse,SCREEN_CACHE_CLEAN_INTERVAL_MS,parseEntryTimestamp};

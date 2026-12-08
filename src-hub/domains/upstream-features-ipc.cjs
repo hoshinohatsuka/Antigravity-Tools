@@ -70,6 +70,56 @@ function registerUpstreamFeaturesIpc(ctx) {
       try { pushHubState?.(true); } catch {}
       return buildFullSnapshot();
     }
+    if (action === 'get-screen-chat-state') {
+      const cat = getCatService?.();
+      return {
+        ok: true,
+        state: cat?.getScreenChatState?.() || {
+          status: 'off',
+          enabled: false,
+          autoEnabled: false,
+          tone: 'warm',
+          seconds: 90,
+          scope: 'host',
+          memoryCount: 0,
+          sessionTurns: 0,
+          maxSessionTurns: 6,
+          cliAvailable: false,
+          error: '',
+        },
+      };
+    }
+    if (action === 'set-screen-chat') {
+      const cat = getCatService?.();
+      const state = cat?.updateScreenChatSettings?.(payload || {}) || null;
+      try { pushHubState?.(true); } catch {}
+      return { ok: true, state, cat: buildFullSnapshot()?.cat || null };
+    }
+    if (action === 'trigger-screen-chat') {
+      const cat = getCatService?.();
+      const state = cat?.triggerScreenChat ? await cat.triggerScreenChat() : null;
+      return { ok: Boolean(state), state };
+    }
+    if (action === 'reply-screen-chat') {
+      const cat = getCatService?.();
+      const state = cat?.replyScreenChat ? await cat.replyScreenChat(String(payload?.text || '')) : null;
+      return { ok: Boolean(state), state };
+    }
+    if (action === 'dismiss-screen-chat') {
+      const cat = getCatService?.();
+      const state = cat?.dismissScreenChat ? cat.dismissScreenChat() : null;
+      return { ok: Boolean(state), state };
+    }
+    if (action === 'reset-screen-chat-session') {
+      const cat = getCatService?.();
+      const state = cat?.resetScreenChatSession ? cat.resetScreenChatSession() : null;
+      return { ok: Boolean(state), state };
+    }
+    if (action === 'clear-screen-chat-memory') {
+      const cat = getCatService?.();
+      const res = cat?.clearScreenChatMemory ? await cat.clearScreenChatMemory() : { cleared: false, state: null };
+      return { ok: Boolean(res?.cleared), state: res?.state || null };
+    }
     return buildFullSnapshot();
   });
 }
