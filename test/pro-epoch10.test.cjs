@@ -70,14 +70,18 @@ function createHostMockDom() {
       return ch;
     }
     append(...list) { for (const n of list) this.appendChild(typeof n === "string" ? new MText(n) : n); }
-    prepend(ch) {
-      if (!ch) return;
-      if (ch.parentNode) {
-        const i = ch.parentNode.childNodes.indexOf(ch);
-        if (i >= 0) ch.parentNode.childNodes.splice(i, 1);
+    prepend(...list) {
+      for (let idx = list.length - 1; idx >= 0; idx -= 1) {
+        const raw = list[idx];
+        const ch = typeof raw === "string" ? new MText(raw) : raw;
+        if (!ch) continue;
+        if (ch.parentNode) {
+          const i = ch.parentNode.childNodes.indexOf(ch);
+          if (i >= 0) ch.parentNode.childNodes.splice(i, 1);
+        }
+        ch.parentNode = this;
+        this.childNodes.unshift(ch);
       }
-      ch.parentNode = this;
-      this.childNodes.unshift(ch);
     }
     remove() {
       if (!this.parentNode) return;

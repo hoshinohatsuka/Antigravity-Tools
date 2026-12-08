@@ -125,11 +125,15 @@ function createLightMockDom() {
         this.appendChild(typeof n === "string" ? new MockText(n) : n);
       }
     }
-    prepend(child) {
-      if (!child) return;
-      if (child.parentNode) child.parentNode.removeChild(child);
-      child.parentNode = this;
-      this.childNodes.unshift(child);
+    prepend(...nodes) {
+      for (let idx = nodes.length - 1; idx >= 0; idx -= 1) {
+        const raw = nodes[idx];
+        const child = typeof raw === "string" ? new MockText(raw) : raw;
+        if (!child) continue;
+        if (child.parentNode) child.parentNode.removeChild(child);
+        child.parentNode = this;
+        this.childNodes.unshift(child);
+      }
     }
     insertBefore(newNode, refNode) {
       if (!refNode) return this.appendChild(newNode);

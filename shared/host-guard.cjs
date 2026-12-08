@@ -40,17 +40,20 @@ function hostExeFromCommandLine(commandLine) {
   return bare ? bare[1] : null;
 }
 
+function linuxKnownHostPaths(homeDir = os.homedir()) {
+  return [
+    process.env.ANTIGRAVITY_BIN,
+    "/usr/bin/antigravity",
+    "/usr/local/bin/antigravity",
+    "/opt/Antigravity/antigravity",
+    "/opt/antigravity/antigravity",
+    path.join(homeDir, ".local", "bin", "antigravity"),
+  ].filter(Boolean);
+}
+
 function knownHostPaths() {
   if (process.platform === "linux") {
-    const home = os.homedir();
-    return [
-      process.env.ANTIGRAVITY_BIN,
-      "/usr/bin/antigravity",
-      "/usr/local/bin/antigravity",
-      "/opt/Antigravity/antigravity",
-      "/opt/antigravity/antigravity",
-      path.join(home, ".local", "bin", "antigravity"),
-    ].filter(Boolean);
+    return linuxKnownHostPaths(os.homedir());
   }
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData/Local");
   return [
@@ -210,7 +213,7 @@ function repairLinuxDesktopEntries({ stateDir, debugArgs = DEBUG_ARGS, appsDir =
   return changed;
 }
 
-function locateLinuxHostExe({ stateDir = defaultStateDir(), appsDir = defaultLinuxAppsDir(), homeDir = os.homedir(), skipProbe = false } = {}) {
+function locateLinuxHostExe({ stateDir = defaultStateDir(), appsDir = defaultLinuxAppsDir(), homeDir = os.homedir(), skipProbe = false, knownPaths } = {}) {
   if (!skipProbe) {
     const running = probeLinuxHosts();
     for (const row of running) {
@@ -224,9 +227,6 @@ function locateLinuxHostExe({ stateDir = defaultStateDir(), appsDir = defaultLin
       if (isExecutableFile(saved)) return path.resolve(saved);
     }
   } catch {}
-  for (const cand of knownHostPaths()) {
-    if (isExecutableFile(cand)) return path.resolve(cand);
-  }
   try {
     for (const top of fs.readdirSync(homeDir, { withFileTypes: true })) {
       if (!top.isDirectory() || top.name.startsWith(".")) continue;
@@ -258,6 +258,10 @@ function locateLinuxHostExe({ stateDir = defaultStateDir(), appsDir = defaultLin
         }
       }
     } catch {}
+  }
+  const candidates = Array.isArray(knownPaths) ? knownPaths : linuxKnownHostPaths(homeDir);
+  for (const cand of candidates) {
+    if (isExecutableFile(cand)) return path.resolve(cand);
   }
   return "";
 }
