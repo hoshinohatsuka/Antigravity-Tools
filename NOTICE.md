@@ -49,5 +49,8 @@ Portions originating from `Monokumakuki/Antigravity-Star-Suite` (`Antigravity-Ca
 - **Kenney Interface Sounds / Impact Sounds**：https://kenney.nl/assets/interface-sounds 、https://kenney.nl/assets/impact-sounds 。相关音效为 CC0，原始通知随音效保留。
 - **上游原创合成音效**：遵循 Codex Maid Widget MIT，版权通知完整保留。
 - **Gemini 角色与壁纸**：见 ASSETS.md。ZipZipPipe 参考署名、AI 生成、第三方权利与软件许可分开；不授予 Google/Gemini 商标权，不代表与 Google 有关联。
+- **Upstream Mode D 增量同步 (`Monokumakuki/Antigravity-Star-Suite`, commit `90c27e9e`, `v0.2.26`)**：
+  - 源码移植（`CueRotation`、`hit-regions.cjs`、`ForegroundHost.cs --desktop-topmost`、`storage.cjs` `.bak`、15 日 SVG 统计图及后续分片移植模块）遵循上游 **MIT License**，保留原始 `Copyright (c) 2026 Monokumakuki` 声明并标注 `@90c27e9e` 来源注释。
+  - 新增/同步的非 MIT 角色与反应表情图（`gemini-star-v1/frames/{bite-soft,hiss-soft,blink}.png`、`Antigravity-Cat-Widget/assets/ui/sticker-reactions/*.png` 共 20 张、`Antigravity-Cat-Widget/assets/ui/effects/*.png` 共 6 张及 `sweat-drop.svg`）以物理隔离文件形式随本仓库发布并保留原设与第三方权利边界；若被删除，核心运行时将自动优雅隐藏对应图层而不阻塞启动（工程合规边界声明，非法律建议）。
 
 第三方许可文件的范围以各自原文为准；上游通知包含的资源列表不等于本仓库的实际资源列表。

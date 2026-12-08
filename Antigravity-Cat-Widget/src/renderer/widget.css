@@ -1,3 +1,4 @@
+/* Ported from Monokumakuki/Antigravity-Star-Suite@90c27e9e (Antigravity-Cat-Widget/src/renderer/widget.css) under MIT License. */
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;user-select:none;font-family:"Microsoft YaHei UI","Segoe UI",sans-serif}*{box-sizing:border-box}
 #widget{height:100%;display:flex;align-items:flex-end;justify-content:center;padding:0 20px 10px}
 .agy-art{flex:none}
@@ -99,9 +100,78 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .agy-art[data-dock="composer"][data-state="thinking"] .agy-face{animation:pet-composer-paw .95s ease-in-out infinite}
 @keyframes pet-composer-paw{0%,100%{transform:rotateY(var(--cat-flip,0deg)) translateY(0)}50%{transform:rotateY(var(--cat-flip,0deg)) translateY(-3px)}}
 .agy-art[data-dock="composer"][data-facing="left"]{--cat-flip:180deg}
-.agy-art[data-hive-pack="true"] .agy-expression{display:none!important}
-.agy-art[data-hive-pack="true"][data-expression] .agy-frame--idle{opacity:1!important}
-.agy-art[data-reduced-motion="true"] .agy-face{animation:none!important}
+/* Scoped expression/blink/sticker cues for gemini-star-v1 (never bleed onto hive-* packs) */
+.agy-art:not([data-hive-pack="true"])[data-blink="true"]:not([data-cue]):not([data-expression]) .agy-expression--blink{opacity:1}
+.agy-art:not([data-hive-pack="true"])[data-blink="true"]:not([data-cue]):not([data-expression]) .agy-frame--idle{opacity:0}
+.agy-art:not([data-hive-pack="true"])[data-cue] .agy-frame--idle{opacity:0}
+.agy-art:not([data-hive-pack="true"])[data-cue="bite"] .agy-expression--bite,.agy-art:not([data-hive-pack="true"])[data-cue="hiss"] .agy-expression--hiss,.agy-art:not([data-hive-pack="true"])[data-cue="crying"] .agy-expression--crying,
+.agy-art:not([data-hive-pack="true"]):is([data-cue="shy"],[data-cue="scroll"],[data-cue="sleepy"],[data-cue="pet"],[data-cue="bounce"]) .agy-expression--blink,
+.agy-art:not([data-hive-pack="true"]):is([data-cue="price"],[data-cue="praise"],[data-cue="context"],[data-cue="meow"],[data-cue="thinking"],[data-cue="win"],[data-cue="saving"],[data-cue="tuft"],[data-cue="proud"]) .agy-expression--proud{opacity:1}
+.agy-art:not([data-hive-pack="true"]):is([data-cue="bite"],[data-cue="hiss"]) .agy-expression--proud{opacity:1}
+.agy-expression--hiss{z-index:1;clip-path:ellipse(7.4% 4.1% at 42% 78%)}
+.agy-expression--bite{z-index:1;clip-path:polygon(42% 74%,51% 74%,51% 79%,57% 79%,58% 87%,58% 97%,42% 97%)}
+.agy-art:not([data-hive-pack="true"])[data-cue^="sticker-"]:not([data-sticker-ready]) .agy-frame--idle{opacity:1}
+.agy-art .sticker-reaction{object-position:center bottom}
+.agy-art[data-cue="sticker-question-drop"]{--sticker-scale:1.18;--sticker-enter:rotate(-4deg);--sticker-accent:rotate(3deg);--sticker-duration:480ms}
+.agy-art[data-cue="sticker-exclamation"]{--sticker-scale:1.23;--sticker-enter:scale(.97);--sticker-accent:scale(1.02);--sticker-duration:470ms}
+.agy-art[data-cue="sticker-catch-star"]{--sticker-scale:1.08;--sticker-enter:rotate(3deg);--sticker-accent:rotate(-2deg);--sticker-duration:490ms}
+.agy-art[data-cue="sticker-low-battery"]{--sticker-scale:1.12;--sticker-enter:rotate(4deg);--sticker-accent:rotate(-3deg);--sticker-duration:490ms}
+.agy-art[data-cue="sticker-star-flag"]{--sticker-scale:1.24;--sticker-enter:rotate(-5deg);--sticker-accent:rotate(4deg);--sticker-duration:560ms}
+.agy-art[data-cue="sticker-pause"]{--sticker-scale:1.19;--sticker-enter:scale(.97);--sticker-accent:scale(1.015);--sticker-duration:460ms}
+.agy-art[data-cue="sticker-peek-note"]{--sticker-scale:1.07;--sticker-enter:translateY(3%);--sticker-accent:none;--sticker-duration:520ms}
+.agy-art[data-cue="sticker-firefighter"]{--sticker-scale:1.22;--sticker-enter:rotate(3deg);--sticker-accent:rotate(-3deg);--sticker-duration:490ms}
+.agy-art[data-cue="sticker-loading"]{--sticker-scale:1.2;--sticker-enter:rotate(-3deg);--sticker-accent:rotate(3deg);--sticker-duration:560ms}
+.agy-art[data-cue="sticker-tea"]{--sticker-scale:1.1;--sticker-enter:scale(.98);--sticker-accent:scale(1.015);--sticker-duration:560ms}
+.agy-art:not([data-hive-pack="true"])[data-sticker-ready] .sticker-reaction{scale:var(--sticker-scale,1);transform-origin:center bottom}
+.agy-art:not([data-hive-pack="true"])[data-sticker-ready]:not([data-reduced-motion="true"]) .sticker-reaction{animation:sticker-gesture var(--sticker-duration,0s) ease-out both}
+@keyframes sticker-gesture{from{translate:0 0;transform:var(--sticker-enter,none)}38%{translate:0 -3%;transform:var(--sticker-accent,none)}72%{translate:0 0;transform:none}85%{translate:0 -1%}to{translate:0 0;transform:none}}
+.agy-art .agy-effect--sweat{display:none;width:10.5%;top:27%;right:19%;transform-origin:50% 10%;z-index:4}
+.agy-art[data-expression="sweat"] .agy-effect--sweat{display:block}
+.agy-art[data-expression="sweat"]:not([data-reduced-motion="true"]) .agy-effect--sweat{animation:agy-sweat-drip 1.2s ease-in-out both}
+@keyframes agy-sweat-drip{0%{opacity:0;transform:translateY(-4px) scale(.85)}20%{opacity:1;transform:translateY(0) scale(1)}75%{opacity:1;transform:translateY(7px) scale(1.02)}100%{opacity:0;transform:translateY(11px) scale(.9)}}
+.agy-art:not([data-hive-pack="true"])[data-cue][data-cue-leaving]:not([data-reduced-motion="true"]) .agy-face{animation:cue-exit-press 75ms ease-in both}
+.agy-art:not([data-hive-pack="true"])[data-cue-settling] .agy-face{animation:cue-exit-settle 145ms ease-out both}
+@keyframes cue-exit-press{to{scale:1.025 .96}}
+@keyframes cue-exit-settle{0%{scale:1.025 .96}46%{scale:.99 1.025;translate:0 -2px}100%{scale:1;translate:0 0}}
+.line-cue{position:absolute;z-index:3;top:23%;right:12%;color:#f0caff;text-shadow:0 1px 4px #674395;pointer-events:none;font-weight:700;font-size:clamp(12px,5vw,26px)}
+[data-cue="praise"] .line-cue::before{content:"✧"}
+[data-cue="win"] .line-cue::before{content:"✦ ✧"}
+[data-cue="tuft"] .line-cue::before,[data-cue="price"] .line-cue::before{content:"！"}
+[data-cue="sleepy"] .line-cue::before{content:"ᶻ z"}
+[data-cue="saving"] .line-cue::before,[data-cue="context"] .line-cue::before,[data-cue="pet"] .line-cue::before{content:"♡"}
+[data-cue="thinking"] .line-cue::before{content:"…"}
+[data-cue="meow"] .line-cue::before{content:"♪"}
+[data-cue="bounce"]:not([data-reduced-motion="true"]) .agy-face{animation:line-bounce 320ms ease-out}
+@keyframes line-bounce{40%{scale:1.045 .92}75%{scale:.985 1.025}}
+.agy-motion{isolation:isolate}
+.cue-tail{display:none;position:absolute;z-index:-1;width:44%;height:auto;right:-16%;bottom:10%;pointer-events:none;transform-origin:18% 85%}
+.agy-art[data-facing="left"] .cue-tail,.agy-art[data-dock="right"] .cue-tail{left:-16%;right:auto;scale:-1 1;transform-origin:82% 85%}
+.agy-art[data-dock="left"] .cue-tail{left:auto;right:-16%;scale:1;transform-origin:18% 85%}
+.agy-art:not([data-hive-pack="true"]):is([data-cue="bite"],[data-cue="meow"],[data-cue="pet"],[data-cue="win"],[data-cue="bounce"],[data-cue="shy"]) .cue-tail{display:block;animation:cue-tail-sweep 860ms ease-in-out 2}
+.cue-orbit,.cue-orbit-second{position:absolute;z-index:4;pointer-events:none;top:24%;right:7%;color:#ffe6a6;text-shadow:0 1px 2px #7b4199,0 0 10px #f2a9e1;font-size:clamp(20px,11vw,46px);line-height:1}
+.cue-orbit-second{top:14%;right:26%;font-size:clamp(12px,6vw,30px);color:#ffb6e2}
+.agy-art:is([data-cue="praise"],[data-cue="win"],[data-cue="meow"],[data-cue="pet"],[data-cue="bite"],[data-cue="bounce"]) .cue-orbit::before{content:"✦";display:block;animation:cue-orbit-rise 890ms cubic-bezier(.2,.7,.28,1.24) 2}
+.agy-art:is([data-cue="praise"],[data-cue="win"],[data-cue="meow"],[data-cue="pet"],[data-cue="bite"],[data-cue="bounce"]) .cue-orbit-second::before{content:"✧";display:block;animation:cue-orbit-rise 890ms 100ms cubic-bezier(.2,.7,.28,1.24) 2}
+.agy-art:is([data-cue="hiss"],[data-cue="tuft"],[data-cue="price"]) .cue-orbit::before{content:"✧";display:block;animation:cue-puff 600ms ease-out}
+.agy-art:is([data-cue="shy"],[data-cue="context"],[data-cue="saving"]) .cue-orbit::before{content:"♥";color:#ffb1d8;display:block;animation:cue-orbit-rise 950ms ease-out 2}
+@keyframes cue-tail-sweep{0%,100%{rotate:-17deg}45%{rotate:19deg}}
+@keyframes cue-orbit-rise{0%{opacity:0;scale:.45;translate:0 11px}45%{opacity:1;scale:1.12}100%{opacity:.85;scale:.86;translate:11px -15px}}
+@keyframes cue-puff{0%{opacity:0;scale:.5}55%{opacity:1;scale:1.18;translate:8px -6px}100%{opacity:.4;scale:.88;translate:12px -9px}}
+@keyframes cue-happy-hop{0%,100%{translate:0;scale:1}30%{translate:0 calc(var(--agy-width)*-.055);scale:.98 1.045;rotate:-3deg}65%{scale:1.065 .945;rotate:3deg}}
+@keyframes cue-startle{0%,100%{rotate:0deg;scale:1}25%{rotate:-6deg;scale:1.065 .93}60%{rotate:4deg;scale:.98 1.025}}
+@keyframes cue-snuggle{0%,100%{rotate:0deg}45%{rotate:5deg;translate:0 3px;scale:1.035 .965}}
+.agy-art:not([data-hive-pack="true"]):is([data-cue="bite"],[data-cue="meow"],[data-cue="win"],[data-cue="bounce"]):not([data-reduced-motion="true"]) .agy-face{animation:cue-happy-hop 670ms cubic-bezier(.2,.68,.33,1.3) 2}
+.agy-art:not([data-hive-pack="true"]):is([data-cue="hiss"],[data-cue="tuft"],[data-cue="price"]):not([data-reduced-motion="true"]) .agy-face{animation:cue-startle 520ms ease-out}
+.agy-art:not([data-hive-pack="true"]):is([data-cue="pet"],[data-cue="shy"],[data-cue="crying"]):not([data-reduced-motion="true"]) .agy-face{animation:cue-snuggle 800ms ease-in-out 2}
+#click-effects{position:absolute;inset:0;z-index:12;pointer-events:none}
+#click-effects span{position:absolute;font-size:28px;line-height:1;animation:agy-click-float 1.2s ease-out both}
+.click-heart{color:#ff9fc6;text-shadow:0 0 5px #aa477b}
+.click-star img{display:block;width:36px;height:auto;filter:drop-shadow(0 0 4px #a174de85)}
+@keyframes agy-click-float{0%{opacity:.1;transform:translateY(6px) scale(.75)}22%{opacity:1}100%{opacity:0;transform:translate(var(--drift,14px),var(--rise,-35px)) scale(1.1)}}
+.agy-art[data-hive-pack="true"] .agy-expression,.agy-art[data-hive-pack="true"] .cue-tail,.agy-art[data-hive-pack="true"] .line-cue,.agy-art[data-hive-pack="true"] .cue-orbit,.agy-art[data-hive-pack="true"] .cue-orbit-second{display:none!important}
+.agy-art[data-hive-pack="true"]:is([data-expression],[data-cue],[data-blink="true"]) .agy-frame--idle{opacity:1!important}
+.agy-art[data-reduced-motion="true"] .agy-face,.agy-art[data-reduced-motion="true"] .cue-tail,.agy-art[data-reduced-motion="true"] :is(.cue-orbit,.cue-orbit-second)::before{animation:none!important}
+@media (prefers-reduced-motion:reduce){#click-effects span,.agy-art .agy-effect--sweat,.agy-art[data-cue] :is(.agy-face,.cue-tail),.agy-art[data-cue] :is(.cue-orbit,.cue-orbit-second)::before{animation:none!important}}
 .agy-art[data-low-gpu="true"][data-paused="true"] .agy-motion{animation-play-state:paused!important}
 .agy-art[data-paused="true"] .agy-effect--thinking{display:none!important}
 .agy-art[data-paused="true"],.agy-art[data-paused="true"] *,.agy-art[data-paused="true"] *::after,.agy-art[data-paused="true"] *::before{animation-play-state:paused!important}

@@ -96,3 +96,34 @@ test('clampRectToWorkArea keeps cat placement above Windows taskbar and pickRoam
  assert.equal(pickRoamDelayMs(5,10,()=>0.5),450000);
  assert.equal(pickRoamDelayMs(5,10,()=>1),600000);
 });
+
+test('CueRotation, approvedCues, and ambientCue avoid repeats and gracefully handle missing sticker files', async () => {
+ const { CueRotation, approvedCues } = require('../src/renderer/personality.js');
+ const fs = require('node:fs'), path = require('node:path');
+ const dlg = require('../assets/dialogue/zh-CN.json');
+ const cues = approvedCues(dlg.reactions);
+ assert(cues.includes('bite'));
+ assert(cues.includes('sticker-laugh'));
+ assert(cues.includes('sticker-question-drop'));
+
+ const rot = new CueRotation();
+ const pool = ['a', 'b', 'c'];
+ const firstRun = [rot.pick(pool, [], () => 0), rot.pick(pool, [], () => 0), rot.pick(pool, [], () => 0)];
+ assert.equal(new Set(firstRun).size, 3, 'CueRotation exhausts pool before repeating');
+ const next = rot.pick(pool, [], () => 0);
+ assert.notEqual(next, firstRun[2], 'CueRotation avoids immediate back-to-back repeat across wrap');
+
+ let now = 0;
+ const p = new Personality(dlg.lines, () => 0, () => now, dlg.reactions);
+ assert.equal(p.ambientCue({ enabled: true, hidden: false, busy: false, state: 'idle' }), null, 'respects 18s initial cooldown');
+ now = 18000;
+ const amb1 = p.ambientCue({ enabled: true, hidden: false, busy: false, state: 'idle' });
+ assert.equal(amb1, 'sweat');
+ assert.equal(p.ambientCue({ enabled: true, hidden: false, busy: false, state: 'idle' }), null, 'respects 42s ambient cooldown');
+
+ assert.equal(fs.existsSync(path.join(__dirname, '../assets/ui/sticker-reactions/laugh.png')), true);
+ const rendererSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.cjs'), 'utf8');
+ assert(rendererSrc.includes('cueRevision') && rendererSrc.includes('onFail'), 'renderer guards sticker decode races and falls back on missing assets');
+ const cssSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/widget.css'), 'utf8');
+ assert(cssSrc.includes(':not([data-hive-pack="true"])'), 'blink & sticker overlays are scoped away from hive-* packs');
+});

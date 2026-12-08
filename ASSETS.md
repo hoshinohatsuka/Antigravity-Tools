@@ -1,12 +1,12 @@
 # 美术资产来源与许可边界
 
-仓库的软件 MIT 许可不适用于图片、音效和第三方标识。
+仓库的软件 `AGPL-3.0-or-later`（含上游保留 MIT 声明模块）许可不适用于图片、音效和第三方标识。
 
 ## Gemini 星语角色
 
 - 设计参考：提供者记录为 ZipZipPipe 的 Gemini 星语猫姬。此署名不代表已获得原作者、Google 或其他权利人的背书。
 - 默认半身图：`Antigravity-Cat-Widget/assets/characters/gemini-bust-idle-v3.png`，运行副本为角色包内 `frames/idle.png`；AI 辅助生成，生成提示词随文件保留。
-- 表情：`proud-v3.png` / `sad-v3.png` 为默认图的局部衍生，生成脚本在 `tools/derive-expressions.cjs`。其他帧为历史候选，不表示全部默认启用。
+- 表情：`proud-v3.png` / `sad-v3.png` 为默认图的局部衍生，生成脚本在 `tools/derive-expressions.cjs`；`bite-soft.png`、`hiss-soft.png`、`blink.png`、20 张 `Antigravity-Cat-Widget/assets/ui/sticker-reactions/*.png` 及 `Antigravity-Cat-Widget/assets/ui/effects/{bubble-mini-gemini-seated,bubble-star,click-star-candy,gemini-cue-tail,screen-crescent,screen-gemini}.png`、`sweat-drop.svg` 同步自上游 `Monokumakuki/Antigravity-Star-Suite@90c27e9e` (`v0.2.26`)，仅严格限用于 `gemini-star-v1`（不会串扰 `hive-*` 角色包）；均以独立媒体文件隔离存放并支持缺失优雅降级（不内联 base64）。
 - 壁纸：`Antigravity-Dream-Skin/assets/wallpapers/gemini-character-sheet-v1/wallpaper.png`，AI 辅助生成；提示词与 SHA-256 随包保留。
 - 角色图、壁纸及其图标不授予独立的 MIT、CC0、CC BY 或商用素材再许可。仓库提供这些文件用于本项目展示和运行；原设及第三方权利仍归各权利人。需要独立使用或重新分发时，请自行核实相应权利。
 - 原作者设定参考图、截图和未使用的设计资料未随公开版发布。

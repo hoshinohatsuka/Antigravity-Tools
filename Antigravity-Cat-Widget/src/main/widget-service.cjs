@@ -224,6 +224,7 @@ function createCatWidgetService(options = {}) {
       state: sm.currentState,
       persistentState: sm.persistentState,
       dialogue: dialogue.lines,
+      dialogueReactions: dialogue.reactions || {},
       settings: settings.getAll(),
       displayScale: displayScale || settings.get("scale"),
       visibility: {
