@@ -555,9 +555,8 @@ function buildHostProWorkbenchRuntimeSource() {
 }`;
 }
 
-function buildHostProWorkbenchBootstrapScript(payload = {}) {
-  const src = buildHostProWorkbenchRuntimeSource();
-  const safePayload = {
+function normalizeProWorkbenchPayload(payload = {}) {
+  return {
     owner: payload.owner || "agy-tools",
     statuslineEnabled: Boolean(payload.statuslineEnabled),
     commandPaletteEnabled: Boolean(payload.commandPaletteEnabled),
@@ -570,6 +569,23 @@ function buildHostProWorkbenchBootstrapScript(payload = {}) {
     checkpoints: Array.isArray(payload.checkpoints) ? payload.checkpoints.slice(0, 8) : [],
     promptCards: Array.isArray(payload.promptCards) ? payload.promptCards.slice(0, 12) : [],
   };
+}
+
+function buildHostProWorkbenchUpdateScript(payload = {}) {
+  const safePayload = normalizeProWorkbenchPayload(payload);
+  return `(() => {
+    const own = ${JSON.stringify(safePayload.owner)};
+    if (window.__agyProWorkbenchV1 && window.__agyProWorkbenchV1.owner === own) {
+      window.__agyProWorkbenchV1.update(${JSON.stringify(safePayload)});
+      return window.__agyProWorkbenchV1.status();
+    }
+    return null;
+  })()`;
+}
+
+function buildHostProWorkbenchBootstrapScript(payload = {}) {
+  const src = buildHostProWorkbenchRuntimeSource();
+  const safePayload = normalizeProWorkbenchPayload(payload);
   return `(() => {
     const own = ${JSON.stringify(safePayload.owner)};
     if (window.__agyProWorkbenchV1 && window.__agyProWorkbenchV1.owner === own) {
@@ -585,5 +601,6 @@ function buildHostProWorkbenchBootstrapScript(payload = {}) {
 module.exports = {
   DEFAULT_WORKBENCH_COMMANDS,
   buildHostProWorkbenchRuntimeSource,
+  buildHostProWorkbenchUpdateScript,
   buildHostProWorkbenchBootstrapScript,
 };

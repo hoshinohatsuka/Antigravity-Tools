@@ -235,6 +235,7 @@ if (!app.requestSingleInstanceLock()) {
   let lastHubPushSig = '';
   let lastTraySig = '';
   let hubPushTimer = null;
+  let hubIdleDestroyTimer = null;
   let cachedEpoch4State = null;
   let cachedEpoch5State = null;
   let cachedDefaultRtsGraph = null;
@@ -865,6 +866,8 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   function openHub(tab) {
+    clearTimeout(hubIdleDestroyTimer);
+    hubIdleDestroyTimer = null;
     if (tab) {
       hubCfg = updateHubConfig({ activeTab: tab }, paths.hubSettingsPath);
     }
@@ -898,9 +901,23 @@ if (!app.requestSingleInstanceLock()) {
       if (!quitting) {
         e.preventDefault();
         hubWin.hide();
+        clearTimeout(hubIdleDestroyTimer);
+        hubIdleDestroyTimer = null;
+        if (hubCfg.destroyHubOnTrayClose === true) {
+          hubIdleDestroyTimer = setTimeout(() => {
+            hubIdleDestroyTimer = null;
+            if (!quitting && hubCfg.destroyHubOnTrayClose === true && hubWin && !hubWin.isDestroyed() && !hubWin.isVisible()) {
+              hubWin.destroy();
+            }
+          }, 15000);
+          hubIdleDestroyTimer.unref?.();
+        }
       }
     });
     hubWin.on('closed', () => {
+      clearTimeout(hubIdleDestroyTimer);
+      hubIdleDestroyTimer = null;
+      lastHubPushSig = '';
       hubWin = null;
     });
   }
@@ -3726,6 +3743,8 @@ if (!app.requestSingleInstanceLock()) {
     e.preventDefault();
     quitting = true;
     app.__toolsCleaned = true;
+    clearTimeout(hubIdleDestroyTimer);
+    hubIdleDestroyTimer = null;
     cssThemeManager.stopWatching();
     hostGuard.stop();
     hiveActivityMonitor.stop();

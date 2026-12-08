@@ -10,7 +10,7 @@ const { buildHostLightCrystalBootstrapScript } = require("../host/light-crystal-
 const { buildHostStartupBootstrapScript } = require("../host/startup-runtime.cjs");
 const { buildHostHorizonOrbBootstrapScript } = require("../host/horizon-orb-runtime.cjs");
 const { buildHostMemeBootstrapScript } = require("../host/host-meme-runtime.cjs");
-const { buildHostProWorkbenchBootstrapScript } = require("../host/pro-workbench-runtime.cjs");
+const { buildHostProWorkbenchBootstrapScript, buildHostProWorkbenchUpdateScript } = require("../host/pro-workbench-runtime.cjs");
 const { buildHostPeriodicTablePickerBootstrapScript } = require("../host/periodic-table-picker-runtime.cjs");
 const { FORK_STRATEGIES, extractForkContext, buildForkSeedV2, createGitWorktreeForFork, buildEnhancedCompactPlan } = require("../../../shared/conversation-tools.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
@@ -63,6 +63,7 @@ class HostController {
     this.signature = null;
     this.companionSignature = null;
     this.epoch3Signature = null;
+    this.lastPwCtxSig = null;
     this.lastActivitySig = null;
     this.appliedWallpaperKey = null;
     this.appliedTranslationKey = null;
@@ -443,6 +444,7 @@ class HostController {
         this.signature = null;
         this.companionSignature = null;
         this.epoch3Signature = null;
+        this.lastPwCtxSig = null;
         this.lastActivitySig = null;
         this.appliedWallpaperKey = null;
         this.appliedTranslationKey = null;
@@ -507,6 +509,7 @@ class HostController {
         this.signature = null;
         this.companionSignature = null;
         this.epoch3Signature = null;
+        this.lastPwCtxSig = null;
         this.lastActivitySig = null;
         this.appliedWallpaperKey = null;
         this.appliedTranslationKey = null;
@@ -674,6 +677,7 @@ class HostController {
       this.signature = null;
       this.companionSignature = null;
       this.epoch3Signature = null;
+      this.lastPwCtxSig = null;
       this.lastActivitySig = null;
       this.appliedWallpaperKey = null;
       this.appliedTranslationKey = null;
@@ -756,6 +760,7 @@ class HostController {
     if (!wantsEpoch3) {
       await this.destroyHostEpoch3Runtimes();
       this.epoch3Signature = null;
+      this.lastPwCtxSig = null;
       return { active: false };
     }
     const baseCfg = prebuiltCfg || (this.loader.paramsPayload ? this.loader.paramsPayload(settings, {}).hiveEpoch3 : null);
@@ -812,8 +817,20 @@ class HostController {
       (wantHm && !e3.hm) ||
       (wantPw && !e3.pw) ||
       (wantPt && !e3.pt);
-    const sig = JSON.stringify({ cfg, mediaOrigin, mediaToken, pwCtx });
+    const sig = JSON.stringify({ cfg, mediaOrigin, mediaToken });
+    const pwSig = wantPw ? JSON.stringify(pwCtx) : null;
     if (!missingAny && sig === this.epoch3Signature) {
+      if (wantPw && e3.pw && pwSig !== this.lastPwCtxSig) {
+        await this.client.evaluate(
+          buildHostProWorkbenchUpdateScript({
+            owner: this.owner,
+            statuslineEnabled: Boolean(cfg.proStatuslineEnabled),
+            commandPaletteEnabled: Boolean(cfg.commandPaletteEnabled),
+            ...(pwCtx || {}),
+          })
+        );
+        this.lastPwCtxSig = pwSig;
+      }
       return { active: true };
     }
 
@@ -913,6 +930,7 @@ class HostController {
       await this.client.evaluate(scripts.join(";\n"));
     }
     this.epoch3Signature = sig;
+    this.lastPwCtxSig = pwSig;
     return { active: true };
   }
 
@@ -1192,16 +1210,9 @@ class HostController {
     } catch {}
     try {
       if (this.client && !this.client.closed) {
+        const own = JSON.stringify(this.owner);
         await this.client.evaluate(
-          "(window.__agyHiveCompanionV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyHiveCompanionV1.destroy() : null," +
-          "window.__agyModelReasoningV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyModelReasoningV1.destroy() : null," +
-          "window.__agyWidgetRenderersV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyWidgetRenderersV1.destroy() : null," +
-          "window.__agyTelemetryDeckV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyTelemetryDeckV1.destroy() : null," +
-          "window.__agyPrivacyShowcaseV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyPrivacyShowcaseV1.destroy() : null," +
-          "window.__agyLightCrystalV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyLightCrystalV1.destroy() : null," +
-          "window.__agyStartupRuntimeV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyStartupRuntimeV1.destroy() : null," +
-          "window.__agyPeriodicTableV1?.owner===" + JSON.stringify(this.owner) + " ? window.__agyPeriodicTableV1.destroy() : null," +
-          "window.__agyDreamSkinV2?.owner===" + JSON.stringify(this.owner) + " ? window.__agyDreamSkinV2.destroy() : null)"
+          `(["__agyHiveCompanionV1","__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1","__agyDreamSkinV2"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own}&&x.destroy)x.destroy();}))`
         );
       }
     } catch {}
