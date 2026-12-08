@@ -19,12 +19,14 @@ const { HostController } = require("../Antigravity-Dream-Skin/src/domain/host-co
 const { computeCropRect } = require("../src-hub/renderer/hub-wallpaper-cropper.cjs");
 const {
   isAnimatedWebp,
+  readImageForCropDataUrl,
   inspectSingleFileForCrop,
   saveCroppedWallpaperBuffer,
+  registerWallpaperCropIpc,
 } = require("../src-hub/domains/wallpaper-crop-ipc.cjs");
 const { createHostAssetBridge } = require("../src-hub/domains/host-asset-bridge.cjs");
 const { getDefaultAppDataDirs } = require("../shared/hive-activity-tracker.cjs");
-const { detectMediaMime, detectImageMime } = require("../Antigravity-Dream-Skin/src/domain/theme-loader.cjs");
+const { DreamSkinThemeLoader, detectMediaMime, detectImageMime } = require("../Antigravity-Dream-Skin/src/domain/theme-loader.cjs");
 
 function makeTestDom({ innerWidth = 1440, innerHeight = 900 } = {}) {
   class MClassList {
@@ -398,7 +400,7 @@ test("LF-1: buildEvenOddCutoutClipPath & installTheme cut out built-in browser h
   }
 });
 
-test("LF-2: computeCropRect tops 9:16 portraits cleanly & wallpaper-crop-ipc validates images", () => {
+test("LF-2: computeCropRect tops 9:16 portraits cleanly & wallpaper-crop-ipc validates images", async () => {
   const rectTop = computeCropRect({ imgW: 1080, imgH: 1920, aspect: 16 / 9, panX: 0.5, panY: 0.15, zoom: 1 });
   assert.equal(rectTop.sx, 0);
   assert.equal(rectTop.sw, 1080);
@@ -430,15 +432,56 @@ test("LF-2: computeCropRect tops 9:16 portraits cleanly & wallpaper-crop-ipc val
     fs.writeFileSync(animWebpPath, webp);
 
     assert.equal(isAnimatedWebp(animWebpPath), true);
-    const insPng = inspectSingleFileForCrop(pngPath, { detectMediaMime });
+    const loader = new DreamSkinThemeLoader();
+    const animMedia = loader.inspectLocalMedia(animWebpPath);
+    assert.equal(animMedia.ok, true);
+    assert.equal(animMedia.isAnimated, true);
+
+    const insUnc = inspectSingleFileForCrop("\\\\evil-server\\share\\pic.png", { detectMediaMime });
+    assert.equal(insUnc.ok, false);
+    assert.equal(insUnc.reason, "invalid-path");
+
+    const insPng = inspectSingleFileForCrop(pngPath, { detectMediaMime, includeCropDataUrl: true });
     assert.equal(insPng.ok, true);
     assert.equal(insPng.isStaticImage, true);
     assert.ok(insPng.previewUrl.startsWith("file://"));
+    assert.ok(insPng.cropDataUrl.startsWith("data:image/png;base64,"));
+
+    const cropSrc = readImageForCropDataUrl(pngPath, { detectMediaMime });
+    assert.equal(cropSrc.ok, true);
+    assert.ok(cropSrc.dataUrl.startsWith("data:image/png;base64,"));
+    assert.equal(readImageForCropDataUrl(animWebpPath, { detectMediaMime }).ok, false);
 
     const insAnim = inspectSingleFileForCrop(animWebpPath, { detectMediaMime });
     assert.equal(insAnim.ok, true);
     assert.equal(insAnim.isAnimated, true);
     assert.equal(insAnim.isStaticImage, false);
+
+    const ipcMap = new Map();
+    let framingPatched = null;
+    registerWallpaperCropIpc({
+      ipcMain: { handle: (ch, fn) => ipcMap.set(ch, fn) },
+      dialog: {},
+      paths: { rootDir: tmp },
+      trustedHub: () => true,
+      detectMediaMime,
+      detectImageMime,
+      addWallpapers: async (arr) => ({ importResult: { added: arr, skipped: [] } }),
+      skinSettings: { update: (p) => { framingPatched = p; return p; } },
+      hostController: { update: async () => {} },
+      buildFullSnapshot: () => ({ skin: { settings: framingPatched || {} } }),
+    });
+    const saveRes = await ipcMap.get("tools:skin-save-cropped-wallpaper")({}, {
+      dataUrl: `data:image/png;base64,${validPngB64}`,
+      label: "comma,file",
+      sourcePath: pngPath,
+      resetFraming: true,
+    });
+    assert.equal(saveRes.ok, true);
+    assert.deepEqual(framingPatched, { zoom: 1, positionX: 50, positionY: 50 });
+
+    const rSrc = fs.readFileSync(path.join(ROOT, "src-hub", "renderer", "renderer.cjs"), "utf8");
+    assert.equal(rSrc.includes("!raw.includes(',')"), false, "Comma filenames must be inspected for crop");
 
     const saved = saveCroppedWallpaperBuffer({
       dataUrl: `data:image/png;base64,${validPngB64}`,
@@ -709,8 +752,10 @@ test("LF-6: static redlines, IPC invariants, mirror parity & v0.7.3 version pres
     "Antigravity-Dream-Skin/src/host/periodic-table-picker-runtime.cjs",
     "Antigravity-Dream-Skin/src/host/linux-host-pets-runtime.cjs",
     "src-hub/domains/wallpaper-crop-ipc.cjs",
+    "src-hub/domains/upstream-features-ipc.cjs",
     "src-hub/domains/host-asset-bridge.cjs",
     "src-hub/renderer/hub-wallpaper-cropper.cjs",
+    "src-hub/renderer/hub-upstream-controls.cjs",
   ];
   for (const rel of checkFiles) {
     const src = fs.readFileSync(path.join(ROOT, rel), "utf8");

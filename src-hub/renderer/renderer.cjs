@@ -249,7 +249,7 @@
     const list = $('wallpaper-list');
     if (!list) return;
     const activeId = skin.activeResolvedId || skin.settings.activeWallpaper || 'builtin';
-    const sig = JSON.stringify({ activeId, items: (skin.wallpapers || []).map((w) => [w.id, w.exists, w.mediaType, w.label]) });
+    const sig = JSON.stringify({ activeId, items: (skin.wallpapers || []).map((w) => [w.id, w.exists, w.mediaType, Boolean(w.isAnimated), w.label]) });
     if (sig === lastWallpapersSig) return;
     lastWallpapersSig = sig;
     list.innerHTML = '';
@@ -281,13 +281,7 @@
         cropBtn.onclick = async (ev) => {
           ev.stopPropagation();
           const info = await api.inspectWallpaperForCrop(item.path);
-          if (!info?.ok || !info.previewUrl) return;
-          const choice = await wallpaperCropper.openCrop({ src: info.previewUrl, label: info.label, queueIndex: 1, queueTotal: 1 });
-          if (choice?.action === 'crop' && choice.dataUrl) {
-            const saved = await api.saveCroppedWallpaper({ sourcePath: info.path, dataUrl: choice.dataUrl, label: info.label });
-            if (saved) applyState(saved);
-            if (saved?.ok) toast('已裁切并设为当前壁纸');
-          }
+          await cropAndApplyItem?.(info);
         };
         row.append(cropBtn);
       }
@@ -1082,7 +1076,7 @@
     const imgEl = $('preview-img');
     const vidEl = $('preview-video');
     const wallVisible = s.wallpaperEnabled !== false;
-    const objFit = s.fit === 'cover' ? 'cover' : 'contain';
+    const objFit = s.fit === 'contain' ? 'contain' : 'cover';
     const objPos = `${s.positionX ?? 50}% ${s.positionY ?? 50}%`;
     const scaleCss = `scale(${s.zoom ?? 1})`;
     const opacityCss = String((s.opacity ?? 55) / 100);
@@ -1709,7 +1703,15 @@
     getApplyState: () => applyState,
     toast: (msg) => toast(msg),
   });
-  const { renderUpstreamControls } = window.AgyHubUpstreamControls?.createHubUpstreamControls?.({ api, $, getApplyState: () => applyState, toast: (msg) => toast(msg) }) || {};
+  const wallpaperCropper = window.AgyWallpaperCropper?.createWallpaperCropperController?.({ document }) || null;
+  const { renderUpstreamControls, cropAndApplyItem, importWithCropQueue } = window.AgyHubUpstreamControls?.createHubUpstreamControls?.({
+    api,
+    $,
+    getApplyState: () => applyState,
+    getState: () => state,
+    getWallpaperCropper: () => wallpaperCropper,
+    toast: (msg) => toast(msg),
+  }) || {};
 
   function saveSkinDebounced(patch) {
     clearTimeout(saveDebounce);
@@ -1878,47 +1880,15 @@
     saveSkinDebounced({ videoVolume: Number(e.target.value), videoMuted: Number(e.target.value) === 0 ? true : false });
   };
   $('video-pause-hidden').onchange = async (e) => applyState(await api.saveSkin({ videoPauseWhenHidden: e.target.checked }));
-  const wallpaperCropper = window.AgyWallpaperCropper?.createWallpaperCropperController?.({ document }) || null;
-  async function importWithCropQueue(items = []) {
-    const valid = (Array.isArray(items) ? items : []).filter((it) => it && it.ok && it.path);
-    const staticImgs = wallpaperCropper ? valid.filter((it) => it.isStaticImage && it.previewUrl) : [];
-    const directPaths = (wallpaperCropper ? valid.filter((it) => !it.isStaticImage || !it.previewUrl) : valid).map((it) => it.path);
-    const origPaths = [...directPaths];
-    let addedCount = 0;
-    let lastSnap = null;
-    for (let i = 0; i < staticImgs.length; i += 1) {
-      const item = staticImgs[i];
-      const choice = await wallpaperCropper.openCrop({ src: item.previewUrl, label: item.label, queueIndex: i + 1, queueTotal: staticImgs.length });
-      if (choice?.action === 'crop' && choice.dataUrl) {
-        const saved = await api.saveCroppedWallpaper({ sourcePath: item.path, dataUrl: choice.dataUrl, label: item.label });
-        if (saved?.importResult?.added?.length) addedCount += saved.importResult.added.length;
-        if (saved) lastSnap = saved;
-      } else if (choice?.action === 'original') {
-        origPaths.push(item.path);
-      } else if (choice?.action === 'original-all') {
-        for (let j = i; j < staticImgs.length; j += 1) origPaths.push(staticImgs[j].path);
-        break;
-      } else {
-        break;
-      }
-    }
-    if (origPaths.length) {
-      const res = await api.importPath(origPaths);
-      if (res?.importResult?.added?.length) addedCount += res.importResult.added.length;
-      if (res) lastSnap = res;
-    }
-    if (lastSnap) applyState(lastSnap);
-    return addedCount;
-  }
   $('add-path').onclick = async () => {
     const raw = $('wallpaper-path-input').value.trim();
     if (!raw) return;
     $('wallpaper-path-input').value = '';
-    if (wallpaperCropper && typeof api.inspectWallpaperForCrop === 'function' && !raw.includes('\n') && !raw.includes(',')) {
+    if (wallpaperCropper && typeof api.inspectWallpaperForCrop === 'function' && !raw.includes('\n') && !raw.includes(';')) {
       const info = await api.inspectWallpaperForCrop(raw);
       if (info?.ok && info.isStaticImage && info.previewUrl) {
-        const n = await importWithCropQueue([info]);
-        if (n > 0) toast(`已导入 ${n} 项`);
+        const res = await importWithCropQueue([info]);
+        if (res?.addedCount > 0) toast(`已导入 ${res.addedCount} 项`);
         return;
       }
     }
@@ -1930,8 +1900,8 @@
     if (wallpaperCropper && typeof api.pickFilesPreview === 'function') {
       const pick = await api.pickFilesPreview();
       if (!pick || pick.canceled || !pick.items?.length) return;
-      const n = await importWithCropQueue(pick.items);
-      if (n > 0) toast(`已导入 ${n} 项`);
+      const res = await importWithCropQueue(pick.items);
+      if (res?.addedCount > 0) toast(`已导入 ${res.addedCount} 项`);
       return;
     }
     const res = await api.pickFiles();

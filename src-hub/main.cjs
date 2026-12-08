@@ -1514,8 +1514,11 @@ if (!app.requestSingleInstanceLock()) {
     detectMediaMime,
     detectImageMime,
     addWallpapers,
+    skinSettings,
+    hostController,
+    buildFullSnapshot,
   });
-  registerUpstreamFeaturesIpc({ ipcMain, trustedHub, paths, updateHubConfig, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getCatService: () => catService, getHachimiService: () => hachimiService, getSkinSettings: () => skinSettings, getHostController: () => hostController, getLoader: () => loader, pushHubState, buildFullSnapshot, rebuildTrayMenu });
+  registerUpstreamFeaturesIpc({ ipcMain, trustedHub, paths, updateHubConfig, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getCatService: () => catService, getHachimiService: () => hachimiService, getSkinSettings: () => skinSettings, getHostController: () => hostController, getLoader: () => loader, detectMediaMime, detectImageMime, pushHubState, buildFullSnapshot, rebuildTrayMenu });
   ipcMain.handle('tools:skin-remove-wallpaper', async (e, id) => {
     if (!trustedHub(e)) return null;
     const cur = skinSettings.getAll();

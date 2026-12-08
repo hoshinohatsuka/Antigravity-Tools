@@ -1,9 +1,9 @@
 /**
- * @file Hub renderer glue for pet power-saver toggle & upstream synced controls.
+ * @file Hub renderer glue for pet power-saver toggle, origin-clean wallpaper cropper UX, and upstream synced controls.
  * Loaded before renderer.cjs inside the sandboxed Hub window.
  */
 (() => {
-  function createHubUpstreamControls({ api, $, getApplyState, toast }) {
+  function createHubUpstreamControls({ api, $, getApplyState, getState, getWallpaperCropper, toast }) {
     const applyState = (res) => getApplyState()?.(res);
 
     const lowGpuEl = $('pets-low-gpu-idle');
@@ -16,13 +16,172 @@
       };
     }
 
+    async function resolveOriginCleanCropSrc(item) {
+      if (item?.cropDataUrl && String(item.cropDataUrl).startsWith('data:image/')) {
+        return item.cropDataUrl;
+      }
+      if (item?.path && typeof api.upstreamAction === 'function') {
+        const res = await api.upstreamAction('crop-source', { path: item.path });
+        if (res?.ok && res.dataUrl) return res.dataUrl;
+        if (res?.error) {
+          toast?.(res.error);
+          return '';
+        }
+      }
+      return item?.previewUrl || '';
+    }
+
+    async function runCropDialog(item, queueIndex = 1, queueTotal = 1) {
+      const cropper = getWallpaperCropper?.();
+      if (!cropper || !item?.path) return { action: 'original' };
+      const src = await resolveOriginCleanCropSrc(item);
+      if (!src) return { action: 'error', error: '无法读取静态壁纸源文件' };
+      const curTheme = getState?.()?.hub?.hubTheme === 'light' ? 'light' : 'dark';
+      return cropper.openCrop({
+        src,
+        label: item.label,
+        queueIndex,
+        queueTotal,
+        theme: curTheme,
+        onError: (msg) => toast?.(msg),
+      });
+    }
+
+    async function cropAndApplyItem(info) {
+      if (!info?.ok || !info.path) {
+        toast?.('当前壁纸路径无效');
+        return false;
+      }
+      if (!info.isStaticImage) {
+        toast?.('动图/视频壁纸不支持静态裁切');
+        return false;
+      }
+      const choice = await runCropDialog(info, 1, 1);
+      if (choice?.action === 'error') {
+        toast?.(choice.error || '裁切图片加载失败');
+        return false;
+      }
+      if (choice?.action !== 'crop' || !choice.dataUrl) return false;
+      const saved = await api.saveCroppedWallpaper({
+        sourcePath: info.path,
+        dataUrl: choice.dataUrl,
+        label: info.label,
+        resetFraming: true,
+      });
+      if (saved?.ok && saved.skin) {
+        applyState(saved);
+        toast?.('已裁切并设为当前壁纸');
+        return true;
+      }
+      toast?.(saved?.error || '保存裁切壁纸失败');
+      return false;
+    }
+
+    async function importWithCropQueue(items = []) {
+      const list = Array.isArray(items) ? items : [];
+      const valid = list.filter((it) => it && it.ok && it.path);
+      const cropper = getWallpaperCropper?.();
+      const staticImgs = cropper ? valid.filter((it) => it.isStaticImage && it.previewUrl) : [];
+      const directPaths = (cropper ? valid.filter((it) => !it.isStaticImage || !it.previewUrl) : valid).map((it) => it.path);
+      const origPaths = [...directPaths];
+      let addedCount = 0;
+      let lastSnap = null;
+      let canceled = false;
+
+      for (let i = 0; i < staticImgs.length; i += 1) {
+        const item = staticImgs[i];
+        const choice = await runCropDialog(item, i + 1, staticImgs.length);
+        if (choice?.action === 'crop' && choice.dataUrl) {
+          const saved = await api.saveCroppedWallpaper({
+            sourcePath: item.path,
+            dataUrl: choice.dataUrl,
+            label: item.label,
+            resetFraming: true,
+          });
+          if (saved?.ok && saved.skin) {
+            addedCount += saved.importResult?.added?.length || 1;
+            lastSnap = saved;
+          } else {
+            toast?.(saved?.error || '保存裁切壁纸失败');
+          }
+        } else if (choice?.action === 'original') {
+          origPaths.push(item.path);
+        } else if (choice?.action === 'original-all') {
+          for (let j = i; j < staticImgs.length; j += 1) origPaths.push(staticImgs[j].path);
+          break;
+        } else {
+          if (choice?.action === 'error' && choice.error) toast?.(choice.error);
+          canceled = true;
+          break;
+        }
+      }
+
+      if (!canceled && origPaths.length) {
+        const res = await api.importPath(origPaths);
+        if (res?.importResult?.added?.length) addedCount += res.importResult.added.length;
+        if (res?.skin) lastSnap = res;
+      }
+      if (lastSnap?.skin) applyState(lastSnap);
+      if (!canceled && addedCount === 0 && list.length > 0 && valid.length < list.length) {
+        toast?.('没有可导入的合法图片或视频文件');
+      }
+      return { addedCount, canceled };
+    }
+
+    const cropActiveBtn = $('crop-active-wallpaper');
+    if (cropActiveBtn) {
+      cropActiveBtn.onclick = async () => {
+        const st = getState?.();
+        const activeId = st?.skin?.activeResolvedId || st?.skin?.settings?.activeWallpaper || 'builtin';
+        const curItem = (st?.skin?.wallpapers || []).find((w) => w.id === activeId);
+        if (!curItem || curItem.builtin || !curItem.path) {
+          toast?.('内置默认壁纸无需裁切，请先导入自定义静态图片');
+          return;
+        }
+        const info = await api.inspectWallpaperForCrop(curItem.path);
+        await cropAndApplyItem(info);
+      };
+    }
+
+    const wallDrop = $('wallpaper-drop-zone');
+    if (wallDrop) {
+      wallDrop.addEventListener('dragover', (e) => { e.preventDefault(); wallDrop.classList.add('drag-over'); });
+      wallDrop.addEventListener('dragleave', () => wallDrop.classList.remove('drag-over'));
+      wallDrop.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        wallDrop.classList.remove('drag-over');
+        const files = [...(e.dataTransfer?.files || [])];
+        const droppedPaths = files.map((f) => api.getPathForFile(f)).filter(Boolean);
+        if (!droppedPaths.length) return;
+        const inspected = await api.upstreamAction('inspect-drop-paths', { paths: droppedPaths });
+        let total = 0;
+        if (inspected?.items?.length) {
+          const r = await importWithCropQueue(inspected.items);
+          total += r?.addedCount || 0;
+        }
+        if (inspected?.dirPaths?.length) {
+          const dres = await api.importPath(inspected.dirPaths);
+          if (dres?.skin) applyState(dres);
+          total += dres?.importResult?.added?.length || 0;
+        }
+        if (total > 0) toast?.(`已导入 ${total} 项壁纸`);
+      });
+    }
+
     function renderUpstreamControls(data) {
       if ($('pets-low-gpu-idle')) {
         $('pets-low-gpu-idle').checked = Boolean(data?.hub?.petsLowGpuIdle);
       }
+      if (cropActiveBtn) {
+        const activeId = data?.skin?.activeResolvedId || data?.skin?.settings?.activeWallpaper || 'builtin';
+        const curItem = (data?.skin?.wallpapers || []).find((w) => w.id === activeId);
+        const canCrop = Boolean(curItem && !curItem.builtin && curItem.exists && curItem.mediaType === 'image' && !curItem.isAnimated && curItem.path);
+        cropActiveBtn.disabled = !canCrop;
+        cropActiveBtn.title = canCrop ? '裁切当前选中的静态壁纸' : '仅自定义静态图片壁纸可裁切';
+      }
     }
 
-    return { renderUpstreamControls };
+    return { renderUpstreamControls, cropAndApplyItem, importWithCropQueue };
   }
 
   window.AgyHubUpstreamControls = { createHubUpstreamControls };

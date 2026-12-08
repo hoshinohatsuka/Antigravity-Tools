@@ -9,6 +9,13 @@ const { pathToFileURL } = require('node:url');
 const MAX_STATIC_IMAGE_BYTES = 50 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 500 * 1024 * 1024;
 const STATIC_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/avif']);
+const ALLOWED_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif']);
+const ALLOWED_VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v']);
+
+function isUncOrRemotePath(p) {
+  const s = String(p || '').trim();
+  return s.startsWith('\\\\') || s.startsWith('//');
+}
 
 function isAnimatedWebp(filePath, fsMod = fs) {
   let fd = null;
@@ -62,9 +69,10 @@ function inspectSingleFileForCrop(rawPath, {
   pathMod = path,
   pathToFileURLFn = pathToFileURL,
   detectMediaMime,
+  includeCropDataUrl = false,
 } = {}) {
   const cleaned = String(rawPath || '').trim().replace(/^["']+|["']+$/g, '');
-  if (!cleaned || cleaned.includes('\0') || !pathMod.isAbsolute(cleaned)) {
+  if (!cleaned || cleaned.includes('\0') || isUncOrRemotePath(cleaned) || !pathMod.isAbsolute(cleaned)) {
     return { ok: false, path: cleaned, isStaticImage: false, reason: 'invalid-path' };
   }
   try {
@@ -76,17 +84,31 @@ function inspectSingleFileForCrop(rawPath, {
     if (!st.isFile() || st.size <= 0 || st.size > MAX_MEDIA_BYTES) {
       return { ok: false, path: real, isStaticImage: false, reason: 'not-valid-file' };
     }
+    const ext = pathMod.extname(real).toLowerCase();
+    if (!ALLOWED_IMAGE_EXTS.has(ext) && !ALLOWED_VIDEO_EXTS.has(ext)) {
+      return { ok: false, path: real, isStaticImage: false, reason: 'unsupported-ext' };
+    }
     const hdr = readHeader(real, 32, fsMod);
     const mime = typeof detectMediaMime === 'function' ? detectMediaMime(hdr) : null;
     if (!mime) {
       return { ok: false, path: real, isStaticImage: false, reason: 'unsupported-mime' };
     }
     const isVideo = mime.startsWith('video/');
+    if (ALLOWED_VIDEO_EXTS.has(ext) && !isVideo) {
+      return { ok: false, path: real, isStaticImage: false, reason: 'ext-mime-mismatch' };
+    }
+    if (!ALLOWED_VIDEO_EXTS.has(ext) && isVideo) {
+      return { ok: false, path: real, isStaticImage: false, reason: 'ext-mime-mismatch' };
+    }
     if (!isVideo && st.size > MAX_STATIC_IMAGE_BYTES) {
       return { ok: false, path: real, isStaticImage: false, reason: 'too-large' };
     }
     const anim = mime === 'image/gif' || (mime === 'image/webp' && isAnimatedWebp(real, fsMod));
     const isStaticImage = Boolean(STATIC_IMAGE_MIMES.has(mime) && !anim && st.size <= MAX_STATIC_IMAGE_BYTES);
+    let cropDataUrl = '';
+    if (includeCropDataUrl && isStaticImage) {
+      cropDataUrl = `data:${mime};base64,${fsMod.readFileSync(real).toString('base64')}`;
+    }
     return {
       ok: true,
       path: real,
@@ -96,9 +118,43 @@ function inspectSingleFileForCrop(rawPath, {
       isAnimated: anim,
       isStaticImage,
       previewUrl: isStaticImage ? pathToFileURLFn(real).href : '',
+      ...(cropDataUrl ? { cropDataUrl } : {}),
     };
   } catch (err) {
     return { ok: false, path: cleaned, isStaticImage: false, reason: err?.message || 'inspect-failed' };
+  }
+}
+
+function readImageForCropDataUrl(rawPath, {
+  fsMod = fs,
+  pathMod = path,
+  detectMediaMime,
+} = {}) {
+  const cleaned = String(rawPath || '').trim().replace(/^["']+|["']+$/g, '');
+  if (!cleaned || cleaned.includes('\0') || isUncOrRemotePath(cleaned) || !pathMod.isAbsolute(cleaned)) {
+    return { ok: false, error: '无效的本地壁纸路径' };
+  }
+  try {
+    if (!fsMod.existsSync(cleaned)) {
+      return { ok: false, error: '壁纸文件不存在' };
+    }
+    const real = fsMod.realpathSync(cleaned);
+    const st = fsMod.statSync(real);
+    if (!st.isFile() || st.size <= 0 || st.size > MAX_STATIC_IMAGE_BYTES) {
+      return { ok: false, error: '图片大小超出 1B ~ 50MB 限制' };
+    }
+    const hdr = readHeader(real, 32, fsMod);
+    const mime = typeof detectMediaMime === 'function' ? detectMediaMime(hdr) : null;
+    if (!mime || !STATIC_IMAGE_MIMES.has(mime)) {
+      return { ok: false, error: '仅支持静态 PNG/JPG/WebP/AVIF 裁切' };
+    }
+    if (mime === 'image/webp' && isAnimatedWebp(real, fsMod)) {
+      return { ok: false, error: '动态 WebP 自动保留原动画，不进行静态裁切' };
+    }
+    const buf = fsMod.readFileSync(real);
+    return { ok: true, path: real, mime, dataUrl: `data:${mime};base64,${buf.toString('base64')}` };
+  } catch (err) {
+    return { ok: false, error: err?.message || '读取裁切图片失败' };
   }
 }
 
@@ -169,6 +225,9 @@ function registerWallpaperCropIpc({
   detectMediaMime,
   detectImageMime,
   addWallpapers,
+  skinSettings,
+  hostController,
+  buildFullSnapshot,
 }) {
   ipcMain.handle('tools:skin-pick-files-preview', async (e) => {
     if (!trustedHub(e)) return null;
@@ -199,6 +258,7 @@ function registerWallpaperCropIpc({
       pathMod,
       pathToFileURLFn,
       detectMediaMime,
+      includeCropDataUrl: true,
     });
   });
 
@@ -217,13 +277,27 @@ function registerWallpaperCropIpc({
     if (!saved.ok) {
       return { ok: false, error: saved.error || '保存裁切壁纸失败' };
     }
-    const res = await addWallpapers([saved.outPath]);
-    return { ...res, ok: true, croppedPath: saved.outPath };
+    let res = await addWallpapers([saved.outPath]);
+    const addedCount = res?.importResult?.added?.length || 0;
+    if (addedCount > 0 && payload?.resetFraming !== false && skinSettings?.update) {
+      const next = skinSettings.update({ zoom: 1, positionX: 50, positionY: 50 });
+      try { await hostController?.update?.(next); } catch {}
+      if (typeof buildFullSnapshot === 'function') {
+        res = { ...buildFullSnapshot(), importResult: res.importResult };
+      }
+    }
+    return {
+      ...res,
+      ok: addedCount > 0,
+      croppedPath: saved.outPath,
+      ...(addedCount > 0 ? {} : { error: '裁切壁纸未能导入列表' }),
+    };
   });
 }
 
 module.exports = {
   isAnimatedWebp,
+  readImageForCropDataUrl,
   inspectSingleFileForCrop,
   saveCroppedWallpaperBuffer,
   registerWallpaperCropIpc,

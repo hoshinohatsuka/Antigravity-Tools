@@ -131,6 +131,7 @@
             <button id="pick-files" class="btn">选择图片 / GIF / 视频</button>
             <button id="pick-folder" class="btn">导入文件夹</button>
           </div>
+          <div id="wallpaper-drop-zone" class="drop-zone" style="margin-top:8px" tabindex="0">📥 拖拽本地图片 / GIF / 视频 / 文件夹到此区域（静态图自动进入裁切）</div>
           <label class="toggle compact"><span>内置默认壁纸参与轮播</span><input type="checkbox" id="include-builtin"></label>
           <div id="wallpaper-list" class="media-list" role="list"></div>
           <p id="wallpaper-note" class="hint">原位引用不复制文件：图片/GIF ≤ 50MB，视频流式支持 ≤ 500MB。</p>
@@ -173,7 +174,10 @@
           </div>
           <div class="row-between" style="margin-top:10px">
             <span class="sub-label" style="margin:0">拖动右侧预览可微调焦点</span>
-            <button id="center-wallpaper" class="btn-sm">居中复位</button>
+            <div class="row-inline" style="gap:6px">
+              <button id="crop-active-wallpaper" type="button" class="btn-sm">✂️ 裁切当前壁纸</button>
+              <button id="center-wallpaper" class="btn-sm">居中复位</button>
+            </div>
           </div>
           <label class="slider-row"><span>水平位置</span><input id="pos-x" type="range" min="0" max="100" value="50"></label>
           <label class="slider-row"><span>垂直位置</span><input id="pos-y" type="range" min="0" max="100" value="50"></label>
@@ -1378,11 +1382,14 @@ export function greet(user: string) {
       </div>
       <div class="crop-toolbar">
         <div class="crop-presets" id="crop-aspect-group" role="group" aria-label="裁切比例">
-          <button type="button" class="btn-sm" data-crop-aspect="16:9" aria-pressed="true">16:9 横屏</button>
+          <button type="button" class="btn-sm" data-crop-aspect="screen" aria-pressed="true">匹配屏幕</button>
+          <button type="button" class="btn-sm" data-crop-aspect="16:9" aria-pressed="false">16:9 横屏</button>
           <button type="button" class="btn-sm" data-crop-aspect="16:10" aria-pressed="false">16:10</button>
           <button type="button" class="btn-sm" data-crop-aspect="21:9" aria-pressed="false">21:9 带鱼屏</button>
+          <button type="button" class="btn-sm" data-crop-aspect="3:2" aria-pressed="false">3:2</button>
           <button type="button" class="btn-sm" data-crop-aspect="4:3" aria-pressed="false">4:3</button>
           <button type="button" class="btn-sm" data-crop-aspect="1:1" aria-pressed="false">1:1</button>
+          <button type="button" class="btn-sm" data-crop-aspect="9:16" aria-pressed="false">9:16 竖屏</button>
           <button type="button" class="btn-sm" data-crop-aspect="orig" aria-pressed="false">原图比例</button>
           <button type="button" class="btn-sm" data-crop-aspect="free" aria-pressed="false">自由框选</button>
         </div>

@@ -87,11 +87,16 @@
 
     function currentAspectValue() {
       if (!session) return 16 / 9;
+      if (session.aspectKey === 'screen') {
+        const sw = Number(rootScope?.screen?.width || 0);
+        const sh = Number(rootScope?.screen?.height || 0);
+        return sw > 0 && sh > 0 ? sw / sh : 16 / 9;
+      }
       if (session.aspectKey === 'orig') {
         return session.img.naturalWidth / Math.max(1, session.img.naturalHeight);
       }
       if (session.aspectKey === 'free') return 0;
-      const map = { '16:9': 16 / 9, '16:10': 16 / 10, '21:9': 21 / 9, '4:3': 4 / 3, '1:1': 1 };
+      const map = { '16:9': 16 / 9, '16:10': 16 / 10, '21:9': 21 / 9, '3:2': 3 / 2, '4:3': 4 / 3, '1:1': 1, '9:16': 9 / 16 };
       return map[session.aspectKey] || 16 / 9;
     }
 
@@ -113,8 +118,15 @@
     }
 
     function getCanvasLayout(dom) {
-      const cw = dom.canvas.width || 640;
-      const ch = dom.canvas.height || 380;
+      const cw = 640;
+      const ch = 360;
+      const dpr = Math.max(1, Math.min(2, Number(rootScope?.devicePixelRatio || 1)));
+      const wantW = Math.round(cw * dpr);
+      const wantH = Math.round(ch * dpr);
+      if (dom.canvas.width !== wantW || dom.canvas.height !== wantH) {
+        dom.canvas.width = wantW;
+        dom.canvas.height = wantH;
+      }
       const pad = 16;
       const iw = Math.max(1, session.img.naturalWidth || 1);
       const ih = Math.max(1, session.img.naturalHeight || 1);
@@ -123,7 +135,7 @@
       const drawH = ih * scale;
       const ox = (cw - drawW) / 2;
       const oy = (ch - drawH) / 2;
-      return { cw, ch, iw, ih, scale, ox, oy, drawW, drawH };
+      return { cw, ch, dpr, iw, ih, scale, ox, oy, drawW, drawH };
     }
 
     function draw() {
@@ -133,6 +145,7 @@
       if (!ctx) return;
 
       const layout = getCanvasLayout(dom);
+      ctx.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
       ctx.clearRect(0, 0, layout.cw, layout.ch);
       ctx.fillStyle = '#0e0c18';
       ctx.fillRect(0, 0, layout.cw, layout.ch);
@@ -195,8 +208,7 @@
     }
 
     function encodeCroppedDataUrl() {
-      const dom = resolveDom();
-      if (!session) return '';
+      if (!session) return { error: '裁切会话已关闭' };
       const crop = session.lastCrop || computeCropRect({
         imgW: session.img.naturalWidth,
         imgH: session.img.naturalHeight,
@@ -206,23 +218,36 @@
         zoom: session.zoom,
         freeRect: session.freeRect,
       });
-      const off = documentRef.createElement('canvas');
-      off.width = crop.outW;
-      off.height = crop.outH;
-      const ctx = off.getContext('2d');
-      if (!ctx) return '';
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(session.img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.outW, crop.outH);
-      let url = off.toDataURL('image/webp', 0.92);
-      if (!url || !url.startsWith('data:image/webp')) {
-        url = off.toDataURL('image/png');
+      try {
+        const off = documentRef.createElement('canvas');
+        off.width = crop.outW;
+        off.height = crop.outH;
+        const ctx = off.getContext('2d');
+        if (!ctx) return { error: '浏览器 2D 画布创建失败' };
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(session.img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.outW, crop.outH);
+        let url = off.toDataURL('image/webp', 0.92);
+        if (!url || !url.startsWith('data:image/webp')) {
+          url = off.toDataURL('image/png');
+        }
+        if (url.length > 8 * 1024 * 1024) {
+          const jpgCanvas = documentRef.createElement('canvas');
+          jpgCanvas.width = crop.outW;
+          jpgCanvas.height = crop.outH;
+          const jctx = jpgCanvas.getContext('2d');
+          if (jctx) {
+            jctx.fillStyle = session.theme === 'light' ? '#FFFFFF' : '#18181A';
+            jctx.fillRect(0, 0, crop.outW, crop.outH);
+            jctx.drawImage(off, 0, 0);
+            const jpgUrl = jpgCanvas.toDataURL('image/jpeg', 0.9);
+            if (jpgUrl && jpgUrl.startsWith('data:image/jpeg')) url = jpgUrl;
+          }
+        }
+        return { dataUrl: url };
+      } catch (err) {
+        return { error: err?.message || 'Canvas 裁切导出失败' };
       }
-      if (url.length > 8 * 1024 * 1024) {
-        const jpgUrl = off.toDataURL('image/jpeg', 0.9);
-        if (jpgUrl && jpgUrl.startsWith('data:image/jpeg')) url = jpgUrl;
-      }
-      return url;
     }
 
     function closeWith(result) {
@@ -234,10 +259,10 @@
       s?.resolve?.(result);
     }
 
-    function openCrop({ src, label = '', queueIndex = 1, queueTotal = 1 } = {}) {
+    function openCrop({ src, label = '', queueIndex = 1, queueTotal = 1, theme = 'dark', onError = null } = {}) {
       const dom = resolveDom();
       if (!dom.modal || !dom.canvas || !src) {
-        return Promise.resolve({ action: 'original' });
+        return Promise.resolve({ action: 'error', error: '缺少可用的图片裁切数据源' });
       }
       if (session) closeWith({ action: 'cancel' });
 
@@ -250,7 +275,8 @@
 
           session = {
             img,
-            aspectKey: '16:9',
+            theme: theme === 'light' ? 'light' : 'dark',
+            aspectKey: 'screen',
             panX: 0.5,
             panY: isPortrait ? 0.14 : 0.5,
             zoom: 1,
@@ -411,8 +437,14 @@
           dom.origBtn?.addEventListener('click', () => closeWith({ action: 'original' }), sigOpts);
           dom.origAllBtn?.addEventListener('click', () => closeWith({ action: 'original-all' }), sigOpts);
           dom.confirmBtn?.addEventListener('click', () => {
-            const dataUrl = encodeCroppedDataUrl();
-            closeWith(dataUrl ? { action: 'crop', dataUrl } : { action: 'original' });
+            const encoded = encodeCroppedDataUrl();
+            if (encoded?.dataUrl) {
+              closeWith({ action: 'crop', dataUrl: encoded.dataUrl });
+            } else {
+              const errMsg = encoded?.error || '裁切导出失败，请点击“跳过裁切·用原图”';
+              if (dom.sizeEl) dom.sizeEl.textContent = errMsg;
+              try { onError?.(errMsg); } catch {}
+            }
           }, sigOpts);
 
           documentRef.addEventListener('keydown', (e) => {
@@ -422,7 +454,10 @@
             }
           }, sigOpts);
         };
-        img.onerror = () => resolve({ action: 'original' });
+        img.onerror = () => {
+          if (dom.modal) dom.modal.hidden = true;
+          resolve({ action: 'error', error: '图片加载或解码失败，请检查文件是否损坏' });
+        };
         img.src = src;
       });
     }

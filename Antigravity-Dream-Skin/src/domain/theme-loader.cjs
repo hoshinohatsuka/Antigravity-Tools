@@ -230,11 +230,36 @@ class DreamSkinThemeLoader {
       return { ok: false, path: abs, reason: "图片文件头校验不匹配" };
     }
 
+    let animWebp = false;
+    if (mime === "image/webp") {
+      try {
+        const fd = fs.openSync(abs, "r");
+        try {
+          const wbuf = Buffer.alloc(65536);
+          const wn = fs.readSync(fd, wbuf, 0, wbuf.length, 0);
+          let off = 12;
+          while (off + 8 <= wn) {
+            const tag = wbuf.subarray(off, off + 4).toString("ascii");
+            const clen = wbuf.readUInt32LE(off + 4);
+            if (tag === "ANIM" || (tag === "VP8X" && off + 9 <= wn && (wbuf[off + 8] & 0x02) !== 0)) {
+              animWebp = true;
+              break;
+            }
+            const step = 8 + clen + (clen & 1);
+            if (step <= 8) break;
+            off += step;
+          }
+        } finally {
+          fs.closeSync(fd);
+        }
+      } catch {}
+    }
+
     const entry = {
       path: abs,
       mime,
       mediaType,
-      isAnimated: mime === "image/gif" || mediaType === "video",
+      isAnimated: mime === "image/gif" || mediaType === "video" || animWebp,
       size: stat.size,
       mtimeMs: stat.mtimeMs,
     };
