@@ -325,7 +325,10 @@ class HostGuard {
       }
       let connected = false;
       for (let i = 0; i < 60 && !connected; i++) {
-        await new Promise(resolve => setTimeout(resolve, this.pollMs));
+        await new Promise((resolve) => {
+        const timer = setTimeout(resolve, this.pollMs);
+        timer.unref?.();
+      });
         connected = !!(await this.discover().catch(() => null));
       }
       this.report(

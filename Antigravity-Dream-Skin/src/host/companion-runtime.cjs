@@ -110,6 +110,15 @@ ${eggsSnippet}
   let syncTimer = 0;
   let kwDebounceTimer = 0;
   let timeCheckTimer = 0;
+  const transientTimers = new Set();
+  function trackTimeout(fn, delayMs) {
+    const tid = setTimeout(() => {
+      transientTimers.delete(tid);
+      if (!stopped) fn();
+    }, delayMs);
+    transientTimers.add(tid);
+    return tid;
+  }
 
   let askStageRef = null;
   let askOptListRef = null;
@@ -326,7 +335,7 @@ ${eggsSnippet}
     h.style.left = Math.round(x) + 'px';
     h.style.top = Math.round(y) + 'px';
     document.body.appendChild(h);
-    setTimeout(() => h.remove(), 880);
+    trackTimeout(() => h.remove(), 880);
   }
 
   const voiceRuntime = createAgyVoiceRuntime({ mediaOrigin, mediaToken, config: cfg, showBubble }, audioHelpers);
@@ -1445,11 +1454,9 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     const opts = ctrl ? { signal: ctrl.signal, capture: true } : true;
 
     window.addEventListener('pointerdown', (e) => {
-      setTimeout(() => {
-        if (!stopped) {
-          positionHomeStage();
-          syncComposerDock();
-        }
+      trackTimeout(() => {
+        positionHomeStage();
+        syncComposerDock();
       }, 40);
       if (!dockCtxMenuOpen) return;
       const menu = document.getElementById(DOCK_CTX_MENU_ID);
@@ -1493,11 +1500,9 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       if (e.key === 'Escape') {
         if (dockCtxMenuOpen) closeDockContextMenu();
         if (dragState) finishOrCancelDrag(false);
-        setTimeout(() => {
-          if (!stopped) {
-            positionHomeStage();
-            syncComposerDock();
-          }
+        trackTimeout(() => {
+          positionHomeStage();
+          syncComposerDock();
         }, 40);
       } else if (e.key === 'Alt' && dragState) {
         dragState.altKey = true;
@@ -1637,6 +1642,8 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     clearTimeout(bubbleTimer); bubbleTimer = 0;
     clearTimeout(inlineClickTimer); inlineClickTimer = 0;
     clearTimeout(kwDebounceTimer); kwDebounceTimer = 0;
+    for (const tid of transientTimers) clearTimeout(tid);
+    transientTimers.clear();
     if (timeCheckTimer) { clearInterval(timeCheckTimer); timeCheckTimer = 0; }
     if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
     dragState = null;

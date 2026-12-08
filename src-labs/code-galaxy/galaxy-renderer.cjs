@@ -302,7 +302,12 @@
       const overlay = $("hud-overlay-canvas");
       drawOverlayAndLasers(overlay.getContext("2d"), overlay.width, overlay.height, now, !webglAvailable);
     }
-    requestAnimationFrame(tick);
+    const active = recording || (!document.hidden && (Boolean(dragging) || activeLasers.length > 0 || Boolean(autoSpin)));
+    if (active) {
+      requestAnimationFrame(tick);
+    } else {
+      setTimeout(() => requestAnimationFrame(tick), document.hidden ? 600 : 250);
+    }
   }
 
   async function record15SecondReel() {

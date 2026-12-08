@@ -11,7 +11,7 @@ function sourceHashes(root){
   for(const item of ["src","package.json","assets"])walk(project+"/"+item);
  }
  for(const item of ["shared","tools","package.json","package-lock.json","启动星语挂件.cmd","启动星语皮肤.cmd"])walk(item);
- for(const opt of ["src-hub","src-labs","assets/brand","assets/fonts","assets/vendor","Antigravity-Hachimi-Pet/plugin/plugin.json","Antigravity-Hachimi-Pet/src-app/electron","启动 Antigravity-tools.cmd","启动哈基米桌宠.cmd","一键安装哈基米插件.cmd"]){
+ for(const opt of ["src-hub","src-labs","assets/brand","assets/fonts","assets/vendor","Antigravity-Hachimi-Pet/plugin/plugin.json","Antigravity-Hachimi-Pet/src-app/electron","Antigravity-Hachimi-Pet/plugin/app/electron","启动 Antigravity-tools.cmd","启动哈基米桌宠.cmd","一键安装哈基米插件.cmd"]){
   if(fs.existsSync(path.join(root,opt)))walk(opt);
  }
  return result;

@@ -2693,7 +2693,6 @@ const NEKO_ZH_OVERRIDES = {
   "Orchestrator": "总管编排喵",
   "Planning": "军师规划中",
   "Fast": "闪电冲刺",
-  "Turbo": "涡轮飙车喵",
   "Permissions": "猫爪权限",
   "Review Policy": "审批守则喵",
   "Terminal Execution Policy": "喵令放行策略",

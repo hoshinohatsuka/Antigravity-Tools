@@ -999,11 +999,11 @@ function createMobileBridge(deps = {}) {
     const seenRelPaths = new Set();
     const seenAbsPaths = new Set();
 
-    const walkDir = (absRoot, dirAbs, relPrefix, allowedExts = MOBILE_ASSET_MIME_MAP) => {
-      if (!dirAbs || !fs.existsSync(dirAbs)) return;
+    const walkDirAsync = async (absRoot, dirAbs, relPrefix, allowedExts = MOBILE_ASSET_MIME_MAP) => {
+      if (!dirAbs) return;
       let dirEntries;
       try {
-        dirEntries = fs.readdirSync(dirAbs, { withFileTypes: true });
+        dirEntries = await fs.promises.readdir(dirAbs, { withFileTypes: true });
       } catch {
         return;
       }
@@ -1012,7 +1012,7 @@ function createMobileBridge(deps = {}) {
         const fullAbs = path.join(dirAbs, ent.name);
         const relPosix = relPrefix ? `${relPrefix}/${ent.name}` : ent.name;
         if (ent.isDirectory()) {
-          walkDir(absRoot, fullAbs, relPosix, allowedExts);
+          await walkDirAsync(absRoot, fullAbs, relPosix, allowedExts);
           continue;
         }
         if (!ent.isFile()) continue;
@@ -1022,9 +1022,9 @@ function createMobileBridge(deps = {}) {
         let realAbs;
         let st;
         try {
-          realAbs = fs.realpathSync(fullAbs);
+          realAbs = await fs.promises.realpath(fullAbs);
           if (!realAbs.startsWith(absRoot + path.sep)) continue;
-          st = fs.statSync(realAbs);
+          st = await fs.promises.stat(realAbs);
           if (!st.isFile()) continue;
         } catch {
           continue;
@@ -1042,10 +1042,10 @@ function createMobileBridge(deps = {}) {
       }
     };
 
-    if (resolvedAssetsDir && fs.existsSync(resolvedAssetsDir)) {
+    if (resolvedAssetsDir) {
       let realAssetsRoot = '';
       try {
-        realAssetsRoot = fs.realpathSync(resolvedAssetsDir);
+        realAssetsRoot = await fs.promises.realpath(resolvedAssetsDir);
       } catch {
         realAssetsRoot = '';
       }
@@ -1060,21 +1060,21 @@ function createMobileBridge(deps = {}) {
           'audio',
         ];
         for (const sub of scanTargets) {
-          walkDir(realAssetsRoot, path.join(realAssetsRoot, ...sub.split('/')), sub);
+          await walkDirAsync(realAssetsRoot, path.join(realAssetsRoot, ...sub.split('/')), sub);
         }
       }
     }
 
-    if (resolvedVoicePackDir && fs.existsSync(resolvedVoicePackDir)) {
+    if (resolvedVoicePackDir) {
       let realVpRoot = '';
       try {
-        realVpRoot = fs.realpathSync(resolvedVoicePackDir);
+        realVpRoot = await fs.promises.realpath(resolvedVoicePackDir);
       } catch {
         realVpRoot = '';
       }
       if (realVpRoot) {
         for (const role of EXTRA_VOICE_ROLES) {
-          walkDir(realVpRoot, path.join(realVpRoot, role), `audio/voices/${role}`, { '.mp3': 'audio/mpeg' });
+          await walkDirAsync(realVpRoot, path.join(realVpRoot, role), `audio/voices/${role}`, { '.mp3': 'audio/mpeg' });
         }
       }
     }
@@ -1373,14 +1373,8 @@ function createMobileBridge(deps = {}) {
     };
   }
 
-  function isCapEnabled(capName, legacyFallback = false) {
-    if (typeof getCapabilities === 'function') {
-      return Boolean(getCapabilities()?.[capName]);
-    }
-    if (capabilities && typeof capabilities === 'object' && capName in capabilities) {
-      return Boolean(capabilities[capName]);
-    }
-    return legacyFallback;
+  function isCapEnabled(capName) {
+    return Boolean(resolveCapabilities()?.[capName]);
   }
 
   function sendCapabilityDenied(res, capName) {
@@ -2319,15 +2313,15 @@ function createMobileBridge(deps = {}) {
       const envAppData = typeof process.env.ANTIGRAVITY_APP_DATA_DIR === 'string' ? process.env.ANTIGRAVITY_APP_DATA_DIR.trim() : '';
       const rootDir = uploadsBaseDir || brainDirs[0] || candidateDirs[0] || envAppData || path.join(os.homedir(), '.antigravity-tools');
       const uploadsRoot = path.resolve(rootDir, 'mobile_uploads');
-      fs.mkdirSync(uploadsRoot, { recursive: true });
-      const realUploadsRoot = fs.realpathSync(uploadsRoot);
+      await fs.promises.mkdir(uploadsRoot, { recursive: true });
+      const realUploadsRoot = await fs.promises.realpath(uploadsRoot);
       const targetName = `${nowFn()}_${randomBytes(3).toString('hex')}_${clean.safeName}`;
       const resolvedAbsPath = path.resolve(realUploadsRoot, targetName);
       if (!resolvedAbsPath.startsWith(realUploadsRoot + path.sep)) {
         sendJson(res, 403, { ok: false, error: 'Forbidden upload target path' });
         return true;
       }
-      fs.writeFileSync(resolvedAbsPath, payloadBuf, { mode: 0o600 });
+      await fs.promises.writeFile(resolvedAbsPath, payloadBuf, { mode: 0o600 });
       const sha256 = createHash('sha256').update(payloadBuf).digest('hex');
       sendJson(res, 201, {
         ok: true,

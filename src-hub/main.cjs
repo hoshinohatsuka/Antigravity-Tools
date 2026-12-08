@@ -612,6 +612,10 @@ if (!app.requestSingleInstanceLock()) {
     const hit = cachedWallpaperMeta.get(p);
     if (hit && now - hit.at < 5000) return hit.info;
     const info = loader.inspectLocalMedia(p);
+    if (cachedWallpaperMeta.size >= 256) {
+      const oldestKey = cachedWallpaperMeta.keys().next().value;
+      if (oldestKey !== undefined) cachedWallpaperMeta.delete(oldestKey);
+    }
     cachedWallpaperMeta.set(p, { at: now, info });
     return info;
   }

@@ -9,6 +9,7 @@
  */
 
 const { execFile } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -126,7 +127,7 @@ function buildReleaseMetadataCandidates(repoSlug = FIXED_REPO_SLUG) {
 }
 
 /**
- * Build trusted archive download URL candidates (GitHub official + CNB mirror + read-only proxies).
+ * Build trusted archive download URL candidates (GitHub official + CNB mirror only).
  * @param {string} [repoSlug]
  * @param {string} version
  * @returns {string[]}
@@ -141,9 +142,77 @@ function buildReleaseArchiveCandidates(repoSlug = FIXED_REPO_SLUG, version = '')
     `https://codeload.github.com/${slug}/tar.gz/refs/tags/${tag}`,
     ghArchive,
     `https://cnb.cool/${slug}/-/releases/download/${tag}/Antigravity-Tools-${tag}.tar.gz`,
-    `https://ghfast.top/${ghArchive}`,
-    `https://gh-proxy.com/${ghArchive}`,
   ];
+}
+
+/**
+ * Build trusted release checksum URL candidates (GitHub official + CNB mirror only).
+ * @param {string} [repoSlug]
+ * @param {string} version
+ * @returns {string[]}
+ */
+function buildReleaseChecksumCandidates(repoSlug = FIXED_REPO_SLUG, version = '') {
+  const ver = normalizeReleaseVersion(version);
+  const slug = validateRepoSlug(repoSlug);
+  if (!ver || !slug) return [];
+  const tag = `v${ver}`;
+  return [
+    `https://github.com/${slug}/releases/download/${tag}/SHA256SUMS`,
+    `https://github.com/${slug}/releases/download/${tag}/SHA256SUMS.txt`,
+    `https://cnb.cool/${slug}/-/releases/download/${tag}/SHA256SUMS`,
+    `https://cnb.cool/${slug}/-/releases/download/${tag}/Antigravity-Tools-${tag}.tar.gz.sha256`,
+  ];
+}
+
+function normalizeSha256Hex(raw) {
+  const hex = String(raw || '').trim().toLowerCase();
+  return /^[a-f0-9]{64}$/.test(hex) ? hex : '';
+}
+
+function parseSha256Sums(text) {
+  const entries = new Map();
+  let singleHash = '';
+  const lines = String(text || '').split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const bare = normalizeSha256Hex(line);
+    if (bare) {
+      if (!singleHash) singleHash = bare;
+      continue;
+    }
+    const match = /^([a-fA-F0-9]{64})\s+[* ]?(.+)$/.exec(line);
+    if (!match) continue;
+    const hex = match[1].toLowerCase();
+    const rawName = match[2].trim().replace(/\\/g, '/');
+    const baseName = path.posix.basename(rawName).toLowerCase();
+    if (baseName) entries.set(baseName, hex);
+    if (!singleHash) singleHash = hex;
+  }
+  return {
+    entries,
+    singleHash: entries.size <= 1 ? singleHash : '',
+  };
+}
+
+function verifyFileSha256(filePath, expectedHex) {
+  const normalizedExpected = normalizeSha256Hex(expectedHex);
+  if (!normalizedExpected) {
+    return Promise.resolve({ ok: false, expected: '', actual: '' });
+  }
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const rs = fs.createReadStream(filePath);
+    rs.on('error', reject);
+    rs.on('data', (chunk) => hash.update(chunk));
+    rs.on('end', () => {
+      const actual = hash.digest('hex');
+      const bufA = Buffer.from(actual, 'hex');
+      const bufB = Buffer.from(normalizedExpected, 'hex');
+      const ok = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+      resolve({ ok, expected: normalizedExpected, actual });
+    });
+  });
 }
 
 /**
@@ -607,6 +676,60 @@ function createSelfUpdaterService(options = {}) {
     });
   }
 
+  async function fetchExpectedSha256(checksumCandidates, archiveUrl, requireChecksum) {
+    if (!fetchFn || !Array.isArray(checksumCandidates) || checksumCandidates.length === 0) {
+      if (requireChecksum) {
+        throw new Error('缺少官方 SHA-256 校验清单地址，已中止更新');
+      }
+      return '';
+    }
+    let archiveBaseName = '';
+    try {
+      archiveBaseName = path.posix.basename(new URL(archiveUrl).pathname).toLowerCase();
+    } catch {
+      archiveBaseName = '';
+    }
+    const errors = [];
+    for (const url of checksumCandidates) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), METADATA_TIMEOUT_MS);
+      timer.unref?.();
+      try {
+        const res = await fetchFn(url, {
+          signal: ctrl.signal,
+          redirect: 'follow',
+          headers: { 'User-Agent': `Antigravity-Tools/${currentVersion}` },
+        });
+        if (!res || !res.ok) {
+          errors.push(`${url} -> HTTP ${res?.status || 'ERR'}`);
+          continue;
+        }
+        const text = await res.text();
+        if (Buffer.byteLength(text, 'utf8') > 128 * 1024) {
+          errors.push(`${url} -> 校验清单体积异常`);
+          continue;
+        }
+        const parsed = parseSha256Sums(text);
+        if (archiveBaseName && parsed.entries.has(archiveBaseName)) {
+          return parsed.entries.get(archiveBaseName);
+        }
+        if (parsed.singleHash) {
+          return parsed.singleHash;
+        }
+        throw new Error(`校验清单 (${url}) 中未找到有效的 SHA-256 摘要`);
+      } catch (err) {
+        if (/校验清单/.test(err?.message || '')) throw err;
+        errors.push(`${url} -> ${err?.name === 'AbortError' ? '超时' : (err?.message || String(err))}`);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (requireChecksum) {
+      throw new Error(`无法获取官方 SHA-256 校验清单：${errors[0] || '网络不可达'}`);
+    }
+    return '';
+  }
+
   async function executeApplyUpdate(applyOpts = {}) {
     if (isGitRepo && !options.allowGitRepo) {
       const msg = '当前处于 Git 开发源码仓库，为保护未提交代码已拦截覆盖安装；请使用 git pull 更新。';
@@ -640,9 +763,36 @@ function createSelfUpdaterService(options = {}) {
       }
 
       emit({ state: 'downloading', message: `正在下载 v${targetVersion} 更新包…`, lastError: '' });
-      await downloadArchiveWithFallback(candidates, archivePath);
+      const dlRes = await downloadArchiveWithFallback(candidates, archivePath);
 
-      emit({ state: 'verifying', message: `正在校验 v${targetVersion} 压缩包与完整性…` });
+      const requireChecksum = Boolean(applyOpts.requireChecksum ?? options.requireChecksum);
+      let expectedSha256 = normalizeSha256Hex(applyOpts.expectedSha256 ?? options.expectedSha256);
+      if (!expectedSha256) {
+        const checksumCandidates = Array.isArray(applyOpts.checksumCandidates)
+          ? applyOpts.checksumCandidates
+          : (Array.isArray(applyOpts.archiveCandidates) || applyOpts.checksumCandidates === false
+            ? []
+            : buildReleaseChecksumCandidates(FIXED_REPO_SLUG, targetVersion));
+        if (checksumCandidates.length > 0) {
+          expectedSha256 = await fetchExpectedSha256(checksumCandidates, dlRes.url, requireChecksum);
+        } else if (requireChecksum) {
+          throw new Error('缺少官方 SHA-256 校验摘要，已拒绝安装未校验更新包');
+        }
+      }
+
+      let checksumVerified = false;
+      let archiveSha256 = '';
+      if (expectedSha256) {
+        emit({ state: 'verifying', message: `正在校验 v${targetVersion} SHA-256 数字摘要与完整性…` });
+        const sumCheck = await verifyFileSha256(archivePath, expectedSha256);
+        archiveSha256 = sumCheck.actual;
+        if (!sumCheck.ok) {
+          throw new Error(`安全拦截：更新包 SHA-256 校验不匹配（预期 ${sumCheck.expected.slice(0, 12)}…，实际 ${sumCheck.actual.slice(0, 12)}…）`);
+        }
+        checksumVerified = true;
+      } else {
+        emit({ state: 'verifying', message: `正在校验 v${targetVersion} 压缩包与完整性…` });
+      }
       const extractFn = typeof applyOpts.extractFn === 'function'
         ? applyOpts.extractFn
         : (typeof options.extractFn === 'function' ? options.extractFn : defaultExtractTarGz);
@@ -673,6 +823,8 @@ function createSelfUpdaterService(options = {}) {
       return {
         ok: true,
         updated: true,
+        checksumVerified,
+        ...(archiveSha256 ? { sha256: archiveSha256 } : {}),
         fromVersion: currentVersion,
         toVersion: verified.version,
         updatedFiles: syncRes.updatedFiles,
@@ -718,6 +870,9 @@ module.exports = {
   compareSemver,
   buildReleaseMetadataCandidates,
   buildReleaseArchiveCandidates,
+  buildReleaseChecksumCandidates,
+  parseSha256Sums,
+  verifyFileSha256,
   assertNoSymlinks,
   assertSafeArchiveEntries,
   verifyExtractedAppTree,

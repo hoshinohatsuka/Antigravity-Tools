@@ -1060,8 +1060,6 @@ function createCatWidgetService(options = {}) {
     setParkourMode: (on) => {
       parkourEnabled = Boolean(on);
       clearInterval(parkourTimer);
-    clearInterval(cursorProximityTimer);
-    cursorProximityTimer = null;
       parkourTimer = null;
       if (!parkourEnabled) {
         if (savedPreDodgeBounds && win && !win.isDestroyed()) {

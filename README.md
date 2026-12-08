@@ -2,7 +2,7 @@
 
 > **让你的Antigravity炫彩起来吧！**
 
-**改造你的 Antigravity** —— 一站式 Antigravity 零侵入工作台深度定制套件：提供 **⚡ 专注工程模式（Claude Code Desktop 预设、Gemini 元素周期表模型选择器、全链路 Fork v2 分支树 + Worktree、`Alt+K` 命令面板、工程状态细条、隔离索引轮次 Git 检查点）** 与 **✦ 星梦二次元模式** 双轨一键切换，覆盖多格式动图/视频流式壁纸（工作区壁纸全透 + 0% 不透明度零模糊）、15 套深浅 UI 配色、BetterGravity 增强菜单、全局美学字体、Settings 四语实时翻译、输入框 Google 四色流光与垂直拖动、离线 WebGL2 Horizon Orb、本地定时提示词调度器、零 Python 上下文监控、双桌宠同屏中枢与 **🌌 次元实验室**。
+**改造你的 Antigravity** —— 一站式 Antigravity 零侵入工作台深度定制套件：提供 **⚡ 专注工程模式（Claude Code Desktop 预设、Gemini 元素周期表模型选择器、全链路 Fork v2 分支树 + Worktree、`Alt+K` 命令面板、工程状态细条、隔离索引轮次 Git 检查点）** 与 **✦ 星梦二次元模式** 双轨一键切换，覆盖多格式动图/视频流式壁纸（工作区壁纸全透 + 0% 不透明度零模糊）、20 套深浅 UI 配色、BetterGravity 增强菜单、全局美学字体、Settings 四语实时翻译、输入框 Google 四色流光与垂直拖动、离线 WebGL2 Horizon Orb、本地定时提示词调度器、零 Python 上下文监控、双桌宠同屏中枢与 **🌌 次元实验室**。
 
 **单主程序（`AntigravityTools.exe`）、单系统托盘总控菜单、单文件一体化安装器（`Antigravity-Tools-Setup-0.7.3-x64.exe`），全程默认零修改 `app.asar`、零破除宿主 CSP。非 Google 官方产品。**
 
@@ -14,7 +14,7 @@
 <p align="center"><em>Antigravity 真实工作区效果：壁纸全透清晰呈现，AI 回复卡片采用温和磨砂玻璃，底部输入框环绕 Google 四色流光光晕，星语猫娘与哈基米双宠同屏伴跑并实时显示上下文进度与生成速率</em></p>
 
 <p align="center"><img src="docs/images/showcase-hub-ui-colors.jpg" width="900" alt="Antigravity-tools 13 舱室主控台、UI 配色与实时工作台预览"></p>
-<p align="center"><em>13 舱室一体化主控中枢：⚡ 工程 (Pro) / ✦ 二次元 (Dream) 双轨模式、15 套深浅自动跟随配色、低至 0% 不透明度零模糊的组件调节以及右侧实时工作台预览</em></p>
+<p align="center"><em>13 舱室一体化主控中枢：⚡ 工程 (Pro) / ✦ 二次元 (Dream) 双轨模式、20 套深浅自动跟随配色、低至 0% 不透明度零模糊的组件调节以及右侧实时工作台预览</em></p>
 
 <p align="center"><img src="docs/images/showcase-settings-i18n.jpg" width="900" alt="Antigravity Settings 全设置页与说明注释四语实时汉化"></p>
 <p align="center"><em>Antigravity 原生 Settings 深度汉化：完整覆盖通用、应用程序、外观、快捷键、模型配额、浏览器与说明注释，同时严格保留 Antigravity / Turbo / 模型名等专有名词</em></p>
@@ -30,12 +30,12 @@
    - **隔离 Git 检查点与快速命令面板**：基于临时索引 `GIT_INDEX_FILE` + `refs/agy-checkpoints/*` 实现零污染轮次 Git 检查点引擎，支持 Diff 对比与回滚前自动备份；宿主输入框上方嵌入轻量化工程状态细条（Git 分支/脏文件 + Context 占比 + 一键 Fork/`/compact`/快照/`⌘K`），并支持 `Alt+K` / `Ctrl+Shift+K` 呼出快速命令面板。
 3. **🚀 第一性原理深度性能优化、APNG→WebP 瘦身、固实 LZMA2 安装包与模块化（v0.7.3）**
    - **宿主 DOM 增量扫描引擎 (`hostScanMode`)**：将 `Antigravity-Dream-Skin/src/host/theme.cjs` 全量遍历重构为基于变更回合根节点的增量 `scan()` 与 epoch 失活负向缓存（提供 `"incremental" | "full"` 回退开关与 30s 周期校对）；15k DOM 节点流式基准测试中，`getBoundingClientRect` 从 `36,030` 次降至 `26` 次、`getComputedStyle` 从 `36,015` 次降至 `11` 次、最大主线程长任务从 `87 ms` 降至 `0 ms`。
-   - **双桌宠待机 GPU / 渲染降载与 CDP 去放大**：为星语猫娘引入 Win32 鼠标穿透热区邻近守卫、`data-paused="true"` 首帧静态画布替换与 `2 fps` 待机降频；为哈基米透明层引入 IPC 去重、全屏芯片低功耗样式与 `480 ms` 闲置帧步进调度，双桌宠同屏待机 `gpu-process` CPU 从 `74.15%` 降至 `2.81%`。同时拆分 `pwCtx` 轻量增量更新使 5 轮 CDP 流量由 `1,682,955 B` 降至 `8,755 B`，补齐 12 个宿主运行时零泄漏销毁并支持可选 `destroyHubOnTrayClose` 延时释放。
-   - **APNG→Animated WebP 与 7zr.exe LZMA2 安装包瘦身**：50 个动态 APNG 立绘全面转换为高画质 Animated WebP（`Q92`，Alpha `99.0 dB` 无损）并逐格视觉签字，立绘体积由 `69.88 MB` 降至 `18.39 MB`（`-51.49 MB`）；安装包剔除 52 个冗余 Electron 语言包与重复哈基米目录并接入 `7zr.exe` 固实 LZMA2 压缩，单文件安装包由 `285.27 MB` 降至 `165.43 MB`。同步将 `src-hub` 拆分为 4 个高内聚领域模块并扩充至 `238` 项核心单元测试。
+   - **双桌宠待机 GPU / 渲染降载与 CDP 去放大**：为星语猫娘引入 Win32 鼠标穿透热区邻近守卫、`data-paused="true"` 首帧静态画布替换与 `2 fps` 待机降频；为哈基米透明层引入 IPC 去重、全屏芯片低功耗样式与 `480 ms` 闲置帧步进调度，双桌宠同屏待机 `gpu-process` CPU 从 `74.15%` 降至 `2.81%`。同时拆分 `pwCtx` 轻量增量更新使 5 轮 CDP 流量由 `1,682,955 B` 降至 `8,755 B`，补齐 12 个宿主运行时零泄漏销毁并支持可选 `destroyHubOnTrayClose`（`hub.json` 高级配置，默认 `false`）延时释放。
+   - **APNG→Animated WebP 与 7zr.exe LZMA2 安装包瘦身**：50 个动态 APNG 立绘全面转换为高画质 Animated WebP（`Q92`，Alpha `99.0 dB` 无损）并逐格视觉签字，立绘体积由 `69.88 MB` 降至 `18.39 MB`（`-51.49 MB`）；安装包剔除 52 个冗余 Electron 语言包与重复哈基米目录并接入 `7zr.exe` 固实 LZMA2 压缩，单文件安装包由 `285.27 MB` 降至 `165.43 MB`。同步将 `src-hub` 拆分为 4 个高内聚领域模块并扩充至 `246` 项核心单元测试。
 4. **🧩 17 槽位开放控件商店、5 角色伴侣台、全屏自由拖动与离线 Horizon Orb（v0.6.0 ~ v0.7.2）**
    - 集成 **17 槽位开放控件商店**与零依赖 Stdio JSON-RPC **`Theme Studio MCP`** 服务端（11 个自然语言调色与控件工具），支持社区便携主题双前缀口令（`AGY1:`/`GHIVE1:`、`AGYW1:`/`GWIDGET1:`）热重载。
    - 宿主内 **5 角色伴侣台** 贴合状态条/输入框上方横向展示并联动 `[role="dialog"]` / 原生下拉菜单自动退让防遮挡；支持按住输入框工具栏空白区上下平滑拖动及与底部流光联动（完整保留 `Local Permissions`、语音输入与发送按钮点击）；星语猫娘引入 `artShiftY` 与气泡自动上下翻转 (`bubbleBelow`) 解除顶部隐形限制、直拖屏幕上边缘；支持 `hostProfiles[hostKey]` 同宿主完整记忆持久化。
-   - 内置完全离线零密钥运行的 WebGL2 **Horizon Orb** 与五度弦音频合成器（可选本地 BYOK 语音）、助手消息内联表情贴纸、72 条角色语音与 63 条 `NEKO_PATTERN_REPL` 猫娘语正则转换。
+   - 内置完全离线零密钥运行的 WebGL2 **Horizon Orb** 与五度弦音频合成器（可选本地 BYOK 语音）、助手消息内联表情贴纸、72 条角色语音与 67 条 `NEKO_PATTERN_REPL` 猫娘语正则转换。
 5. **📱 默认关闭零监听的手机互联桥 & 本地 Cron 定时调度器（v0.6.0）**
    - `28016` 端口与 **4 项移动端远程能力全部默认关闭（Zero Port Listening）**：按需开启后支持只读镜像、双向聊天与 15MB 上传及 SSE 推送、远程预设 / `AGENTS.md` 乐观锁同步、以及带 SSH 公钥 SHA-256 指纹弹窗核验与指数退避重连的 `ssh -R` 反向隧道；同时内置基于 `~/.antigravity-tools/scheduled-tasks.json` 的 5 字段 Cron 定时提示词调度器（宿主断连自动暂停）。
 6. **🔍 Settings 全设置页汉化、工作区壁纸全透 & CDP 安全追加覆盖（v0.5.6+ 持续完善）**
@@ -53,8 +53,8 @@
 - **全格式本地导入与文件夹轮播**：支持 `PNG / JPG / JPEG / WebP / GIF / AVIF`（≤ 50 MB）与 `MP4 / WebM / MOV / M4V`（≤ 500 MB），通过文件头魔数校验，缺损自动跳过回退。
 - **本机 HTTP 206 流式播放 + CSP 分块兜底**：内置仅绑定 `127.0.0.1` 的 `LoopbackMediaServer`（256 位随机鉴权 Token + Range 分段流），支持视频播完切换与定时轮换、音量调节、窗口隐藏自动暂停省电。
 
-### 3. 15 套深浅双色预设 + 便携 `.css` 热重载主题 + Willow 精修
-- **15 套精选深浅双色板**：除星梦蓝紫、赛博霓虹青、樱花云雾粉、森灵翡翠绿外，内置**玫瑰 `#9f6172`、琥珀 `#f0a050`、浅蓝色 `#87CEEB`、桃色 `#FFCBA4`、卡其色 `#C3B091`、焦糖色 `#C68E17`、咖啡色 `#4E312D`、草绿色 `#7CFC00`、蓝晶色 `#7FFFD4`、天蓝色 `#A0D8EF`、薰衣草色 `#B57EDC`**，同步覆盖宿主 **23 个原生 `:root` Token**，并在切换 Dark / Light 时无延迟跟随、关闭 100% 无损恢复原优先级。
+### 3. 20 套深浅双色预设 + 便携 `.css` 热重载主题 + Willow 精修
+- **20 套精选深浅双色板**：除星梦蓝紫、赛博霓虹青、樱花云雾粉、森灵翡翠绿外，内置**玫瑰 `#9f6172`、琥珀 `#f0a050`、浅蓝色 `#87CEEB`、桃色 `#FFCBA4`、卡其色 `#C3B091`、焦糖色 `#C68E17`、咖啡色 `#4E312D`、草绿色 `#7CFC00`、蓝晶色 `#7FFFD4`、天蓝色 `#A0D8EF`、薰衣草色 `#B57EDC`，以及樱雪奶霜 `#f9c6d8`、薄荷奶猫 `#98e6cc`、晴空琉璃 `#7dd3fc`、晚霞桃雾 `#fda4af`、星月流金 `#fbbf24`**，同步覆盖宿主 **23 个原生 `:root` Token**，并在切换 Dark / Light 时无延迟跟随、关闭 100% 无损恢复原优先级。
 - **便携 `.css` / 文件夹主题引擎（热重载）**：内置 MIT 协议的 `Catppuccin Turbo` 与 `Midnight`，支持拖入 `.css` 或导入含本地 `@import` 与内联资源的主题文件夹，磁盘保存自动实时热重载（纯离线安全，自动剥离远程外链）。
 - **Willow 工作台细节精修 & 零 `:has()` 极速流式性能**：支持自定义对话阅读区最大宽度（`640px–1800px`）、窗口顶部 2px 主题流光线、细腻窄滚动条与选中高亮；重构 DOM 扫描为「先只读测量、后批量写入」并彻底清零 `:has()` 选择器，流式输出丝滑零掉帧。
 
@@ -113,7 +113,7 @@ npm start
 
 ### 常用开发命令
 ```powershell
-npm test                   # 运行全部 238 项核心单元测试
+npm test                   # 运行全部 246 项核心单元测试
 npm run build:icons        # 基于 assets/brand/antigravity-tools-source.jpg 重建多帧 .ico 图标
 npm run build:installers   # 基于 7zr.exe 固实 LZMA2 构建安装包 dist/installers/Antigravity-Tools-Setup-0.7.3-x64.exe
 npm run verify:installers  # 无头隔离沙箱实机校验（安装/启动 13 舱室主控台/切换预览/哈基米端口/卸载）
@@ -146,7 +146,7 @@ npm run install:hachimi-plugin # 单独同步 /hachimi 插件到 ~/.gemini/confi
 src-hub/                   Antigravity-tools 13 舱室主控台（含 Pro/Dream 双轨与领域模块化内核）、单托盘服务与工作台预览
 src-labs/                  次元实验室独立沙盘（像素事务所 RTS 悬浮沙盘、3D 代码星系悬浮窗、双宠抛球层）
 Antigravity-Cat-Widget/    星语猫娘桌宠、陪伴状态秒表、光环/微缩家具挂件层、配额倒计时与多日账本
-Antigravity-Dream-Skin/    流式动图/视频壁纸、15 套配色、.css 主题热重载、全局字体、设置页全量四语翻译、输入框谷歌彩色光晕与 GPU 护眼结界
+Antigravity-Dream-Skin/    流式动图/视频壁纸、20 套配色、.css 主题热重载、全局字体、设置页全量四语翻译、输入框谷歌彩色光晕与 GPU 护眼结界
 Antigravity-Hachimi-Pet/   哈基米物理骨骼桌宠、Electron/WebView2 桥接壳与 /hachimi 插件包
 shared/                    零 Python 上下文监控、事件总线、星尘扭蛋 RPG、0-Token 仓库扫描与协议常量
 assets/                    品牌多帧图标、四款内置 SIL OFL 字体与内置 MIT Three.js 离线库

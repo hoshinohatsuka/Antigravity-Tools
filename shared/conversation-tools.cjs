@@ -516,6 +516,7 @@ function resolveGitRepoRoot(repoDir) {
     const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
       cwd: dir,
       encoding: "utf8",
+      shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
@@ -534,6 +535,7 @@ function createGitWorktreeForFork(opts = {}) {
     execFileSync("git", ["rev-parse", "--verify", "HEAD"], {
       cwd: repoRoot,
       encoding: "utf8",
+      shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -569,6 +571,7 @@ function createGitWorktreeForFork(opts = {}) {
     execFileSync("git", ["worktree", "add", "-b", branchName, targetPath, "HEAD"], {
       cwd: repoRoot,
       encoding: "utf8",
+      shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -590,6 +593,7 @@ function removeGitWorktree(opts = {}) {
       execFileSync("git", ["worktree", "remove", "--force", wtPath], {
         cwd: repoRoot,
         encoding: "utf8",
+        shell: false,
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -597,6 +601,7 @@ function removeGitWorktree(opts = {}) {
     execFileSync("git", ["worktree", "prune"], {
       cwd: repoRoot,
       encoding: "utf8",
+      shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -605,6 +610,7 @@ function removeGitWorktree(opts = {}) {
         execFileSync("git", ["branch", "-D", branch], {
           cwd: repoRoot,
           encoding: "utf8",
+          shell: false,
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
         });

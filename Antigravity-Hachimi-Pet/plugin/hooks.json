@@ -22,7 +22,7 @@
           {
             "type": "command",
             "command": "node ./scripts/hook-forwarder.mjs PreToolUse",
-            "timeout": 5
+            "timeout": 92
           }
         ]
       }

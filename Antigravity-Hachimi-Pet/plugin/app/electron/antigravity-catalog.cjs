@@ -4,6 +4,18 @@ const os = require('node:os');
 const { execFile } = require('node:child_process');
 const { cleanUserContent } = require('./transcript-watcher.cjs');
 
+let _nodeSqlite;
+function getNodeSqlite() {
+  if (_nodeSqlite !== undefined) return _nodeSqlite;
+  try {
+    const mod = require('node:sqlite');
+    _nodeSqlite = mod && typeof mod.DatabaseSync === 'function' ? mod : null;
+  } catch {
+    _nodeSqlite = null;
+  }
+  return _nodeSqlite;
+}
+
 const HOME = os.homedir();
 const PROJECTS_DIR = path.join(HOME, '.gemini', 'config', 'projects');
 const ANNOTATIONS_DIR = path.join(HOME, '.gemini', 'antigravity', 'annotations');
@@ -164,23 +176,56 @@ function readProjectsMap() {
 let cachedSummariesSig = '';
 let cachedSummariesRows = null;
 
-function querySummariesDb() {
+function querySummariesDb(dbPath = SUMMARIES_DB) {
   return new Promise((resolve) => {
-    if (!fs.existsSync(SUMMARIES_DB)) {
+    if (!dbPath || !fs.existsSync(dbPath)) {
       resolve([]);
       return;
     }
     let nextSig = '';
     try {
-      const st = fs.statSync(SUMMARIES_DB);
-      const walPath = `${SUMMARIES_DB}-wal`;
+      const st = fs.statSync(dbPath);
+      const walPath = `${dbPath}-wal`;
       const walSt = fs.existsSync(walPath) ? fs.statSync(walPath) : null;
-      nextSig = `${st.mtimeMs}:${st.size}:${walSt?.mtimeMs || 0}:${walSt?.size || 0}`;
+      nextSig = `${dbPath}:${st.mtimeMs}:${st.size}:${walSt?.mtimeMs || 0}:${walSt?.size || 0}`;
       if (nextSig === cachedSummariesSig && cachedSummariesRows) {
         resolve(cachedSummariesRows);
         return;
       }
     } catch { /* ignore */ }
+
+    const sqlite = getNodeSqlite();
+    if (sqlite) {
+      let db = null;
+      try {
+        db = new sqlite.DatabaseSync(dbPath, { readOnly: true, timeout: 1500 });
+        const rows = db
+          .prepare('SELECT conversation_id, title, project_id, workspace_uris, source, status, last_user_input_time, last_modified_time, parent_conversation_id, nesting_depth, agent_name FROM conversation_summaries ORDER BY last_modified_time DESC')
+          .all()
+          .map((r) => [
+            r.conversation_id,
+            r.title,
+            r.project_id,
+            r.workspace_uris,
+            r.source,
+            r.status,
+            r.last_user_input_time,
+            r.last_modified_time,
+            r.parent_conversation_id,
+            r.nesting_depth,
+            r.agent_name,
+          ]);
+        if (nextSig) cachedSummariesSig = nextSig;
+        cachedSummariesRows = rows;
+        resolve(rows);
+        return;
+      } catch {
+        // Fallback to Python sqlite3 if node:sqlite cannot read WAL/schema
+      } finally {
+        try { db?.close(); } catch { /* ignore */ }
+      }
+    }
+
     const pyScript = [
       'import sqlite3, json, sys',
       'conn = sqlite3.connect("file:" + sys.argv[1].replace("\\\\", "/") + "?mode=ro", uri=True)',
@@ -196,7 +241,7 @@ function querySummariesDb() {
       }
       execFile(
         pyCandidates[idx],
-        ['-c', pyScript, SUMMARIES_DB],
+        ['-c', pyScript, dbPath],
         { windowsHide: true, timeout: 10000, maxBuffer: 32 * 1024 * 1024 },
         (err, stdout) => {
           if (err || !stdout) {
@@ -446,6 +491,7 @@ function isTranscriptLikelySubagent(transcriptPath) {
 module.exports = {
   ANNOTATIONS_DIR,
   loadAntigravityCatalog,
+  querySummariesDb,
   parseAnnotationPbtxt,
   readSingleAnnotation,
   isTranscriptLikelySubagent,

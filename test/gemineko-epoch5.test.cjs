@@ -116,6 +116,12 @@ test('G-014 mobile-bridge auth, 5-failure lockout, SSE revocation, file blocklis
   let mgr = null;
   const bridge = createMobileBridge({
     skinSettings: fakeSkin,
+    capabilities: {
+      mobileSyncReadOnly: true,
+      mobileBidirectionalChat: false,
+      mobileRemoteControl: false,
+      mobileReverseTunnel: false,
+    },
     getPort: () => mgr?.getEffectiveBridgePort?.() || 0,
     isLanBound: () => mgr?.isEffectiveLanBound?.() || false,
     assetsDir: path.join(ROOT, 'Antigravity-Dream-Skin', 'assets', 'gemineko-hive'),
@@ -322,6 +328,7 @@ test('G-014 FIFO fileHashCache cap at max entries & ACP/path helper invariants',
   let dynamicCode = '';
   const bridge = createMobileBridge({
     assetsDir,
+    capabilities: { mobileSyncReadOnly: true },
     maxFileHashCacheEntries: 4,
     readJsonBody: async () => ({ code: dynamicCode }),
   });

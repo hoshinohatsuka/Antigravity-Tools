@@ -19,7 +19,7 @@ class Cdp{
   this.socket.on("message",raw=>{try{const m=JSON.parse(raw);if(m.id){const p=this.pending.get(m.id);if(p){this.pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(new Error(m.error.message)):p.resolve(m.result);}}else if(m.method&&this.onEvent){try{this.onEvent(m.method,m.params||{});}catch{}}}catch{}});
   this.socket.on("error",()=>{});this.socket.on("close",()=>{this.closed=true;for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(new Error("宿主已断开"));}this.pending.clear();});
  }
- async send(method,params={}){await this.ready;if(this.closed)throw new Error("宿主已断开");return new Promise((resolve,reject)=>{const id=++this.id,timer=setTimeout(()=>{this.pending.delete(id);reject(new Error("宿主操作超时"));},7000);this.pending.set(id,{resolve,reject,timer});this.socket.send(JSON.stringify({id,method,params}));});}
+ async send(method,params={}){await this.ready;if(this.closed)throw new Error("宿主已断开");return new Promise((resolve,reject)=>{const id=++this.id,timer=setTimeout(()=>{this.pending.delete(id);reject(new Error("宿主操作超时"));},7000);timer.unref?.();this.pending.set(id,{resolve,reject,timer});this.socket.send(JSON.stringify({id,method,params}));});}
  async evaluate(expression){const out=await this.send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(out.exceptionDetails)throw new Error(out.exceptionDetails.exception?.description||out.exceptionDetails.text||"宿主执行失败");return out.result?.value;}
  close(){this.closed=true;this.socket.close();}
 }

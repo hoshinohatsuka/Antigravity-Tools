@@ -1834,7 +1834,7 @@
       const nextCompact = !Boolean(state?.hub?.navCompact);
       const next = await api.saveHubPrefs({ navCompact: nextCompact });
       applyState(next);
-      toast(nextCompact ? '已收起次要菜单（精简高频视图）' : '已展开全部 11 项功能菜单');
+      toast(nextCompact ? '已收起次要菜单（精简高频视图）' : '已展开全部 13 项功能菜单');
     };
   }
   $('quick-skin').onchange = (e) => handleMasterSkinToggle(e.target.checked);

@@ -1005,7 +1005,7 @@ function createBridgeServer({ port = DEFAULT_PORT, suiteConfigPath, onShowPanel,
         subagentTracker.handleLiveToolCall(rawCid, toolName, args);
         if (toolName === 'run_command') {
           const cmd = String(args.CommandLine || '').trim();
-          const shouldIntercept = settings.interceptAllCommands || (settings.interceptRiskyOnly && RISKY_CMD_REGEX.test(cmd));
+          const shouldIntercept = Boolean(settings.safetyGateEnabled) && (settings.interceptAllCommands || (settings.interceptRiskyOnly && RISKY_CMD_REGEX.test(cmd)));
           if (shouldIntercept && wss.clients.size > 0) {
             return await requestPetApproval(rawCid, toolName, cmd, args.toolSummary || '');
           }
@@ -1082,7 +1082,7 @@ function createBridgeServer({ port = DEFAULT_PORT, suiteConfigPath, onShowPanel,
         // Check if this tool call should trigger interactive approval on the desktop pet
         if (toolName === 'run_command') {
           const cmd = String(args.CommandLine || '').trim();
-          const shouldIntercept = settings.interceptAllCommands || (settings.interceptRiskyOnly && RISKY_CMD_REGEX.test(cmd));
+          const shouldIntercept = Boolean(settings.safetyGateEnabled) && (settings.interceptAllCommands || (settings.interceptRiskyOnly && RISKY_CMD_REGEX.test(cmd)));
           if (shouldIntercept && wss.clients.size > 0) {
             return await requestPetApproval(s.conversationId, toolName, cmd, args.toolSummary || '');
           }

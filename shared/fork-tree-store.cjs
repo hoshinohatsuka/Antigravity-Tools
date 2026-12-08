@@ -18,6 +18,7 @@ function runGitReadOnly(cwd, args) {
   return execFileSync("git", args, {
     cwd,
     encoding: "utf8",
+    shell: false,
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
   });

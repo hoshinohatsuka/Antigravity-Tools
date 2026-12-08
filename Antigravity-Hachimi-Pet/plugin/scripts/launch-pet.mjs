@@ -265,17 +265,19 @@ export async function launchPet(options = {}) {
     // because WMI-spawned processes do not inherit caller env vars (such as `ELECTRON_RUN_AS_NODE=1`).
     try {
       const esc = (s) => String(s).replace(/'/g, "''");
-      const argStr = runtimeArgs.map((a) => `"${esc(a)}"`).join(' ');
+      const winArg = (s) => `"${String(s).replace(/"/g, '\\"')}"`;
+      const cmdLine = [winArg(runtimeBin), ...runtimeArgs.map(winArg)].join(' ');
       const spProps = useWebView2
         ? '@{ ShowWindow = [uint16]0; EnvironmentVariables = $envVars }'
         : '@{ EnvironmentVariables = $envVars }';
-      const psCmd = [
+      const psScript = [
         `$envVars = [string[]]@(Get-ChildItem Env: | Where-Object { $_.Name -and -not $_.Name.StartsWith('=') } | ForEach-Object { "$($_.Name)=$($_.Value)" })`,
         `$sp = New-CimInstance -ClassName Win32_ProcessStartup -Property ${spProps} -ClientOnly`,
-        `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '"${esc(runtimeBin)}" ${argStr}'; CurrentDirectory = '${esc(runtimeCwd)}'; ProcessStartupInformation = $sp }`,
+        `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${esc(cmdLine)}'; CurrentDirectory = '${esc(runtimeCwd)}'; ProcessStartupInformation = $sp }`,
         `if ($r.ReturnValue -eq 0) { $r.ProcessId }`,
       ].join('; ');
-      const out = execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psCmd], {
+      const encodedCmd = Buffer.from(psScript, 'utf16le').toString('base64');
+      const out = execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedCmd], {
         encoding: 'utf8',
         env: childEnv,
         windowsHide: true,

@@ -726,7 +726,8 @@ function buildHostHorizonOrbRuntimeSource() {
         dragging = true; moved = false; sx = e.clientX; sy = e.clientY;
         const r = root.getBoundingClientRect(); bx = r.left; by = r.top;
       });
-      window.addEventListener("pointermove", (e) => {
+      detachWindowDragListeners();
+      pointerMoveHandler = (e) => {
         if (!dragging) return;
         const dx = e.clientX - sx, dy = e.clientY - sy;
         if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
@@ -738,8 +739,10 @@ function buildHostHorizonOrbRuntimeSource() {
           root.style.right = "auto";
           root.style.bottom = "auto";
         }
-      });
-      window.addEventListener("pointerup", () => { dragging = false; });
+      };
+      pointerUpHandler = () => { dragging = false; };
+      window.addEventListener("pointermove", pointerMoveHandler);
+      window.addEventListener("pointerup", pointerUpHandler);
       btn.addEventListener("click", () => {
         if (moved) return;
         popoverOpen = !popoverOpen;
@@ -755,6 +758,19 @@ function buildHostHorizonOrbRuntimeSource() {
     renderFrame();
   }
 
+  let pointerMoveHandler = null;
+  let pointerUpHandler = null;
+  function detachWindowDragListeners() {
+    if (pointerMoveHandler) {
+      window.removeEventListener("pointermove", pointerMoveHandler);
+      pointerMoveHandler = null;
+    }
+    if (pointerUpHandler) {
+      window.removeEventListener("pointerup", pointerUpHandler);
+      pointerUpHandler = null;
+    }
+  }
+
   function update(nextOpts) {
     if (stopped) return;
     if (nextOpts && typeof nextOpts === "object") {
@@ -763,6 +779,7 @@ function buildHostHorizonOrbRuntimeSource() {
     const root = document.getElementById(ROOT_ID);
     if (!cfg.enabled) {
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      detachWindowDragListeners();
       if (root) root.remove();
       return;
     }
@@ -777,6 +794,7 @@ function buildHostHorizonOrbRuntimeSource() {
   function destroy() {
     stopped = true;
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    detachWindowDragListeners();
     if (audioCtx && typeof audioCtx.close === "function") {
       try { audioCtx.close(); } catch {}
     }

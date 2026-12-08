@@ -64,7 +64,8 @@ function postHook(ev, rawBody) {
     req.on('socket', (socket) => {
       socket.on('connect', () => {
         clearTimeout(connectTimer);
-        req.setTimeout(3500, () => {
+        const responseTimeoutMs = ev === 'PreToolUse' ? 90000 : 3500;
+        req.setTimeout(responseTimeoutMs, () => {
           req.destroy();
           finish(fallbackResponse(ev));
         });

@@ -212,7 +212,7 @@ function createHachimiPetService(options = {}) {
         try {
           mainWin.webContents.insertCSS(
             '.dot-thinking,.dot-working,.dot-cmd,.dot-warn,.sub-status-dot{animation-timing-function:steps(3,end)!important}' +
-            '.status-pill,.telemetry-chip,.thinking-strip,.dynamic-thinking-island{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
+            '.status-pill,.telemetry-chip,.thinking-strip,.dynamic-thinking-island,.subagent-hud-pill,.mini-command-bar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
             '.status-pill,.telemetry-chip,.speech-cloud,.dynamic-speech-cloud,.thinking-strip{contain:layout style}'
           ).catch(() => {});
           mainWin.webContents.executeJavaScript(`(()=>{

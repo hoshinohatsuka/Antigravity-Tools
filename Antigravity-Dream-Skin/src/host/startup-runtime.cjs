@@ -170,6 +170,7 @@ function buildHostStartupRuntimeSource() {
   let hasVideo = Boolean(initObj.startupVideoReady);
   let stopped = false;
   let activeRun = null;
+  const transientTimers = new Set();
 
   const wavefront = computeBfsWavefront(
     CONSTELLATION_MAP?.stars || [],
@@ -397,7 +398,11 @@ function buildHostStartupRuntimeSource() {
       ring.style.top = Math.round(by) + 'px';
       ring.style.animationDelay = (i * 120) + 'ms';
       document.body.appendChild(ring);
-      setTimeout(() => { if (ring.isConnected) ring.remove(); }, 950);
+      const t = setTimeout(() => {
+        transientTimers.delete(t);
+        if (ring.isConnected) ring.remove();
+      }, 950);
+      transientTimers.add(t);
     }
   }
 
@@ -761,6 +766,8 @@ function buildHostStartupRuntimeSource() {
   function destroy() {
     stopped = true;
     clearActiveRun();
+    for (const tid of transientTimers) clearTimeout(tid);
+    transientTimers.clear();
     document.querySelectorAll('[data-agy-st-own="1"], #' + STYLE_ID).forEach((el) => el.remove?.());
     try { delete window[KEY]; } catch { window[KEY] = undefined; }
     return { destroyed: true };

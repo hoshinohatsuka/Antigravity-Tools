@@ -261,8 +261,8 @@
   }
 
   function renderFrame() {
+    const now = Date.now();
     if (!document.hidden) {
-      const now = Date.now();
       stepSimulation(now);
 
       if (state?.expanded) {
@@ -321,7 +321,18 @@
         });
       }
     }
-    requestAnimationFrame(renderFrame);
+    const isMoving = state?.expanded && (
+      Boolean(dragSelect) ||
+      particles.length > 0 ||
+      buildings.some((b) => b.burningUntil > now || b.workingUntil > now) ||
+      AGENTS.some((a) => Math.hypot(a.tx - a.x, a.ty - a.y) > 1.8)
+    );
+    if (!document.hidden && isMoving) {
+      requestAnimationFrame(renderFrame);
+    } else {
+      const delayMs = document.hidden ? 600 : (state?.expanded ? 250 : 120);
+      setTimeout(() => requestAnimationFrame(renderFrame), delayMs);
+    }
   }
 
   function toCanvasCoords(canvas, ev) {

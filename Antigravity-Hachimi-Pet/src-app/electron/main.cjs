@@ -355,7 +355,7 @@ function createOverlayWindow() {
     const rx = pt.x - wb.x;
     const ry = pt.y - wb.y;
 
-    if (rx !== lastX || ry !== lastY || now - lastSentAt > 400) {
+    if (rx !== lastX || ry !== lastY || now - lastSentAt > 15000) {
       lastX = rx;
       lastY = ry;
       lastSentAt = now;
@@ -366,7 +366,8 @@ function createOverlayWindow() {
         locked: clickThroughLocked,
       });
     }
-  }, 33);
+  }, 45);
+  cursorTimer.unref?.();
 
   mainWin.on('closed', () => {
     clearInterval(cursorTimer);

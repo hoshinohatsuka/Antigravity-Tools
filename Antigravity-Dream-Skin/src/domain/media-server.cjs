@@ -150,26 +150,26 @@ function isSubPath(parentReal, childReal) {
 
 const aliasManifestCache = new Map();
 
-function loadAssetAliasManifest(dirReal) {
-  for (const holder of [dirReal, path.dirname(dirReal), path.dirname(path.dirname(dirReal))]) {
-    const manifestPath = path.join(holder, 'asset-aliases.json');
-    try {
-      const st = fs.statSync(manifestPath);
-      if (!st.isFile()) continue;
-      const cached = aliasManifestCache.get(manifestPath);
-      if (cached && cached.mtimeMs === st.mtimeMs) {
-        return { rootDir: holder, aliases: cached.aliases };
-      }
-      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-      const aliases = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-      aliasManifestCache.set(manifestPath, { mtimeMs: st.mtimeMs, aliases });
-      return { rootDir: holder, aliases };
-    } catch {}
+function loadAssetAliasManifest(aliasRootReal) {
+  if (!aliasRootReal) return null;
+  const manifestPath = path.join(aliasRootReal, 'asset-aliases.json');
+  try {
+    const st = fs.statSync(manifestPath);
+    if (!st.isFile()) return null;
+    const cached = aliasManifestCache.get(manifestPath);
+    if (cached && cached.mtimeMs === st.mtimeMs) {
+      return { rootDir: aliasRootReal, aliases: cached.aliases };
+    }
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const aliases = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    aliasManifestCache.set(manifestPath, { mtimeMs: st.mtimeMs, aliases });
+    return { rootDir: aliasRootReal, aliases };
+  } catch {
+    return null;
   }
-  return null;
 }
 
-function resolveContainedAssetPath(baseDir, rawRelPath, mimeMap) {
+function resolveContainedAssetPath(baseDir, rawRelPath, mimeMap, options = {}) {
   if (!baseDir) return null;
   let decoded;
   try {
@@ -195,19 +195,30 @@ function resolveContainedAssetPath(baseDir, rawRelPath, mimeMap) {
     return null;
   }
 
+  let aliasInfo = null;
+  if (options && options.aliasRootDir) {
+    try {
+      const aliasRootReal = fs.realpathSync(path.resolve(options.aliasRootDir));
+      if (rootReal === aliasRootReal || isSubPath(aliasRootReal, rootReal)) {
+        aliasInfo = loadAssetAliasManifest(aliasRootReal);
+      }
+    } catch {
+      aliasInfo = null;
+    }
+  }
+
   const candidateRels = [{ rel: cleanRel, mime }];
   if (ext === '.png' && mimeMap['.webp']) {
     candidateRels.push({ rel: cleanRel.slice(0, -4) + '.webp', mime: mimeMap['.webp'] });
   }
 
-  const aliasInfo = loadAssetAliasManifest(rootReal);
   for (const item of candidateRels) {
     let candidate = path.resolve(rootReal, item.rel);
     if (!isSubPath(rootReal, candidate)) continue;
     if (!fs.existsSync(candidate) && aliasInfo) {
       const relFromAliasRoot = path.relative(aliasInfo.rootDir, candidate).replace(/\\/g, '/');
       const mappedRel = aliasInfo.aliases[relFromAliasRoot];
-      if (typeof mappedRel === 'string' && mappedRel && !mappedRel.includes('..')) {
+      if (typeof mappedRel === 'string' && mappedRel && !mappedRel.includes('..') && !path.isAbsolute(mappedRel)) {
         const mappedAbs = path.resolve(aliasInfo.rootDir, mappedRel);
         if (isSubPath(aliasInfo.rootDir, mappedAbs)) {
           candidate = mappedAbs;
@@ -220,7 +231,7 @@ function resolveContainedAssetPath(baseDir, rawRelPath, mimeMap) {
     } catch {
       continue;
     }
-    const allowedRoot = aliasInfo && isSubPath(aliasInfo.rootDir, rootReal) ? aliasInfo.rootDir : rootReal;
+    const allowedRoot = aliasInfo ? aliasInfo.rootDir : rootReal;
     if (targetReal !== allowedRoot && !isSubPath(allowedRoot, targetReal)) {
       continue;
     }
@@ -232,7 +243,7 @@ function resolveContainedAssetPath(baseDir, rawRelPath, mimeMap) {
 
 class LoopbackMediaServer {
   constructor(options = {}) {
-    this.token = crypto.randomBytes(24).toString('hex');
+    this.token = crypto.randomBytes(32).toString('hex');
     this.entries = new Map();
     this.byPath = new Map();
     this.server = null;
@@ -304,13 +315,14 @@ class LoopbackMediaServer {
     const requestedPack = ALLOWED_SPRITE_PACKS.has(rawPack) ? rawPack : '';
     const rawSkin = String(url?.searchParams?.get('skin') || '').trim().toLowerCase();
 
+    const hiveAliasOpt = this.hiveAssetsDir ? { aliasRootDir: this.hiveAssetsDir } : undefined;
     if (baseSpritesDir && requestedPack && !isEggAsset && !cleanRel.includes('/')) {
       if (requestedPack === 'holo') {
         const holoDir = path.join(baseSpritesDir, 'holo');
         const m = /^(neon|hydrogen|carbon|claude|gpt)(?:-[a-z0-9_-]+)?\.png$/i.exec(fileName);
         const role = m ? m[1].toLowerCase() : 'neon';
-        const hit = resolveContainedAssetPath(holoDir, `${role}.png`, SPRITE_MIMES)
-          || resolveContainedAssetPath(holoDir, 'neon.png', SPRITE_MIMES);
+        const hit = resolveContainedAssetPath(holoDir, `${role}.png`, SPRITE_MIMES, hiveAliasOpt)
+          || resolveContainedAssetPath(holoDir, 'neon.png', SPRITE_MIMES, hiveAliasOpt);
         if (hit) return hit;
       } else if (requestedPack === 'heroic') {
         const heroicDir = path.join(baseSpritesDir, 'heroic');
@@ -322,7 +334,7 @@ class LoopbackMediaServer {
         if (act) candidates.push(`neon-${act}.png`);
         candidates.push('neon-idle.png');
         for (const cand of candidates) {
-          const hit = resolveContainedAssetPath(heroicDir, cand, SPRITE_MIMES);
+          const hit = resolveContainedAssetPath(heroicDir, cand, SPRITE_MIMES, hiveAliasOpt);
           if (hit) return hit;
         }
       }
@@ -346,18 +358,18 @@ class LoopbackMediaServer {
     }
 
     if (baseSpritesDir && !isEggAsset && !cleanRel.includes('/') && ALLOWED_NAMED_SKINS.has(rawSkin)) {
-      const skinHit = resolveContainedAssetPath(path.join(baseSpritesDir, 'skins', rawSkin), fileName, SPRITE_MIMES);
+      const skinHit = resolveContainedAssetPath(path.join(baseSpritesDir, 'skins', rawSkin), fileName, SPRITE_MIMES, hiveAliasOpt);
       if (skinHit) return skinHit;
     }
 
     if (!baseSpritesDir) return null;
-    const direct = resolveContainedAssetPath(baseSpritesDir, cleanRel, SPRITE_MIMES);
+    const direct = resolveContainedAssetPath(baseSpritesDir, cleanRel, SPRITE_MIMES, hiveAliasOpt);
     if (direct) return direct;
 
     // Graceful action fallback (<role>-<action>.png -> <role>-thinking.png) when cleanRel is a safe sprite name
     const roleMatch = /^(neon|hydrogen|carbon|claude|gpt)-[a-z0-9_-]+\.png$/i.exec(cleanRel);
     if (roleMatch) {
-      return resolveContainedAssetPath(baseSpritesDir, `${roleMatch[1].toLowerCase()}-thinking.png`, SPRITE_MIMES);
+      return resolveContainedAssetPath(baseSpritesDir, `${roleMatch[1].toLowerCase()}-thinking.png`, SPRITE_MIMES, hiveAliasOpt);
     }
     return null;
   }
@@ -856,13 +868,14 @@ class LoopbackMediaServer {
         }
         const rawRel = url.pathname.replace(/^\/(?:hive-audio|gemineko-audio)\//, '');
         const audioRoot = this.hiveAssetsDir ? path.join(this.hiveAssetsDir, 'audio') : '';
+        const hiveAliasOpt = this.hiveAssetsDir ? { aliasRootDir: this.hiveAssetsDir } : undefined;
         let resolved = audioRoot
-          ? resolveContainedAssetPath(audioRoot, rawRel, AUDIO_MIMES)
+          ? resolveContainedAssetPath(audioRoot, rawRel, AUDIO_MIMES, hiveAliasOpt)
           : null;
         if (!resolved && audioRoot) {
           const roleMatch = rawRel.match(/^voices\/(?:hydrogen|carbon|claude|gpt)\/([a-z0-9-]+\.mp3)$/i);
           if (roleMatch) {
-            resolved = resolveContainedAssetPath(audioRoot, `voices/neon/${roleMatch[1]}`, AUDIO_MIMES);
+            resolved = resolveContainedAssetPath(audioRoot, `voices/neon/${roleMatch[1]}`, AUDIO_MIMES, hiveAliasOpt);
           }
         }
         if (!resolved) {
@@ -882,8 +895,9 @@ class LoopbackMediaServer {
         }
         const rawRel = url.pathname.replace(/^\/hive-triviews\//, '');
         const triviewRoot = this.hiveAssetsDir ? path.join(this.hiveAssetsDir, 'triviews') : '';
+        const hiveAliasOpt = this.hiveAssetsDir ? { aliasRootDir: this.hiveAssetsDir } : undefined;
         const resolved = triviewRoot
-          ? resolveContainedAssetPath(triviewRoot, rawRel, SPRITE_MIMES)
+          ? resolveContainedAssetPath(triviewRoot, rawRel, SPRITE_MIMES, hiveAliasOpt)
           : null;
         if (!resolved) {
           res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -903,11 +917,12 @@ class LoopbackMediaServer {
         const rawRel = url.pathname.replace(/^\/hive-memes\//, '');
         const localPackDir = path.join(os.homedir(), '.gemini', 'meme-packs', 'gemini-neko');
         const fallbackSpritesDir = this.hiveAssetsDir ? path.join(this.hiveAssetsDir, 'sprites') : '';
+        const hiveAliasOpt = this.hiveAssetsDir ? { aliasRootDir: this.hiveAssetsDir } : undefined;
         let resolved = fs.existsSync(localPackDir)
           ? resolveContainedAssetPath(localPackDir, rawRel, SPRITE_MIMES)
           : null;
         if (!resolved && fallbackSpritesDir) {
-          resolved = resolveContainedAssetPath(fallbackSpritesDir, rawRel, SPRITE_MIMES);
+          resolved = resolveContainedAssetPath(fallbackSpritesDir, rawRel, SPRITE_MIMES, hiveAliasOpt);
         }
         if (!resolved) {
           res.writeHead(404, { 'Content-Type': 'text/plain' });

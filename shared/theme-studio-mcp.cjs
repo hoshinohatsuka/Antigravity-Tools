@@ -345,6 +345,7 @@ function createThemeStudioHandler(options = {}) {
     }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 2500);
+    timer.unref?.();
     try {
       const headers = {};
       if (ep.token) headers['X-Agy-Token'] = ep.token;

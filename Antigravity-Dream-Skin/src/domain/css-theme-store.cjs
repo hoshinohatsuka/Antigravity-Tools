@@ -43,6 +43,30 @@ const ALLOWED_REMOTE_HOSTS = new Set([
   'gist.githubusercontent.com',
   'github.com',
 ]);
+const ALLOWED_LOOPBACK_HOSTS = new Set([
+  '127.0.0.1',
+  'localhost',
+  '::1',
+  '[::1]',
+]);
+
+function isAllowedCssAssetUrl(rawUrl) {
+  let u;
+  try {
+    u = new URL(String(rawUrl || '').trim());
+  } catch {
+    return false;
+  }
+  if (u.username || u.password) return false;
+  const host = u.hostname.toLowerCase();
+  if (u.protocol === 'https:') {
+    return ALLOWED_REMOTE_HOSTS.has(host) || ALLOWED_LOOPBACK_HOSTS.has(host);
+  }
+  if (u.protocol === 'http:') {
+    return ALLOWED_LOOPBACK_HOSTS.has(host);
+  }
+  return false;
+}
 
 const MAX_CUSTOM_CSS_LEN = 12_288;
 const MAX_REMOTE_JSON_BYTES = 256 * 1024;
@@ -157,14 +181,14 @@ function sanitizeCustomCss(rawCss) {
   let strippedUrl = false;
   css = css.replace(/url\s*\(([^)]*)\)/gi, (_full, inner) => {
     const cleaned = String(inner || '').trim().replace(/^['"]|['"]$/g, '');
-    if (/^https:\/\//i.test(cleaned)) {
-      return `url("${cleaned.replace(/"/g, '')}")`;
+    if (isAllowedCssAssetUrl(cleaned)) {
+      return `url("${new URL(cleaned).toString()}")`;
     }
     strippedUrl = true;
     return 'none';
   });
   if (strippedUrl) {
-    warnings.push('已拦截非 HTTPS 的 url() 资源引用');
+    warnings.push('已拦截非白名单域名或非 HTTPS 的 url() 资源引用');
   }
 
   return { css: css.trim(), warnings };

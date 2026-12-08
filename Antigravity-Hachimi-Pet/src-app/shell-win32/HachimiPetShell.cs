@@ -432,9 +432,83 @@ namespace HachimiPetShell
       }
     } catch (e) {}
   }
+  var _lastCap = null;
+  var _lastCapAt = 0;
+  function initHachimiGpuPacer() {
+    if (window.__hachimiGpuPacerV1) return;
+    window.__hachimiGpuPacerV1 = true;
+    try {
+      if (document.head) {
+        var st = document.createElement('style');
+        st.textContent =
+          '.dot-thinking,.dot-working,.dot-cmd,.dot-warn,.sub-status-dot{animation-timing-function:steps(3,end)!important}' +
+          '.status-pill,.telemetry-chip,.thinking-strip,.dynamic-thinking-island,.subagent-hud-pill,.mini-command-bar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
+          '.status-pill,.telemetry-chip,.speech-cloud,.dynamic-speech-cloud,.thinking-strip{contain:layout style}';
+        document.head.appendChild(st);
+      }
+    } catch (e) {}
+    var origRaf = window.requestAnimationFrame.bind(window);
+    var origCancel = window.cancelAnimationFrame.bind(window);
+    var activeUntil = performance.now() + 2200;
+    var timerIds = new Map();
+    var seq = 900000;
+    var wake = function(ms) {
+      var t = performance.now() + (ms || 2600);
+      if (t > activeUntil) activeUntil = t;
+    };
+    window.addEventListener('pointerdown', function() { wake(4000); }, true);
+    window.addEventListener('keydown', function() { wake(3000); }, true);
+    var OrigWS = window.WebSocket;
+    if (typeof OrigWS === 'function') {
+      var PatchedWS = function(url, protocols) {
+        var ws = arguments.length > 1 ? new OrigWS(url, protocols) : new OrigWS(url);
+        ws.addEventListener('message', function() { wake(2400); });
+        return ws;
+      };
+      PatchedWS.prototype = OrigWS.prototype;
+      Object.assign(PatchedWS, OrigWS);
+      window.WebSocket = PatchedWS;
+    }
+    window.requestAnimationFrame = function(cb) {
+      var now = performance.now();
+      var hasOpenOverlay = Boolean(document.querySelector('.speech-cloud,.dynamic-speech-cloud,.stats-panel,.hud-settings-panel,.approval-popover'));
+      if (now < activeUntil || hasOpenOverlay) {
+        return origRaf(cb);
+      }
+      var id = ++seq;
+      var tid = window.setTimeout(function() {
+        timerIds.delete(id);
+        origRaf(cb);
+      }, 480);
+      timerIds.set(id, tid);
+      return id;
+    };
+    window.cancelAnimationFrame = function(id) {
+      var tid = timerIds.get(id);
+      if (tid !== undefined) {
+        timerIds.delete(id);
+        window.clearTimeout(tid);
+        return;
+      }
+      return origCancel(id);
+    };
+    window.__hachimiWakeLoop = wake;
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initHachimiGpuPacer, { once: true });
+  } else {
+    initHachimiGpuPacer();
+  }
   window.petHost = {
     bridgePort: " + port.ToString() + @",
-    setMouseCapture: function(capture) { postToHost('mouseCapture', { capture: !!capture }); },
+    setMouseCapture: function(capture) {
+      var next = !!capture;
+      var now = Date.now();
+      if (next === _lastCap && (now - _lastCapAt) < 650) return;
+      _lastCap = next;
+      _lastCapAt = now;
+      postToHost('mouseCapture', { capture: next });
+    },
     focusWindow: function() { postToHost('focusWindow', {}); },
     blurWindow: function() { postToHost('blurWindow', {}); },
     openExternal: function(url) { postToHost('openExternal', { url: url }); },

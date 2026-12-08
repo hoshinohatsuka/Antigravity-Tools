@@ -118,6 +118,17 @@ function readablePathToFileUri(resolvedPath) {
  * @param {Record<string, string | undefined>} [env]
  * @returns {string}
  */
+const REDACT_PATTERNS = Object.freeze([
+  [/((?:x-(?:codeium|antigravity)-csrf-token|csrf_token|csrfToken)\s*[:=]\s*["']?)[^\s"'&;,\r\n]+(["']?)/gi, '$1[REDACTED]$2'],
+  [/\b(Bearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi, '$1[REDACTED]'],
+  [/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[REDACTED]'],
+  [/\bsk-[0-9A-Za-z_-]{16,}\b/g, '[REDACTED]'],
+  [/\b(?:ghp|gho|ghu|ghs)_[0-9A-Za-z]{20,}\b/g, '[REDACTED]'],
+  [/\bgithub_pat_[0-9A-Za-z_]{20,}\b/g, '[REDACTED]'],
+  [/([?&]?(?:token|password|passwd|secret|api_key|apikey)=)[^&\s\r\n"']+/gi, '$1[REDACTED]'],
+  [/("(?:password|csrfToken|csrf_token|apiKey|secret|token)"\s*:\s*")[^"]*(")/gi, '$1[REDACTED]$2'],
+]);
+
 function redactSensitiveText(rawText, env = process.env) {
   let out = String(rawText ?? '');
   if (!out) return '';
@@ -129,15 +140,9 @@ function redactSensitiveText(rawText, env = process.env) {
     }
   }
 
-  out = out
-    .replace(/((?:x-(?:codeium|antigravity)-csrf-token|csrf_token|csrfToken)\s*[:=]\s*["']?)[^\s"'&;,\r\n]+(["']?)/gi, '$1[REDACTED]$2')
-    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi, '$1[REDACTED]')
-    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[REDACTED]')
-    .replace(/\bsk-[0-9A-Za-z_-]{16,}\b/g, '[REDACTED]')
-    .replace(/\b(?:ghp|gho|ghu|ghs)_[0-9A-Za-z]{20,}\b/g, '[REDACTED]')
-    .replace(/\bgithub_pat_[0-9A-Za-z_]{20,}\b/g, '[REDACTED]')
-    .replace(/([?&]?(?:token|password|passwd|secret|api_key|apikey)=)[^&\s\r\n"']+/gi, '$1[REDACTED]')
-    .replace(/("(?:password|csrfToken|csrf_token|apiKey|secret|token)"\s*:\s*")[^"]*(")/gi, '$1[REDACTED]$2');
+  for (let i = 0; i < REDACT_PATTERNS.length; i += 1) {
+    out = out.replace(REDACT_PATTERNS[i][0], REDACT_PATTERNS[i][1]);
+  }
 
   return out;
 }
