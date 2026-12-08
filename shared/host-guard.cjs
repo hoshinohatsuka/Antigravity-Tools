@@ -7,12 +7,15 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const { execFile } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 
 const DEBUG_ARGS = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=0";
 const DEBUG_PATTERN = /(?:^|\s)--remote-debugging-(?:port|address)(?:=(?:"[^"]*"|\S+)|\s+(?:"[^"]*"|\S+))?/gi;
 
 function defaultStateDir() {
+  if (process.platform === "linux") {
+    return path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "antigravity-tools", "HostConnection");
+  }
   return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData/Local"), "AntigravityStarSuite", "HostConnection");
 }
 
@@ -38,6 +41,17 @@ function hostExeFromCommandLine(commandLine) {
 }
 
 function knownHostPaths() {
+  if (process.platform === "linux") {
+    const home = os.homedir();
+    return [
+      process.env.ANTIGRAVITY_BIN,
+      "/usr/bin/antigravity",
+      "/usr/local/bin/antigravity",
+      "/opt/Antigravity/antigravity",
+      "/opt/antigravity/antigravity",
+      path.join(home, ".local", "bin", "antigravity"),
+    ].filter(Boolean);
+  }
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData/Local");
   return [
     path.join(local, "Programs", "antigravity", "Antigravity.exe"),
@@ -73,7 +87,45 @@ function parseJson(text) {
   }
 }
 
+function probeLinuxHosts() {
+  const rows = [];
+  let entries = [];
+  try {
+    entries = fs.readdirSync("/proc");
+  } catch {
+    return rows;
+  }
+  for (const name of entries) {
+    if (!/^\d+$/.test(name)) continue;
+    const pid = Number(name);
+    let rawCmd = "";
+    try {
+      rawCmd = fs.readFileSync(`/proc/${name}/cmdline`, "utf8");
+    } catch {
+      continue;
+    }
+    const argv = rawCmd.split("\0").filter(Boolean);
+    if (!argv.length) continue;
+    if (argv.some(a => a.startsWith("--type=") || a.startsWith("--import="))) continue;
+    if (path.basename(argv[0]).toLowerCase() !== "antigravity") continue;
+    let exe = argv[0];
+    try {
+      exe = fs.readlinkSync(`/proc/${name}/exe`);
+    } catch {}
+    let started = 0;
+    try {
+      started = Math.trunc(fs.statSync(`/proc/${name}`).ctimeMs);
+    } catch {}
+    const command = argv.join(" ");
+    rows.push({ pid, started, command, debug: hasDebugArgs(command), exe });
+  }
+  return rows;
+}
+
 async function probeHosts() {
+  if (process.platform === "linux") {
+    return probeLinuxHosts();
+  }
   const script = [
     "$ErrorActionPreference='SilentlyContinue'",
     "$epoch=[datetime]'1970-01-01'",
@@ -94,7 +146,167 @@ async function probeHosts() {
     }));
 }
 
+function defaultLinuxAppsDir() {
+  return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "applications");
+}
+
+function isExecutableFile(filePath) {
+  if (!filePath || typeof filePath !== "string") return false;
+  try {
+    const st = fs.statSync(filePath);
+    if (!st.isFile()) return false;
+    if (process.platform === "win32") return true;
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function repairLinuxDesktopEntries({ stateDir, debugArgs = DEBUG_ARGS, appsDir = defaultLinuxAppsDir() }) {
+  if (!appsDir || !fs.existsSync(appsDir)) return [];
+  const changed = [];
+  let entries = [];
+  try {
+    entries = fs.readdirSync(appsDir, { withFileTypes: true });
+  } catch {
+    return changed;
+  }
+  const backupDir = path.join(stateDir, "backups");
+  for (const ent of entries) {
+    if (!ent.isFile() || !ent.name.endsWith(".desktop")) continue;
+    const filePath = path.join(appsDir, ent.name);
+    try {
+      const content = fs.readFileSync(filePath, "utf8");
+      const lines = content.split(/\r?\n/);
+      let updated = false;
+      let nextExecArgv = "";
+      const outLines = lines.map((line) => {
+        if (!/^Exec=/i.test(line)) return line;
+        const val = line.slice(5).trim();
+        const exe = hostExeFromCommandLine(val);
+        if (!exe || path.basename(exe).toLowerCase() !== "antigravity") return line;
+        const fieldMatch = /\s+(%[UuFf])$/.exec(val);
+        const fieldSuffix = fieldMatch ? " " + fieldMatch[1] : "";
+        const baseCmd = fieldMatch ? val.slice(0, fieldMatch.index) : val;
+        const nextBase = withDebugArgs(baseCmd, debugArgs);
+        const nextVal = nextBase + fieldSuffix;
+        if (nextVal === val) return line;
+        updated = true;
+        nextExecArgv = nextVal;
+        return "Exec=" + nextVal;
+      });
+      if (updated) {
+        fs.mkdirSync(backupDir, { recursive: true });
+        const backupFile = path.join(backupDir, ent.name + ".bak");
+        if (!fs.existsSync(backupFile)) {
+          fs.writeFileSync(backupFile, content, "utf8");
+        }
+        fs.writeFileSync(filePath, outLines.join("\n"), "utf8");
+        changed.push({ path: filePath, arguments: nextExecArgv });
+      }
+    } catch {}
+  }
+  return changed;
+}
+
+function locateLinuxHostExe({ stateDir = defaultStateDir(), appsDir = defaultLinuxAppsDir(), homeDir = os.homedir(), skipProbe = false } = {}) {
+  if (!skipProbe) {
+    const running = probeLinuxHosts();
+    for (const row of running) {
+      if (isExecutableFile(row.exe)) return path.resolve(row.exe);
+    }
+  }
+  try {
+    const savedFile = path.join(stateDir, "host.txt");
+    if (fs.existsSync(savedFile)) {
+      const saved = fs.readFileSync(savedFile, "utf8").trim();
+      if (isExecutableFile(saved)) return path.resolve(saved);
+    }
+  } catch {}
+  for (const cand of knownHostPaths()) {
+    if (isExecutableFile(cand)) return path.resolve(cand);
+  }
+  try {
+    for (const top of fs.readdirSync(homeDir, { withFileTypes: true })) {
+      if (!top.isDirectory() || top.name.startsWith(".")) continue;
+      const topPath = path.join(homeDir, top.name);
+      if (/antigravit/i.test(top.name)) {
+        const direct = path.join(topPath, "antigravity");
+        if (isExecutableFile(direct)) return path.resolve(direct);
+        try {
+          for (const sub of fs.readdirSync(topPath, { withFileTypes: true })) {
+            if (!sub.isDirectory()) continue;
+            const nested = path.join(topPath, sub.name, "antigravity");
+            if (isExecutableFile(nested)) return path.resolve(nested);
+          }
+        } catch {}
+      }
+    }
+  } catch {}
+  if (appsDir && fs.existsSync(appsDir)) {
+    try {
+      for (const ent of fs.readdirSync(appsDir, { withFileTypes: true })) {
+        if (!ent.isFile() || !ent.name.endsWith(".desktop")) continue;
+        const lines = fs.readFileSync(path.join(appsDir, ent.name), "utf8").split(/\r?\n/);
+        for (const line of lines) {
+          if (!/^Exec=/i.test(line)) continue;
+          const exe = hostExeFromCommandLine(line.slice(5).trim());
+          if (exe && path.basename(exe).toLowerCase() === "antigravity" && isExecutableFile(exe)) {
+            return path.resolve(exe);
+          }
+        }
+      }
+    } catch {}
+  }
+  return "";
+}
+
+function configureLinuxConnectEntry({ hostExe, stateDir = defaultStateDir(), debugArgs = DEBUG_ARGS, iconPath = "", appsDir = defaultLinuxAppsDir() } = {}) {
+  if (!hostExe || !fs.existsSync(hostExe)) {
+    return { ok: false, error: "missing-host-exe" };
+  }
+  const resolvedExe = path.resolve(hostExe);
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(path.join(stateDir, "host.txt"), resolvedExe + os.EOL, "utf8");
+  const repaired = repairLinuxDesktopEntries({ stateDir, debugArgs, appsDir });
+
+  fs.mkdirSync(appsDir, { recursive: true });
+  const hostDir = path.dirname(resolvedExe);
+  const iconCandidates = [
+    path.join(hostDir, "resources", "app", "resources", "linux", "code.png"),
+    path.join(hostDir, "resources", "app", "out", "media", "code-icon.svg"),
+    path.join(hostDir, "app.png"),
+    iconPath,
+  ].filter(Boolean);
+  const resolvedIcon = iconCandidates.find((p) => fs.existsSync(p)) || "";
+  const desktopEntryPath = path.join(appsDir, "antigravity-tools-connected.desktop");
+  const lines = [
+    "[Desktop Entry]",
+    "Type=Application",
+    "Version=1.0",
+    "Name=Antigravity (Tools 连接)",
+    "Comment=Launch Antigravity with local CDP debugging enabled for Antigravity-tools",
+    `Exec="${resolvedExe}" ${debugArgs} %U`,
+    ...(resolvedIcon ? [`Icon=${resolvedIcon}`] : []),
+    "Terminal=false",
+    "Categories=Development;IDE;",
+    "StartupNotify=true",
+    "",
+  ];
+  fs.writeFileSync(desktopEntryPath, lines.join("\n"), "utf8");
+  return {
+    ok: true,
+    hostExe: resolvedExe,
+    desktopEntryPath,
+    repairedCount: repaired.length,
+  };
+}
+
 async function repairLaunchEntries({ stateDir, debugArgs = DEBUG_ARGS, hostExe = null }) {
+  if (process.platform === "linux") {
+    return repairLinuxDesktopEntries({ stateDir, debugArgs });
+  }
   const script = [
     "$ErrorActionPreference='SilentlyContinue'",
     "$hostName=[IO.Path]::GetFileName($env:STAR_HOST)",
@@ -147,7 +359,39 @@ function relaunchScript() {
   ].join("\n");
 }
 
+function isPidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
 async function relaunchHost({ hostExe, debugArgs = DEBUG_ARGS, pids = [] }) {
+  if (process.platform === "linux") {
+    const validPids = (pids || []).map(Number).filter(pid => Number.isInteger(pid) && pid > 1);
+    for (const pid of validPids) {
+      try { process.kill(pid, "SIGTERM"); } catch {}
+    }
+    for (let i = 0; i < 50; i++) {
+      if (!validPids.some(isPidAlive)) break;
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 400);
+        timer.unref?.();
+      });
+    }
+    if (validPids.some(isPidAlive)) {
+      return { closed: false, started: false };
+    }
+    if (hostExe && fs.existsSync(hostExe)) {
+      const args = String(debugArgs || DEBUG_ARGS).trim().split(/\s+/).filter(Boolean);
+      const child = spawn(hostExe, args, { cwd: path.dirname(hostExe), detached: true, stdio: "ignore" });
+      child.unref();
+      return { closed: true, started: true };
+    }
+    return { closed: true, started: false };
+  }
   const script = relaunchScript();
   const { stdout } = await runPowerShell(script, {
     STAR_HOST: hostExe,
@@ -284,7 +528,7 @@ class HostGuard {
       }
       const hosts = await this.probe().catch(() => []);
       this.idleTicks = hosts.length === 0 ? this.idleTicks + 1 : 0;
-      const hostExe = this.hostExe || hosts.map(host => host.exe).find(Boolean) || knownHostPaths().find(file => fs.existsSync(file)) || knownHostPaths()[0];
+      const hostExe = this.hostExe || hosts.map(host => host.exe).find(Boolean) || knownHostPaths().find(file => fs.existsSync(file)) || knownHostPaths()[0] || "";
       for (const pid of [...this.known]) if (!hosts.some(host => host.pid === pid)) this.known.delete(pid);
       if (!this.baselined) {
         this.baselined = true;
@@ -344,4 +588,4 @@ class HostGuard {
   }
 }
 
-module.exports = { HostGuard, probeHosts, repairLaunchEntries, relaunchHost, relaunchScript, stripDebugArgs, withDebugArgs, hasDebugArgs, hostExeFromCommandLine, defaultStateDir, knownHostPaths, DEBUG_ARGS };
+module.exports = { HostGuard, probeHosts, repairLaunchEntries, relaunchHost, relaunchScript, stripDebugArgs, withDebugArgs, hasDebugArgs, hostExeFromCommandLine, defaultStateDir, knownHostPaths, locateLinuxHostExe, configureLinuxConnectEntry, DEBUG_ARGS };

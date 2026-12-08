@@ -21,7 +21,11 @@ const PROJECTS_DIR = path.join(HOME, '.gemini', 'config', 'projects');
 const ANNOTATIONS_DIR = path.join(HOME, '.gemini', 'antigravity', 'annotations');
 const CLI_ANNOTATIONS_DIR = path.join(HOME, '.gemini', 'antigravity-cli', 'annotations');
 const SUMMARIES_DB = path.join(HOME, '.gemini', 'antigravity', 'conversation_summaries.db');
-const APP_STORAGE_JSON = path.join(HOME, 'AppData', 'Roaming', 'Antigravity', 'app_storage.json');
+const APP_STORAGE_JSON = process.platform === 'win32'
+  ? path.join(HOME, 'AppData', 'Roaming', 'Antigravity', 'app_storage.json')
+  : process.platform === 'darwin'
+    ? path.join(HOME, 'Library', 'Application Support', 'Antigravity', 'app_storage.json')
+    : path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'Antigravity', 'app_storage.json');
 
 const IGNORED_PROJECT_IDS = new Set([
   'default-cli-project',

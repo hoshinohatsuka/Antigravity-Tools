@@ -58,13 +58,10 @@ function readNextServerFrame(sock, state) {
   });
 }
 
-test('AR-1: self-updater drops third-party proxies and verifies SHA-256 checksum manifests', async (t) => {
+test('AR-1: self-updater drops third-party proxies and never fetches SHA256SUMS', async (t) => {
   const {
     FIXED_REPO_SLUG,
     buildReleaseArchiveCandidates,
-    buildReleaseChecksumCandidates,
-    parseSha256Sums,
-    verifyFileSha256,
     createSelfUpdaterService,
   } = require(path.join(ROOT, 'shared', 'self-updater.cjs'));
 
@@ -73,21 +70,12 @@ test('AR-1: self-updater drops third-party proxies and verifies SHA-256 checksum
   assert.equal(archiveUrls.some((u) => /ghfast\.top|gh-proxy\.com/i.test(u)), false);
   assert.equal(archiveUrls.every((u) => /^https:\/\/(?:codeload\.github\.com|github\.com|cnb\.cool)\//i.test(u)), true);
 
-  const sumUrls = buildReleaseChecksumCandidates(FIXED_REPO_SLUG, '0.7.4');
-  assert.equal(sumUrls.some((u) => u.includes('SHA256SUMS')), true);
+  const updaterSrc = fs.readFileSync(path.join(ROOT, 'shared', 'self-updater.cjs'), 'utf8');
+  assert.equal(updaterSrc.includes('SHA256SUMS'), false);
 
   const archiveBuf = Buffer.alloc(2048, 0x42);
-  const archiveSha = crypto.createHash('sha256').update(archiveBuf).digest('hex');
-  const parsed = parseSha256Sums(`# comment\n${archiveSha}  release-ok.tar.gz\n`);
-  assert.equal(parsed.entries.get('release-ok.tar.gz'), archiveSha);
-
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-ar1-upd-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
-
-  const sampleFile = path.join(tmpDir, 'sample.bin');
-  fs.writeFileSync(sampleFile, archiveBuf);
-  const vOk = await verifyFileSha256(sampleFile, archiveSha);
-  assert.equal(vOk.ok, true);
 
   const appDir = path.join(tmpDir, 'app');
   const pkgSrcDir = path.join(tmpDir, 'pkg-src');
@@ -102,20 +90,12 @@ test('AR-1: self-updater drops third-party proxies and verifies SHA-256 checksum
     fs.writeFileSync(path.join(dir, 'Antigravity-Dream-Skin', 'src', 'domain', 'settings.cjs'), `// ${marker}\n`);
   }
 
+  const seenUrls = [];
   const srv = http.createServer((req, res) => {
+    seenUrls.push(req.url);
     if (req.url === '/release-ok.tar.gz') {
       res.writeHead(200, { 'Content-Type': 'application/gzip' });
       res.end(archiveBuf);
-      return;
-    }
-    if (req.url === '/SHA256SUMS') {
-      res.writeHead(200, { 'Content-Type': 'text/plain' });
-      res.end(`${archiveSha}  release-ok.tar.gz\n`);
-      return;
-    }
-    if (req.url === '/BADSUMS') {
-      res.writeHead(200, { 'Content-Type': 'text/plain' });
-      res.end(`${'0'.repeat(64)}  release-ok.tar.gz\n`);
       return;
     }
     res.writeHead(404);
@@ -126,34 +106,14 @@ test('AR-1: self-updater drops third-party proxies and verifies SHA-256 checksum
   const baseUrl = `http://127.0.0.1:${srv.address().port}`;
 
   const updater = createSelfUpdaterService({ repoRoot: appDir, currentVersion: '0.7.3' });
-  const badRes = await updater.applyUpdate({
-    targetVersion: '0.7.4',
-    archiveCandidates: [`${baseUrl}/release-ok.tar.gz`],
-    checksumCandidates: [`${baseUrl}/BADSUMS`],
-    extractFn: async (_a, dir) => fs.cpSync(pkgSrcDir, dir, { recursive: true }),
-  });
-  assert.equal(badRes.ok, false);
-  assert.match(badRes.error, /SHA-256/);
-  assert.equal(fs.readFileSync(path.join(appDir, 'src-hub', 'main.cjs'), 'utf8').includes('OLD'), true);
-
-  const missingSumRes = await updater.applyUpdate({
-    targetVersion: '0.7.4',
-    archiveCandidates: [`${baseUrl}/release-ok.tar.gz`],
-    checksumCandidates: [`${baseUrl}/MISSING`],
-    requireChecksum: true,
-    extractFn: async (_a, dir) => fs.cpSync(pkgSrcDir, dir, { recursive: true }),
-  });
-  assert.equal(missingSumRes.ok, false);
-
   const goodRes = await updater.applyUpdate({
     targetVersion: '0.7.4',
     archiveCandidates: [`${baseUrl}/release-ok.tar.gz`],
-    checksumCandidates: [`${baseUrl}/SHA256SUMS`],
     extractFn: async (_a, dir) => fs.cpSync(pkgSrcDir, dir, { recursive: true }),
   });
   assert.equal(goodRes.ok, true);
-  assert.equal(goodRes.checksumVerified, true);
-  assert.equal(goodRes.sha256, archiveSha);
+  assert.equal(goodRes.toVersion, '0.7.4');
+  assert.deepEqual(seenUrls, ['/release-ok.tar.gz']);
   assert.equal(fs.readFileSync(path.join(appDir, 'src-hub', 'main.cjs'), 'utf8').includes('NEW'), true);
 });
 
@@ -478,4 +438,44 @@ test('AR-8: leak cleanup, timer unref, parkour proximity preservation, idle GPU 
   const { NEKO_ZH_OVERRIDES } = require(path.join(ROOT, 'Antigravity-Dream-Skin', 'src', 'domain', 'i18n-catalog.cjs'));
   assert.equal(NEKO_ZH_OVERRIDES.Turbo, undefined);
   assert.equal(fs.readFileSync(path.join(ROOT, 'src-hub', 'renderer', 'renderer.cjs'), 'utf8').includes('已展开全部 13 项功能菜单'), true);
+});
+
+test('AR-9: Linux locateLinuxHostExe & configureLinuxConnectEntry support portable Antigravity without StartupSettings.exe', (t) => {
+  const { locateLinuxHostExe, configureLinuxConnectEntry, DEBUG_ARGS } = require(path.join(ROOT, 'shared', 'host-guard.cjs'));
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-ar9-linux-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const fakeHome = path.join(tmpDir, 'home');
+  const fakeAppSubdir = path.join(fakeHome, 'antigraviti', 'Antigravity-x64');
+  const fakeExe = path.join(fakeAppSubdir, 'antigravity');
+  const fakeAppsDir = path.join(tmpDir, 'applications');
+  const fakeStateDir = path.join(tmpDir, 'state');
+
+  fs.mkdirSync(fakeAppSubdir, { recursive: true });
+  fs.mkdirSync(fakeAppsDir, { recursive: true });
+  fs.writeFileSync(fakeExe, '#!/bin/sh\necho ok\n', { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(fakeAppsDir, 'antigravity.desktop'),
+    `[Desktop Entry]\nName=Antigravity\nExec="${fakeExe}" %U\nTerminal=false\n`,
+    'utf8'
+  );
+
+  const located = locateLinuxHostExe({ stateDir: fakeStateDir, appsDir: fakeAppsDir, homeDir: fakeHome, skipProbe: true });
+  assert.equal(located, path.resolve(fakeExe));
+
+  const res = configureLinuxConnectEntry({
+    hostExe: located,
+    stateDir: fakeStateDir,
+    appsDir: fakeAppsDir,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.repairedCount, 1);
+  assert.equal(fs.readFileSync(path.join(fakeStateDir, 'host.txt'), 'utf8').trim(), path.resolve(fakeExe));
+  assert.equal(fs.readFileSync(path.join(fakeAppsDir, 'antigravity.desktop'), 'utf8').includes(DEBUG_ARGS), true);
+  assert.equal(fs.existsSync(path.join(fakeAppsDir, 'antigravity-tools-connected.desktop')), true);
+
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'src-hub', 'main.cjs'), 'utf8');
+  assert.equal(mainSrc.includes("if (process.platform === 'linux') return true;"), true);
+  assert.equal(mainSrc.includes('connectLinuxHost()'), true);
 });

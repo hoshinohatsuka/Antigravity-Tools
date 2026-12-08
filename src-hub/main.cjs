@@ -36,6 +36,7 @@ const { HiveActivityMonitor } = require('../shared/hive-activity-tracker.cjs');
 const { createTelemetryAggregator } = require('../shared/telemetry-aggregator.cjs');
 const { HostController } = require('../Antigravity-Dream-Skin/src/domain/host-controller.cjs');
 const { HostGuard } = require('../shared/host-guard.cjs');
+const { createLinuxHostConnector } = require('./domains/linux-host-connector.cjs');
 const { ContextMonitor, DEFAULT_COMPACT_TEMPLATE, buildHighFidelityCompactPrompt } = require('../shared/context-monitor.cjs');
 const { PromptVault, fusePromptCards, exportConversation, findActiveTranscriptPath, parseTranscriptTurns, buildEnhancedCompactPlan } = require('../shared/conversation-tools.cjs');
 const { CyberLabsSettings } = require('../shared/cyber-labs-settings.cjs');
@@ -99,6 +100,29 @@ const { registerEnhanceAndMobileIpc } = require('./domains/ipc-enhance-mobile.cj
 const ROOT = path.resolve(__dirname, '..');
 const customDataArg = process.argv.find((a) => a.startsWith('--data-dir='))?.slice(11) || '';
 const paths = ensureToolsDataDir(customDataArg ? { targetDir: customDataArg } : {});
+
+if (process.platform === 'linux') {
+  const explicitOzone = process.argv.find((a) => a === '--ozone-platform' || a.startsWith('--ozone-platform=')) || '';
+  const requestedOzone = String(process.env.AGY_OZONE_PLATFORM || '').trim().toLowerCase();
+  const isWaylandSession = Boolean(process.env.WAYLAND_DISPLAY) || String(process.env.XDG_SESSION_TYPE || '').toLowerCase() === 'wayland';
+  let effectiveOzone = '';
+  if (explicitOzone) {
+    effectiveOzone = explicitOzone.includes('=') ? explicitOzone.split('=')[1].trim().toLowerCase() : '';
+  } else if (requestedOzone === 'wayland' || requestedOzone === 'x11') {
+    effectiveOzone = requestedOzone;
+    app.commandLine.appendSwitch('ozone-platform', effectiveOzone);
+  } else if (isWaylandSession) {
+    effectiveOzone = 'wayland';
+    app.commandLine.appendSwitch('ozone-platform', 'wayland');
+  } else if (process.env.DISPLAY) {
+    effectiveOzone = 'x11';
+    app.commandLine.appendSwitch('ozone-platform', 'x11');
+  }
+  if (effectiveOzone === 'x11') {
+    app.commandLine.appendSwitch('enable-transparent-visuals');
+    app.commandLine.appendSwitch('disable-gpu-sandbox');
+  }
+}
 
 app.setPath('userData', paths.runtimeDir);
 app.setName('Antigravity-tools');
@@ -220,6 +244,7 @@ if (!app.requestSingleInstanceLock()) {
     quotaSnapshotPath: path.join(paths.rootDir, 'telemetry-quota-snapshot.json'),
   });
   const hostGuard = new HostGuard({
+    autoRelaunch: process.platform === 'win32',
     onEvent: () => {
       try { hostController.tick(); } catch {}
     },
@@ -558,10 +583,11 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   const BRAND_ICO = path.join(ROOT, 'assets', 'brand', 'app-icon.ico');
+  const BRAND_PNG = path.join(ROOT, 'assets', 'brand', 'app-icon-256.png');
   const BRAND_TRAY = path.join(ROOT, 'assets', 'brand', 'tray-icon-32.png');
 
   function getAppIcon() {
-    for (const candidate of [BRAND_TRAY, BRAND_ICO]) {
+    for (const candidate of [BRAND_TRAY, BRAND_PNG, BRAND_ICO]) {
       if (fs.existsSync(candidate)) {
         const img = nativeImage.createFromPath(candidate);
         if (!img.isEmpty()) return img;
@@ -599,6 +625,7 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   function getCachedStartupManagerAvailable() {
+    if (process.platform === 'linux') return true;
     const now = Date.now();
     if (cachedStartupManagerAvailable === null || now - cachedStartupManagerCheckedAt > 15000) {
       cachedStartupManagerCheckedAt = now;
@@ -878,11 +905,16 @@ if (!app.requestSingleInstanceLock()) {
       hubCfg = updateHubConfig({ activeTab: tab }, paths.hubSettingsPath);
     }
     if (hubWin && !hubWin.isDestroyed()) {
+      if (hubWin.isMinimized()) hubWin.restore();
       hubWin.show();
+      hubWin.moveTop?.();
       hubWin.focus();
       pushHubState(true);
       return;
     }
+    const winIconPath = process.platform === 'win32'
+      ? (fs.existsSync(BRAND_ICO) ? BRAND_ICO : undefined)
+      : (fs.existsSync(BRAND_PNG) ? BRAND_PNG : (fs.existsSync(BRAND_TRAY) ? BRAND_TRAY : undefined));
     hubWin = new BrowserWindow({
       width: 1320,
       height: 860,
@@ -890,7 +922,7 @@ if (!app.requestSingleInstanceLock()) {
       minHeight: 680,
       autoHideMenuBar: true,
       title: 'Antigravity-tools · 改造你的 Antigravity',
-      icon: fs.existsSync(BRAND_ICO) ? BRAND_ICO : undefined,
+      icon: winIconPath,
       backgroundColor: hubCfg.hubTheme === 'light' ? '#eef2fb' : '#12101c',
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'),
@@ -900,6 +932,12 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     hubWin.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+    hubWin.once('ready-to-show', () => {
+      if (hubWin && !hubWin.isDestroyed()) {
+        hubWin.show();
+        hubWin.focus();
+      }
+    });
     hubWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     hubWin.webContents.on('will-navigate', (e) => e.preventDefault());
     hubWin.webContents.on('did-finish-load', () => pushHubState());
@@ -928,7 +966,28 @@ if (!app.requestSingleInstanceLock()) {
     });
   }
 
+  const { connectLinuxHost, configureLinuxAutostart } = createLinuxHostConnector({
+    fs,
+    os,
+    path,
+    spawn,
+    dialog,
+    ROOT,
+    BRAND_PNG,
+    hostGuard,
+    skinSettings,
+    getHubWin: () => hubWin,
+    getHostController: () => hostController,
+    pushHubState,
+    buildFullSnapshot,
+  });
+
   function launchStartupManager(args = []) {
+    if (process.platform === 'linux') {
+      const p = args.includes('--connect') ? connectLinuxHost() : configureLinuxAutostart();
+      Promise.resolve(p).catch(() => {});
+      return true;
+    }
     const exe = findStartupManagerExe();
     if (!exe) return false;
     try {
@@ -2174,9 +2233,17 @@ if (!app.requestSingleInstanceLock()) {
         await restoreHostFromMemory({ forceSkinEnabled: false });
         pushHubState(true);
       }
+      if (process.platform === 'linux') {
+        return await connectLinuxHost();
+      }
       return launchStartupManager(['--connect']);
     }
-    if (action === 'startup') return launchStartupManager([]);
+    if (action === 'startup') {
+      if (process.platform === 'linux') {
+        return await configureLinuxAutostart();
+      }
+      return launchStartupManager([]);
+    }
     if (action === 'open-data-dir') { shell.openPath(paths.rootDir); return true; }
     if (action === 'quit') { quitting = true; app.quit(); return true; }
     return false;
@@ -2600,9 +2667,14 @@ if (!app.requestSingleInstanceLock()) {
     tray = new Tray(getAppIcon());
     tray.setToolTip('Antigravity-tools · 改造你的 Antigravity');
     tray.on('double-click', () => openHub());
+    if (process.platform === 'linux') {
+      tray.on('click', () => openHub());
+    }
     rebuildTrayMenu();
 
-    hostGuard.start();
+    if (!process.argv.includes('--no-host-guard')) {
+      hostGuard.start();
+    }
     let lastHivePhase = 'idle';
     hiveActivityMonitor.on('change', (snap) => {
       const nextPhase = snap?.phase || 'idle';

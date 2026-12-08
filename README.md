@@ -31,7 +31,7 @@
 3. **🚀 第一性原理深度性能优化、APNG→WebP 瘦身、固实 LZMA2 安装包与模块化（v0.7.3）**
    - **宿主 DOM 增量扫描引擎 (`hostScanMode`)**：将 `Antigravity-Dream-Skin/src/host/theme.cjs` 全量遍历重构为基于变更回合根节点的增量 `scan()` 与 epoch 失活负向缓存（提供 `"incremental" | "full"` 回退开关与 30s 周期校对）；15k DOM 节点流式基准测试中，`getBoundingClientRect` 从 `36,030` 次降至 `26` 次、`getComputedStyle` 从 `36,015` 次降至 `11` 次、最大主线程长任务从 `87 ms` 降至 `0 ms`。
    - **双桌宠待机 GPU / 渲染降载与 CDP 去放大**：为星语猫娘引入 Win32 鼠标穿透热区邻近守卫、`data-paused="true"` 首帧静态画布替换与 `2 fps` 待机降频；为哈基米透明层引入 IPC 去重、全屏芯片低功耗样式与 `480 ms` 闲置帧步进调度，双桌宠同屏待机 `gpu-process` CPU 从 `74.15%` 降至 `2.81%`。同时拆分 `pwCtx` 轻量增量更新使 5 轮 CDP 流量由 `1,682,955 B` 降至 `8,755 B`，补齐 12 个宿主运行时零泄漏销毁并支持可选 `destroyHubOnTrayClose`（`hub.json` 高级配置，默认 `false`）延时释放。
-   - **APNG→Animated WebP 与 7zr.exe LZMA2 安装包瘦身**：50 个动态 APNG 立绘全面转换为高画质 Animated WebP（`Q92`，Alpha `99.0 dB` 无损）并逐格视觉签字，立绘体积由 `69.88 MB` 降至 `18.39 MB`（`-51.49 MB`）；安装包剔除 52 个冗余 Electron 语言包与重复哈基米目录并接入 `7zr.exe` 固实 LZMA2 压缩，单文件安装包由 `285.27 MB` 降至 `165.43 MB`。同步将 `src-hub` 拆分为 4 个高内聚领域模块并扩充至 `246` 项核心单元测试。
+   - **APNG→Animated WebP 与 7zr.exe LZMA2 安装包瘦身**：50 个动态 APNG 立绘全面转换为高画质 Animated WebP（`Q92`，Alpha `99.0 dB` 无损）并逐格视觉签字，立绘体积由 `69.88 MB` 降至 `18.39 MB`（`-51.49 MB`）；安装包剔除 52 个冗余 Electron 语言包与重复哈基米目录并接入 `7zr.exe` 固实 LZMA2 压缩，单文件安装包由 `285.27 MB` 降至 `165.43 MB`。同步将 `src-hub` 拆分为 4 个高内聚领域模块并扩充至 `247` 项核心单元测试。
 4. **🧩 17 槽位开放控件商店、5 角色伴侣台、全屏自由拖动与离线 Horizon Orb（v0.6.0 ~ v0.7.2）**
    - 集成 **17 槽位开放控件商店**与零依赖 Stdio JSON-RPC **`Theme Studio MCP`** 服务端（11 个自然语言调色与控件工具），支持社区便携主题双前缀口令（`AGY1:`/`GHIVE1:`、`AGYW1:`/`GWIDGET1:`）热重载。
    - 宿主内 **5 角色伴侣台** 贴合状态条/输入框上方横向展示并联动 `[role="dialog"]` / 原生下拉菜单自动退让防遮挡；支持按住输入框工具栏空白区上下平滑拖动及与底部流光联动（完整保留 `Local Permissions`、语音输入与发送按钮点击）；星语猫娘引入 `artShiftY` 与气泡自动上下翻转 (`bubbleBelow`) 解除顶部隐形限制、直拖屏幕上边缘；支持 `hostProfiles[hostKey]` 同宿主完整记忆持久化。
@@ -113,7 +113,7 @@ npm start
 
 ### 常用开发命令
 ```powershell
-npm test                   # 运行全部 246 项核心单元测试
+npm test                   # 运行全部 247 项核心单元测试
 npm run build:icons        # 基于 assets/brand/antigravity-tools-source.jpg 重建多帧 .ico 图标
 npm run build:installers   # 基于 7zr.exe 固实 LZMA2 构建安装包 dist/installers/Antigravity-Tools-Setup-0.7.3-x64.exe
 npm run verify:installers  # 无头隔离沙箱实机校验（安装/启动 13 舱室主控台/切换预览/哈基米端口/卸载）

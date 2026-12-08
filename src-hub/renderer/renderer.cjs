@@ -3135,12 +3135,24 @@
   // Tab 6: System
   $('sys-refresh-host').onclick = async () => { applyState(await api.refreshHost()); toast('已重新检测宿主'); };
   $('sys-connect').onclick = async () => {
-    const ok = await api.systemAction('connect');
-    if (!ok) toast('请先通过安装包安装后使用一键连接向导');
+    const res = await api.systemAction('connect');
+    if (res && typeof res === 'object') {
+      if (res.state) applyState(res.state);
+      if (res.message) toast(res.message);
+      else if (!res.ok && !res.cancelled) toast('连接 Antigravity 失败');
+      return;
+    }
+    if (!res) toast('请先通过安装包安装后使用一键连接向导');
   };
   $('sys-startup').onclick = async () => {
-    const ok = await api.systemAction('startup');
-    if (!ok) toast('请先通过安装包安装后使用启动管理');
+    const res = await api.systemAction('startup');
+    if (res && typeof res === 'object') {
+      if (res.state) applyState(res.state);
+      if (res.message) toast(res.message);
+      else if (!res.ok && !res.cancelled) toast('启动设置未能保存');
+      return;
+    }
+    if (!res) toast('请先通过安装包安装后使用启动管理');
   };
   $('sys-open-data').onclick = () => api.systemAction('open-data-dir');
   $('sys-disable-skin').onclick = async () => {

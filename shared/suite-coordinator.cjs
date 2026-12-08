@@ -55,8 +55,18 @@ function stopHachimiPet({ port = Number(process.env.HACHIMI_PET_PORT || process.
 }
 
 function findElectronExe(suiteRoot) {
-  const portable = path.join(suiteRoot, 'runtime', 'electron-45.1.0', 'electron.exe');
-  if (fs.existsSync(portable)) return portable;
+  if (process.platform === 'win32') {
+    const portable = path.join(suiteRoot, 'runtime', 'electron-45.1.0', 'electron.exe');
+    if (fs.existsSync(portable)) return portable;
+  } else {
+    const candidates = [
+      path.join(suiteRoot, 'runtime', 'electron', 'electron'),
+      path.join(suiteRoot, 'dist', 'linux-x64', 'Antigravity-Tools', 'AntigravityTools'),
+    ];
+    for (const cand of candidates) {
+      if (fs.existsSync(cand)) return cand;
+    }
+  }
   try {
     const resolved = require(require.resolve('electron', { paths: [suiteRoot] }));
     if (typeof resolved === 'string' && fs.existsSync(resolved)) return resolved;

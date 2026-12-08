@@ -480,7 +480,7 @@ function isAntigravityProcessRunning() {
       const out = execFileSync('tasklist', ['/FI', 'IMAGENAME eq Antigravity.exe', '/NH'], { encoding: 'utf8', timeout: 4000 });
       return /Antigravity\.exe/i.test(out);
     }
-    const out = execFileSync('pgrep', ['-f', 'Antigravity'], { encoding: 'utf8', timeout: 4000 });
+    const out = execFileSync('pgrep', ['-x', 'antigravity'], { encoding: 'utf8', timeout: 4000 });
     return Boolean(out.trim());
   } catch {
     return false;
