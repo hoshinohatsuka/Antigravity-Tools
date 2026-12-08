@@ -697,6 +697,7 @@ const DEFAULT_SETTINGS = {
   widgetSlots: { ...NATIVE_WIDGET_SLOTS },
   activeThemePackId: "",
   performanceGuardEnabled: false,
+  hostScanMode: "incremental",
   catppuccinAccentEnabled: false,
   catppuccinFlavor: "mocha",
   catppuccinAccent: "peach",
@@ -905,6 +906,7 @@ class DreamSkinSettings {
         ? v.activeThemePackId.trim().toLowerCase()
         : "",
       performanceGuardEnabled: bool(v.performanceGuardEnabled, false),
+      hostScanMode: v.hostScanMode === "full" ? "full" : "incremental",
       catppuccinAccentEnabled: bool(v.catppuccinAccentEnabled, false),
       catppuccinFlavor: CATPPUCCIN_FLAVOR_IDS.includes(v.catppuccinFlavor) ? v.catppuccinFlavor : "mocha",
       catppuccinAccent: CATPPUCCIN_ACCENT_IDS.includes(v.catppuccinAccent) ? v.catppuccinAccent : "peach",

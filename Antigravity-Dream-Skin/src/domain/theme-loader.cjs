@@ -523,6 +523,7 @@ class DreamSkinThemeLoader {
       widgetSlots,
       activeThemePackId,
       performanceGuardEnabled: Boolean(settings.performanceGuardEnabled),
+      hostScanMode: settings.hostScanMode === "full" ? "full" : "incremental",
       catppuccinAccentEnabled: Boolean(settings.catppuccinAccentEnabled),
       catppuccinFlavor,
       catppuccinAccent,
