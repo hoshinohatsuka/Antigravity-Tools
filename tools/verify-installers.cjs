@@ -63,7 +63,7 @@ delete env.ELECTRON_RUN_AS_NODE;
           {},
           { timeout: 10000 }
         );
-        checks.push('Tools: fresh v0.7.2 install displays First-Run Pro/Dream mode chooser and transitions cleanly');
+        checks.push('Tools: fresh v0.7.3 install displays First-Run Pro/Dream mode chooser and transitions cleanly');
       }
       assert.equal(await page.locator('.nav-btn').count(), 13, 'Installed Hub must expose all 13 tabs including Presets, BetterGravity, 17-Slot Widgets, and Cyber Labs');
       assert.equal(state.rpg.totalPoolCount, 24, 'Installed Hub must include 24-item Stardust Gacha pool');

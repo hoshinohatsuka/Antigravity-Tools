@@ -57,7 +57,7 @@ function resolveStudioVersion() {
       return raw.version.trim();
     }
   } catch {}
-  return '0.7.2';
+  return '0.7.3';
 }
 
 const STUDIO_VERSION = resolveStudioVersion();

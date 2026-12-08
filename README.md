@@ -1,14 +1,14 @@
-# Antigravity-tools (v0.7.2)
+# Antigravity-tools (v0.7.3)
 
 > **让你的Antigravity炫彩起来吧！**
 
 **改造你的 Antigravity** —— 一站式 Antigravity 零侵入工作台深度定制套件：提供 **⚡ 专注工程模式（Claude Code Desktop 预设、Gemini 元素周期表模型选择器、全链路 Fork v2 分支树 + Worktree、`Alt+K` 命令面板、工程状态细条、隔离索引轮次 Git 检查点）** 与 **✦ 星梦二次元模式** 双轨一键切换，覆盖多格式动图/视频流式壁纸（工作区壁纸全透 + 0% 不透明度零模糊）、15 套深浅 UI 配色、BetterGravity 增强菜单、全局美学字体、Settings 四语实时翻译、输入框 Google 四色流光与垂直拖动、离线 WebGL2 Horizon Orb、本地定时提示词调度器、零 Python 上下文监控、双桌宠同屏中枢与 **🌌 次元实验室**。
 
-**单主程序（`AntigravityTools.exe`）、单系统托盘总控菜单、单文件一体化安装器（`Antigravity-Tools-Setup-0.7.2-x64.exe`），全程默认零修改 `app.asar`、零破除宿主 CSP。非 Google 官方产品。**
+**单主程序（`AntigravityTools.exe`）、单系统托盘总控菜单、单文件一体化安装器（`Antigravity-Tools-Setup-0.7.3-x64.exe`），全程默认零修改 `app.asar`、零破除宿主 CSP。非 Google 官方产品。**
 
 <p align="center"><img src="assets/brand/app-icon-256.png" width="128" alt="Antigravity-tools 图标"></p>
 
-## 🌈 实机效果展示（v0.7.2）
+## 🌈 实机效果展示（v0.7.3）
 
 <p align="center"><img src="docs/images/showcase-workspace-live.jpg" width="900" alt="Antigravity 工作区壁纸全透、Google 彩色流光输入框与双桌宠实机效果"></p>
 <p align="center"><em>Antigravity 真实工作区效果：壁纸全透清晰呈现，AI 回复卡片采用温和磨砂玻璃，底部输入框环绕 Google 四色流光光晕，星语猫娘与哈基米双宠同屏伴跑并实时显示上下文进度与生成速率</em></p>
@@ -81,11 +81,11 @@
 
 ---
 
-## 📦 Windows 一键安装（推荐 · v0.7.2）
+## 📦 Windows 一键安装（推荐 · v0.7.3）
 
-请前往 [Releases v0.7.2 发布页](https://github.com/hoshinohatsuka/Antigravity-Tools/releases/tag/v0.7.2)（或本地构建产物目录 `dist/installers/`）获取一体化安装包：
+请前往 [Releases v0.7.3 发布页](https://github.com/hoshinohatsuka/Antigravity-Tools/releases/tag/v0.7.3)（或本地构建产物目录 `dist/installers/`）获取一体化安装包：
 
-- `Antigravity-Tools-Setup-0.7.2-x64.exe`：单文件 Windows x64 安装包（内含锁定版 Electron 45 运行时，完整集成 13 舱室主控台、Pro/Dream 双轨预设、Dream Skin、BetterGravity 增强页、四款开源字体、Claude Code Desktop / 星梦预设、Gemini 元素周期表模型选择器、次元实验室各宇宙、星语猫娘、哈基米桌宠及可选同步安装的 `/hachimi` Antigravity 插件，无需额外安装 Node.js 或 Python）。
+- `Antigravity-Tools-Setup-0.7.3-x64.exe`：单文件 Windows x64 安装包（内含锁定版 Electron 45 运行时，完整集成 13 舱室主控台、Pro/Dream 双轨预设、Dream Skin、BetterGravity 增强页、四款开源字体、Claude Code Desktop / 星梦预设、Gemini 元素周期表模型选择器、次元实验室各宇宙、星语猫娘、哈基米桌宠及可选同步安装的 `/hachimi` Antigravity 插件，无需额外安装 Node.js 或 Python）。
 - `SHA256SUMS.txt`：安装包的 SHA-256 校验值清单。
 - **国内高速镜像（腾讯 CNB）**：[https://cnb.cool/muhestudio/Antigravity-Tools](https://cnb.cool/muhestudio/Antigravity-Tools)（Releases 安装包国内镜像直下：[CNB Releases](https://cnb.cool/muhestudio/Antigravity-Tools/-/releases)）。
 
@@ -111,7 +111,7 @@ npm start
 ```powershell
 npm test                   # 运行全部 211+ 核心单元测试
 npm run build:icons        # 基于 assets/brand/antigravity-tools-source.jpg 重建多帧 .ico 图标
-npm run build:installers   # 构建一体化安装包 dist/installers/Antigravity-Tools-Setup-0.7.2-x64.exe
+npm run build:installers   # 构建一体化安装包 dist/installers/Antigravity-Tools-Setup-0.7.3-x64.exe
 npm run verify:installers  # 无头隔离沙箱实机校验（安装/启动 13 舱室主控台/切换预览/哈基米端口/卸载）
 npm run verify:runtime     # 运行隔离 Electron 与 Edge 运行时回归检查
 npm run install:hachimi-plugin # 单独同步 /hachimi 插件到 ~/.gemini/config/plugins/hachimi-pet

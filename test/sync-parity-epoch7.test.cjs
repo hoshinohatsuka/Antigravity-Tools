@@ -819,5 +819,5 @@ test("Epoch 7 Step 7: All 5 default-OFF settings, migration round-trip & theme-l
   }
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.7.2");
+  assert.equal(pkg.version, "0.7.3");
 });

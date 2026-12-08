@@ -611,9 +611,9 @@ test("E9-5: scheduled-tasks validates cron, persists tasks, pauses cleanly when 
 
 // ---------- 6. Cross-Epoch Static Redlines & Package Version Check ----------
 
-test("E9-6: cross-epoch static redlines & version lock 0.7.2 uphold across project codebase", () => {
+test("E9-6: cross-epoch static redlines & version lock 0.7.3 uphold across project codebase", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.7.2");
+  assert.equal(pkg.version, "0.7.3");
 
   const forbiddenHas = ":" + "has(";
   const forbiddenKill = "task" + "kill";

@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.7.3 · 第一性原理深度性能优化、APNG→WebP 视觉瘦身、7zr.exe LZMA2 安装包与主控台模块化 / 2026-12-08
+
+- **宿主 DOM 增量扫描引擎 (`hostScanMode`)**：将 `Antigravity-Dream-Skin/src/host/theme.cjs` 全量遍历重构为基于变更回合根节点的增量 `scan()` 与 epoch 失活负向缓存（新增 `hostScanMode: "incremental" | "full"` 回退开关与 30s 周期校对），15k DOM 节点流式 `getBoundingClientRect` 从 `36,030` 次降至 `26` 次、`getComputedStyle` 从 `36,015` 次降至 `11` 次、最大主线程长任务从 `87 ms` 归零至 `0 ms`。
+- **双桌宠待机 GPU / 渲染深度降载**：为星语猫娘引入 Win32 鼠标穿透热区邻近守卫、`data-paused="true"` 首帧静态画布替换与 `2 fps` 待机降频；为哈基米全屏透明层引入 IPC 去重、全屏芯片低功耗样式与 `480 ms` 闲置帧步进调度，双桌宠同屏待机 `gpu-process` CPU 从 `74.15%` 降至 `2.81%`。
+- **CDP 流量去放大与运行时零泄漏清理**：将动态上下文 `pwCtx` 从 `epoch3Signature` 中拆出改为轻量就地增量更新（5 轮更新流量从 `1,682,955 B` 降至 `8,755 B`）；补齐 `HostController.stop()` 对 `__agyHorizonOrbV1` / `__agyHostMemeV1` / `__agyProWorkbenchV1` 的销毁以实现 12 个宿主运行时零泄漏，并支持可选 `destroyHubOnTrayClose` 托盘关闭延时释放主控台窗口。
+- **APNG→Animated WebP 与固实 LZMA2 安装包瘦身**：完成全部 50 个动态 APNG 立绘向高画质 Animated WebP（`Q92`，Alpha `99.0 dB` 无损）转换并逐格视觉签字，立绘总体积由 `69.88 MB` 降至 `18.39 MB`（`-51.49 MB`），同时补齐 `LoopbackMediaServer`、`mobile-bridge` 与猫娘立绘的透明 `.webp`/哈希去重别名兼容；安装包剔除 52 个冗余 Electron 语言包与重复哈基米目录并接入 Public Domain `7zr.exe` 固实 LZMA2 压缩，单文件安装包体积由 `285.27 MB` 降至 `165.43 MB`。
+- **主控台领域模块化**：从 `src-hub/main.cjs` 与 `src-hub/renderer/renderer.cjs` 拆分出系统托盘菜单、增强/移动互联 IPC 注册、Preview 氛围与主题令牌、Pro 工程面板渲染等 4 个高内聚模块，全量核心单测扩充至 `238` 项并通过全部性能与安装验证门禁。
+
 ## 0.7.2 · Claude Code Desktop 布局修复、猫娘自由拖动、伴侣台防遮挡与 Gemini 元素周期表模型选择器 / 2026-12-07
 
 - **Claude Code Desktop 全画幅重构修复**：消除 `[data-testid="sidebar-split"]` 与窄栏导致的对话区竖向三段割裂；将 `[💬 | </>]` 分段切换无缝融入侧栏顶栏 `[data-testid="title-menu-bar"]`；移除无效 `app` 兜底路径并在欢迎/空会话隐藏面包屑；清理冗余 `Linear / Cursor Minimal` 与 `Catppuccin Dev Pro` 工作台预设（保留 BetterGravity 独立 Catppuccin 色板）。

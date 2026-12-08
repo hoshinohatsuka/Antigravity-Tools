@@ -1280,7 +1280,7 @@
     const st = data.skin.status || {};
 
     applyHubThemeAndAccent(data);
-    $('version-badge').textContent = 'v' + (data.version || '0.7.2');
+    $('version-badge').textContent = 'v' + (data.version || '0.7.3');
     ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
     $('host-title').textContent = st.connected ? (st.applied ? '已接入 Antigravity' : '宿主已连接') : '未检测到宿主';

@@ -736,7 +736,7 @@ function createMobileBridge(deps = {}) {
     getQuotaOverview = () => null,
     getPort = () => 0,
     isLanBound = () => false,
-    serverVersion = '0.7.2',
+    serverVersion = '0.7.3',
     hostName = os.hostname(),
     assetsDir = '',
     voicePackDir = '',
