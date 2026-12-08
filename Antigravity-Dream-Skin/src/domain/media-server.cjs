@@ -250,6 +250,8 @@ class LoopbackMediaServer {
     this.port = 0;
 
     this.hiveAssetsDir = options.hiveAssetsDir ? path.resolve(options.hiveAssetsDir) : '';
+    this.catAssetsDir = options.catAssetsDir ? path.resolve(options.catAssetsDir) : '';
+    this.hachimiAssetsDir = options.hachimiAssetsDir ? path.resolve(options.hachimiAssetsDir) : '';
     this.customSkinDir = '';
     if (options.customSkinDir) this.setCustomSkinDir(options.customSkinDir);
     this.startupVideoPath = '';
@@ -372,6 +374,25 @@ class LoopbackMediaServer {
       return resolveContainedAssetPath(baseSpritesDir, `${roleMatch[1].toLowerCase()}-thinking.png`, SPRITE_MIMES, hiveAliasOpt);
     }
     return null;
+  }
+
+  resolveHiveAudioFile(rawRel) {
+    const audioRoot = this.hiveAssetsDir ? path.join(this.hiveAssetsDir, 'audio') : '';
+    if (!audioRoot) return null;
+    const hiveAliasOpt = { aliasRootDir: this.hiveAssetsDir };
+    const direct = resolveContainedAssetPath(audioRoot, rawRel, AUDIO_MIMES, hiveAliasOpt);
+    if (direct) return direct;
+    const roleMatch = String(rawRel || '').replace(/^\/+/, '').match(/^voices\/(?:hydrogen|carbon|claude|gpt)\/([a-z0-9-]+\.mp3)$/i);
+    if (roleMatch) {
+      return resolveContainedAssetPath(audioRoot, `voices/neon/${roleMatch[1]}`, AUDIO_MIMES, hiveAliasOpt);
+    }
+    return null;
+  }
+
+  resolvePetAssetFile(kind, rawRel) {
+    const baseDir = kind === 'cat' ? this.catAssetsDir : (kind === 'hachimi' ? this.hachimiAssetsDir : '');
+    if (!baseDir) return null;
+    return resolveContainedAssetPath(baseDir, rawRel, { ...SPRITE_MIMES, ...AUDIO_MIMES });
   }
 
   register(filePath, mime) {
@@ -577,6 +598,7 @@ class LoopbackMediaServer {
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
       ...extraHeaders,
     };
 
@@ -867,17 +889,25 @@ class LoopbackMediaServer {
           return;
         }
         const rawRel = url.pathname.replace(/^\/(?:hive-audio|gemineko-audio)\//, '');
-        const audioRoot = this.hiveAssetsDir ? path.join(this.hiveAssetsDir, 'audio') : '';
-        const hiveAliasOpt = this.hiveAssetsDir ? { aliasRootDir: this.hiveAssetsDir } : undefined;
-        let resolved = audioRoot
-          ? resolveContainedAssetPath(audioRoot, rawRel, AUDIO_MIMES, hiveAliasOpt)
-          : null;
-        if (!resolved && audioRoot) {
-          const roleMatch = rawRel.match(/^voices\/(?:hydrogen|carbon|claude|gpt)\/([a-z0-9-]+\.mp3)$/i);
-          if (roleMatch) {
-            resolved = resolveContainedAssetPath(audioRoot, `voices/neon/${roleMatch[1]}`, AUDIO_MIMES, hiveAliasOpt);
-          }
+        const resolved = this.resolveHiveAudioFile(rawRel);
+        if (!resolved) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
         }
+        this._serveFile(req, res, resolved.absPath, resolved.mime, this._corsHeaders(req));
+        return;
+      }
+
+      if (url.pathname.startsWith('/pet-cat/') || url.pathname.startsWith('/pet-hachimi/')) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const isCat = url.pathname.startsWith('/pet-cat/');
+        const rawRel = url.pathname.replace(/^\/pet-(?:cat|hachimi)\//, '');
+        const resolved = this.resolvePetAssetFile(isCat ? 'cat' : 'hachimi', rawRel);
         if (!resolved) {
           res.writeHead(404, { 'Content-Type': 'text/plain' });
           res.end('Not Found');

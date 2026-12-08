@@ -5,7 +5,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { createBridgeServer, DEFAULT_PORT } = require('./bridge-server.cjs');
 
-const FORWARD_MOVES = process.platform !== 'win32';
+const FORWARD_MOVES = process.platform === 'darwin';
 const APP_ROOT = path.resolve(__dirname, '..');
 
 function resolveShellExe() {
@@ -52,7 +52,14 @@ function createHachimiPetService(options = {}) {
   const lowGpuIdle = options.lowGpuIdle !== false;
   const onStateChange = options.onStateChange || (() => {});
   const onQuitRequested = options.onQuitRequested || (() => {});
+  const headlessOverlay = Boolean(options.headlessOverlay);
+  const onOverlayEvent = typeof options.onOverlayEvent === 'function' ? options.onOverlayEvent : null;
   const shellExeResolver = typeof options.resolveShellExe === 'function' ? options.resolveShellExe : resolveShellExe;
+
+  const notifyOverlay = (kind, payload) => {
+    if (!headlessOverlay || !onOverlayEvent) return;
+    try { onOverlayEvent(kind, payload); } catch {}
+  };
 
   let enabled = options.enabled !== false;
   let started = false;
@@ -99,9 +106,11 @@ function createHachimiPetService(options = {}) {
   }
 
   function notify() {
+    const st = getState();
     try {
-      onStateChange(getState());
+      onStateChange(st);
     } catch {}
+    notifyOverlay('state', st);
   }
 
   function applyMouseState() {
@@ -123,6 +132,16 @@ function createHachimiPetService(options = {}) {
     const wa = disp.workArea;
     const b = disp.bounds;
     let { x, y, width, height } = wa;
+    if (process.platform === 'linux') {
+      const compactW = Math.max(300, Math.min(460, Math.round(wa.width * 0.36)));
+      const compactH = Math.max(240, Math.min(360, Math.round(wa.height * 0.42)));
+      return {
+        x: Math.round(wa.x + wa.width - compactW - 16),
+        y: Math.round(wa.y + wa.height - compactH - 16),
+        width: compactW,
+        height: compactH,
+      };
+    }
     if (x === b.x && y === b.y && width === b.width && height === b.height) {
       height = Math.max(200, height - 2);
     }
@@ -143,6 +162,7 @@ function createHachimiPetService(options = {}) {
       mainWin.webContents.send('petHost:command', payload);
     }
     try { bridge?.sendPetCommand?.(payload); } catch {}
+    notifyOverlay('command', payload);
   }
 
   function reloadOverlay() {
@@ -157,6 +177,7 @@ function createHachimiPetService(options = {}) {
     try {
       syncOverlayFrameRate(4500);
       bridge?.notifyPet?.(payload);
+      notifyOverlay('notify', payload);
       return true;
     } catch {
       return false;
@@ -172,7 +193,7 @@ function createHachimiPetService(options = {}) {
   }
 
   function createOverlayWindow() {
-    if (!enabled || (mainWin && !mainWin.isDestroyed())) return;
+    if (headlessOverlay || !enabled || (mainWin && !mainWin.isDestroyed())) return;
     overlayBounds = getOverlayBounds();
     mainWin = new BrowserWindow({
       x: overlayBounds.x,
@@ -183,7 +204,7 @@ function createHachimiPetService(options = {}) {
       frame: false,
       hasShadow: false,
       resizable: false,
-      movable: false,
+      movable: process.platform === 'linux',
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
@@ -198,8 +219,12 @@ function createHachimiPetService(options = {}) {
       },
     });
 
-    mainWin.setAlwaysOnTop(true, 'screen-saver');
-    mainWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    if (process.platform !== 'linux') {
+      mainWin.setAlwaysOnTop(true, 'screen-saver');
+      mainWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    } else {
+      mainWin.setAlwaysOnTop(true);
+    }
     appliedIgnore = null;
     applyMouseState();
 
@@ -261,8 +286,12 @@ function createHachimiPetService(options = {}) {
         } catch {}
       }
       mainWin.show();
-      mainWin.showInactive();
-      mainWin.setAlwaysOnTop(true, 'screen-saver');
+      if (process.platform !== 'linux') {
+        mainWin.showInactive();
+        mainWin.setAlwaysOnTop(true, 'screen-saver');
+      } else {
+        mainWin.setAlwaysOnTop(true);
+      }
       appliedIgnore = null;
       applyMouseState();
     });
@@ -276,7 +305,9 @@ function createHachimiPetService(options = {}) {
     let lastSentAt = 0;
     let lastTopmostAt = 0;
     clearInterval(cursorTimer);
-    cursorTimer = setInterval(() => {
+    cursorTimer = process.platform === 'linux'
+      ? null
+      : setInterval(() => {
       if (!mainWin || mainWin.isDestroyed()) return;
       const now = Date.now();
       applyMouseState();
@@ -371,7 +402,7 @@ function createHachimiPetService(options = {}) {
   }
 
   function mountOverlay() {
-    if (!enabled) return;
+    if (!enabled || headlessOverlay) return;
     if (shellMode === 'webview2') {
       destroyOverlayWindow();
       spawnWebView2Shell();

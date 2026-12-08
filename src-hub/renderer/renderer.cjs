@@ -274,6 +274,23 @@
       };
 
       row.append(left);
+      if (!item.builtin && item.exists && item.mediaType === 'image' && !item.isAnimated && item.path && wallpaperCropper && typeof api.inspectWallpaperForCrop === 'function') {
+        const cropBtn = document.createElement('button');
+        cropBtn.className = 'btn-sm';
+        cropBtn.textContent = '裁切';
+        cropBtn.onclick = async (ev) => {
+          ev.stopPropagation();
+          const info = await api.inspectWallpaperForCrop(item.path);
+          if (!info?.ok || !info.previewUrl) return;
+          const choice = await wallpaperCropper.openCrop({ src: info.previewUrl, label: info.label, queueIndex: 1, queueTotal: 1 });
+          if (choice?.action === 'crop' && choice.dataUrl) {
+            const saved = await api.saveCroppedWallpaper({ sourcePath: info.path, dataUrl: choice.dataUrl, label: info.label });
+            if (saved) applyState(saved);
+            if (saved?.ok) toast('已裁切并设为当前壁纸');
+          }
+        };
+        row.append(cropBtn);
+      }
       if (!item.builtin) {
         const del = document.createElement('button');
         del.className = 'btn-sm';
@@ -1859,15 +1876,62 @@
     saveSkinDebounced({ videoVolume: Number(e.target.value), videoMuted: Number(e.target.value) === 0 ? true : false });
   };
   $('video-pause-hidden').onchange = async (e) => applyState(await api.saveSkin({ videoPauseWhenHidden: e.target.checked }));
+  const wallpaperCropper = window.AgyWallpaperCropper?.createWallpaperCropperController?.({ document }) || null;
+  async function importWithCropQueue(items = []) {
+    const valid = (Array.isArray(items) ? items : []).filter((it) => it && it.ok && it.path);
+    const staticImgs = wallpaperCropper ? valid.filter((it) => it.isStaticImage && it.previewUrl) : [];
+    const directPaths = (wallpaperCropper ? valid.filter((it) => !it.isStaticImage || !it.previewUrl) : valid).map((it) => it.path);
+    const origPaths = [...directPaths];
+    let addedCount = 0;
+    let lastSnap = null;
+    for (let i = 0; i < staticImgs.length; i += 1) {
+      const item = staticImgs[i];
+      const choice = await wallpaperCropper.openCrop({ src: item.previewUrl, label: item.label, queueIndex: i + 1, queueTotal: staticImgs.length });
+      if (choice?.action === 'crop' && choice.dataUrl) {
+        const saved = await api.saveCroppedWallpaper({ sourcePath: item.path, dataUrl: choice.dataUrl, label: item.label });
+        if (saved?.importResult?.added?.length) addedCount += saved.importResult.added.length;
+        if (saved) lastSnap = saved;
+      } else if (choice?.action === 'original') {
+        origPaths.push(item.path);
+      } else if (choice?.action === 'original-all') {
+        for (let j = i; j < staticImgs.length; j += 1) origPaths.push(staticImgs[j].path);
+        break;
+      } else {
+        break;
+      }
+    }
+    if (origPaths.length) {
+      const res = await api.importPath(origPaths);
+      if (res?.importResult?.added?.length) addedCount += res.importResult.added.length;
+      if (res) lastSnap = res;
+    }
+    if (lastSnap) applyState(lastSnap);
+    return addedCount;
+  }
   $('add-path').onclick = async () => {
     const raw = $('wallpaper-path-input').value.trim();
     if (!raw) return;
-    const res = await api.importPath(raw);
     $('wallpaper-path-input').value = '';
+    if (wallpaperCropper && typeof api.inspectWallpaperForCrop === 'function' && !raw.includes('\n') && !raw.includes(',')) {
+      const info = await api.inspectWallpaperForCrop(raw);
+      if (info?.ok && info.isStaticImage && info.previewUrl) {
+        const n = await importWithCropQueue([info]);
+        if (n > 0) toast(`已导入 ${n} 项`);
+        return;
+      }
+    }
+    const res = await api.importPath(raw);
     applyState(res);
     toast(`已导入 ${res.importResult?.added?.length || 0} 项`);
   };
   $('pick-files').onclick = async () => {
+    if (wallpaperCropper && typeof api.pickFilesPreview === 'function') {
+      const pick = await api.pickFilesPreview();
+      if (!pick || pick.canceled || !pick.items?.length) return;
+      const n = await importWithCropQueue(pick.items);
+      if (n > 0) toast(`已导入 ${n} 项`);
+      return;
+    }
     const res = await api.pickFiles();
     applyState(res);
     if (res.importResult?.added?.length) toast(`已导入 ${res.importResult.added.length} 项`);
@@ -2257,12 +2321,17 @@
       toast(e.target.checked ? '已开启「元素周期表」长按模型选择器（长按模型钮 1.2s）' : '已关闭元素周期表模型选择器');
     };
   }
+  async function openPeriodicPreview() {
+    const res = await api.openPeriodicModelPicker();
+    if (res) applyState(res);
+    const pr = res?.periodicResult;
+    toast(pr?.ok ? '已在宿主呼出「The Periodic Table of Gemini」预览' : (pr?.error || '宿主未连接，请先运行并绑定 Antigravity'));
+  }
+  if ($('preset-quick-periodic-open-btn')) {
+    $('preset-quick-periodic-open-btn').onclick = openPeriodicPreview;
+  }
   if ($('enhance-periodic-preview-btn')) {
-    $('enhance-periodic-preview-btn').onclick = async () => {
-      const res = await api.openPeriodicModelPicker();
-      if (res) applyState(res);
-      toast(res?.periodicResult?.ok ? '已在宿主呼出「The Periodic Table of Gemini」预览' : '宿主未连接，请先运行并绑定 Antigravity');
-    };
+    $('enhance-periodic-preview-btn').onclick = openPeriodicPreview;
   }
   if ($('sched-task-mode')) {
     $('sched-task-mode').onchange = (e) => {
@@ -3025,6 +3094,17 @@
   }
   if ($('hive-auto-avoid-cat')) $('hive-auto-avoid-cat').onchange = async (e) => applyState(await api.saveSkin({ hiveAutoAvoidCatOverlap: e.target.checked }));
   if ($('hive-voice-mode')) $('hive-voice-mode').onchange = async (e) => applyState(await api.setWidgetSlot('voice-pack', e.target.value));
+  if ($('hive-voice-test-btn')) {
+    $('hive-voice-test-btn').onclick = async () => {
+      const mode = state?.skin?.settings?.hiveRoleMode || 'auto';
+      const role = mode !== 'auto' ? mode : (state?.hiveActivity?.role || 'neon');
+      const res = await api.headpatHiveRole(role);
+      if (res) applyState(res);
+      toast(state?.skin?.settings?.hiveVoiceMuted
+        ? '当前已开启“静音人声台词”，取消静音后可试听伴侣语音'
+        : `已触发 ${role} 伴侣摸头语音试听`);
+    };
+  }
   if ($('hive-voice-vol')) {
     $('hive-voice-vol').oninput = (e) => {
       if ($('hive-voice-vol-out')) $('hive-voice-vol-out').textContent = e.target.value + '%';
@@ -3549,6 +3629,21 @@
     if (document.hidden) stopPreviewAtmo();
     else if (state) syncPreviewAtmo(state.skin?.settings?.wallpaperEnabled !== false ? (state.skin?.settings?.wallpaperAtmosphere || 'off') : 'off');
   });
+
+  if (typeof api.onPlayAudio === 'function') {
+    api.onPlayAudio((payload) => {
+      if (!payload?.url) return;
+      try {
+        if (window.__hubActiveVoiceAudio) {
+          window.__hubActiveVoiceAudio.pause();
+        }
+        const a = new Audio(payload.url);
+        a.volume = Math.max(0, Math.min(1, Number(payload.volume ?? 0.75)));
+        window.__hubActiveVoiceAudio = a;
+        a.play().catch(() => {});
+      } catch {}
+    });
+  }
 
   api.subscribe((next) => {
     applyState(next);

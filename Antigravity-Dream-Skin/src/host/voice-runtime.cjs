@@ -359,7 +359,7 @@ function buildHostVoiceRuntimeSnippet() {
       releaseAudioResources();
     }
 
-    function playUrlWithPool({ audioUrl, voiceKey, volume, role, subtitle }) {
+    function playUrlWithPool({ audioUrl, voiceKey, volume, role, subtitle, relPath = '' }) {
       if (subtitle && typeof ctx?.showBubble === 'function') {
         try { ctx.showBubble(subtitle, 3800, { role }); } catch {}
       }
@@ -374,26 +374,67 @@ function buildHostVoiceRuntimeSnippet() {
       speechToken = myToken;
       currentPoolHandle = poolHandle;
       currentDuckToken = audioHelpers.beginVoiceDuck('voice-' + myToken);
+      const clampedVol = Math.max(0, Math.min(1, Number(volume) || 0.75));
+      let triedCdp = false;
+      let handledFailure = false;
 
-      try {
-        const audio = new Audio(audioUrl);
-        audio.playbackRate = 1;
-        audio.volume = Math.max(0, Math.min(1, Number(volume) || 0.75));
-        currentUntrack = audioHelpers.registerVoiceAudio(audio);
-        currentAudio = audio;
-        const onDone = () => {
-          if (myToken !== speechToken) return;
-          currentAudio = null;
-          releaseAudioResources();
-        };
-        audio.addEventListener('ended', onDone, { once: true });
-        audio.addEventListener('pause', onDone, { once: true });
-        audio.addEventListener('error', onDone, { once: true });
-        finishTimer = setTimeout(onDone, 10000);
-        audio.play().catch(onDone);
-      } catch {
+      const onDone = () => {
+        if (myToken !== speechToken) return;
+        currentAudio = null;
         releaseAudioResources();
-      }
+      };
+
+      const startAudioSrc = (srcUrl) => {
+        try {
+          if (currentUntrack) { try { currentUntrack(); } catch {} currentUntrack = null; }
+          const audio = new Audio(srcUrl);
+          audio.playbackRate = 1;
+          audio.volume = clampedVol;
+          currentUntrack = audioHelpers.registerVoiceAudio(audio);
+          currentAudio = audio;
+          let failedThisAudio = false;
+          const handleFailure = () => {
+            if (myToken !== speechToken || failedThisAudio) return;
+            failedThisAudio = true;
+            if (!triedCdp && relPath && typeof ctx?.requestAudioAsset === 'function') {
+              triedCdp = true;
+              clearTimeout(finishTimer);
+              ctx.requestAudioAsset(relPath, (blobUrl) => {
+                if (myToken !== speechToken || stopped) return;
+                if (blobUrl && blobUrl !== srcUrl) {
+                  startAudioSrc(blobUrl);
+                  return;
+                }
+                onDone();
+                if (!handledFailure) {
+                  handledFailure = true;
+                  ctx?.playAudioFallback?.(relPath, clampedVol);
+                }
+              });
+              return;
+            }
+            onDone();
+            if (!handledFailure && relPath) {
+              handledFailure = true;
+              ctx?.playAudioFallback?.(relPath, clampedVol);
+            }
+          };
+          audio.addEventListener('ended', onDone, { once: true });
+          audio.addEventListener('pause', onDone, { once: true });
+          audio.addEventListener('error', handleFailure, { once: true });
+          clearTimeout(finishTimer);
+          finishTimer = setTimeout(onDone, 10000);
+          audio.play().catch(handleFailure);
+        } catch {
+          onDone();
+          if (!handledFailure && relPath) {
+            handledFailure = true;
+            ctx?.playAudioFallback?.(relPath, clampedVol);
+          }
+        }
+      };
+
+      startAudioSrc(audioUrl);
     }
 
     function playHeadpat(role = activeRole, opts = {}) {
@@ -410,8 +451,9 @@ function buildHostVoiceRuntimeSnippet() {
       });
       if (!decision.allow) return decision;
 
+      const relPath = 'headpat/' + safeRole + '-' + variant + '.mp3';
       const audioUrl = decision.shouldPlayAudio
-        ? tokenUrl('hive-audio/headpat/' + safeRole + '-' + variant + '.mp3')
+        ? tokenUrl('hive-audio/' + relPath)
         : '';
       playUrlWithPool({
         audioUrl,
@@ -419,6 +461,7 @@ function buildHostVoiceRuntimeSnippet() {
         volume: decision.volume,
         role: safeRole,
         subtitle: decision.subtitle,
+        relPath: decision.shouldPlayAudio ? relPath : '',
       });
       return decision;
     }
@@ -452,7 +495,8 @@ function buildHostVoiceRuntimeSnippet() {
       const vol = Number(Math.max(0, Math.min(1, rawVol * (isLateNightHour(new Date(now)) ? 0.45 : 1) * vp.volumeScale)).toFixed(2));
       const shouldPlayAudio = vp.renderer === 'subtitle-only' ? false : Boolean(masterOn && vol > 0);
       const subtitle = isEnglish ? (lineObj.en || lineObj.zh) : lineObj.zh;
-      const localUrl = tokenUrl('hive-audio/voices/' + safeRole + '/' + encodeURIComponent(voiceId) + '.mp3');
+      const relPath = 'voices/' + safeRole + '/' + encodeURIComponent(voiceId) + '.mp3';
+      const localUrl = tokenUrl('hive-audio/' + relPath);
       const remoteUrl = vp.audioBaseUrl ? (vp.audioBaseUrl + '/' + safeRole + '/' + encodeURIComponent(voiceId) + '.mp3') : '';
 
       playUrlWithPool({
@@ -461,6 +505,7 @@ function buildHostVoiceRuntimeSnippet() {
         volume: vol,
         role: safeRole,
         subtitle,
+        relPath: shouldPlayAudio ? relPath : '',
       });
       return { role: safeRole, voiceId, subtitle, shouldPlayAudio, volume: vol };
     }

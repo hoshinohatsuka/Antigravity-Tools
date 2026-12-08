@@ -17,7 +17,9 @@ const {
   mergeRestoredProfile,
 } = require('./migration.cjs');
 const { DreamSkinSettings, DEFAULT_SETTINGS, UI_PRESETS, DEFAULT_GREETINGS } = require('../Antigravity-Dream-Skin/src/domain/settings.cjs');
-const { DreamSkinThemeLoader } = require('../Antigravity-Dream-Skin/src/domain/theme-loader.cjs');
+const { DreamSkinThemeLoader, detectMediaMime, detectImageMime } = require('../Antigravity-Dream-Skin/src/domain/theme-loader.cjs');
+const { registerWallpaperCropIpc } = require('./domains/wallpaper-crop-ipc.cjs');
+const { createHostAssetBridge } = require('./domains/host-asset-bridge.cjs');
 const { CssThemeManager } = require('../Antigravity-Dream-Skin/src/domain/css-themes.cjs');
 const {
   WIDGET_SLOT_CATALOG,
@@ -141,6 +143,10 @@ if (!app.requestSingleInstanceLock()) {
   if (process.argv.includes('--enable')) skinSettings.update({ enabled: true });
   if (process.argv.includes('--disable')) skinSettings.update({ enabled: false });
 
+  const isLinuxWaylandOverlay = process.platform === 'linux'
+    && (Boolean(process.env.WAYLAND_DISPLAY) || String(process.env.XDG_SESSION_TYPE || '').toLowerCase() === 'wayland')
+    && !process.argv.includes('--standalone-pet-windows')
+    && process.env.AGY_LINUX_PET_WINDOWS !== '1';
   const hiveAssetsDir = path.join(ROOT, 'Antigravity-Dream-Skin', 'assets', 'gemineko-hive');
   const hiveActivityMonitor = new HiveActivityMonitor({
     spritesDir: path.join(hiveAssetsDir, 'sprites'),
@@ -148,6 +154,8 @@ if (!app.requestSingleInstanceLock()) {
   let telemetryAggregator = null;
   const mediaServer = new LoopbackMediaServer({
     hiveAssetsDir,
+    catAssetsDir: path.join(ROOT, 'Antigravity-Cat-Widget', 'assets'),
+    hachimiAssetsDir: path.join(ROOT, 'Antigravity-Hachimi-Pet', 'plugin', 'app', 'dist', 'coopanion'),
     customSkinDir: skinSettings.get('hiveCustomSkinDir') || '',
     startupVideoPath: skinSettings.get('hiveStartupVideoPath') || '',
     getActivity: () => hiveActivityMonitor.snapshot,
@@ -753,7 +761,8 @@ if (!app.requestSingleInstanceLock()) {
     }
     const fontPresets = cachedFontPresets;
     if (cachedHiveAssetsAvailable === null) {
-      cachedHiveAssetsAvailable = fs.existsSync(path.join(hiveAssetsDir, 'sprites', 'neon-idle.png'));
+      cachedHiveAssetsAvailable = fs.existsSync(path.join(hiveAssetsDir, 'sprites', 'neon-idle.webp'))
+        || fs.existsSync(path.join(hiveAssetsDir, 'sprites', 'neon-idle.png'));
     }
 
     return {
@@ -1495,6 +1504,16 @@ if (!app.requestSingleInstanceLock()) {
       ? { ...buildFullSnapshot(), importResult: { added: [], skipped: [] } }
       : addWallpapers(out.filePaths);
   });
+  registerWallpaperCropIpc({
+    ipcMain,
+    dialog,
+    paths,
+    trustedHub,
+    getHubWin: () => hubWin,
+    detectMediaMime,
+    detectImageMime,
+    addWallpapers,
+  });
   ipcMain.handle('tools:skin-remove-wallpaper', async (e, id) => {
     if (!trustedHub(e)) return null;
     const cur = skinSettings.getAll();
@@ -2174,6 +2193,18 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
+  const hostAssetBridge = createHostAssetBridge({
+    mediaServer,
+    skinSettings,
+    getHubWin: () => hubWin,
+    getHostController: () => hostController,
+    getCatService: () => catService,
+    getHachimiService: () => hachimiService,
+    getHiveActivity: () => hiveActivityMonitor.snapshot,
+    openHub,
+    pushHubState,
+  });
+
   const {
     executeForkChat,
     applyWorkspacePresetFlow,
@@ -2218,6 +2249,7 @@ if (!app.requestSingleInstanceLock()) {
     persistBoundHostProfile,
     emitStardustDropNotice,
     rebuildTrayMenu,
+    onHeadpatVoice: (role) => hostAssetBridge.playHeadpatVoiceFallback(role, Number(skinSettings.get('hiveVoiceVolume') ?? 75) / 100),
     pushHubState,
     buildFullSnapshot,
   });
@@ -2311,11 +2343,13 @@ if (!app.requestSingleInstanceLock()) {
         },
         getHiveActivity: () => hiveActivityMonitor.snapshot,
         getByokPublicState: () => byokStore.getPublicState(),
+        getLinuxHostPets: () => (isLinuxWaylandOverlay ? hostAssetBridge.buildLinuxHostPetsPayload() : null),
         getCyberLabs: () => ({
           ...cyberLabs.getAll(),
           shaderAlertLevel: contextMonitor.snapshot?.online ? (contextMonitor.snapshot.level || 'normal') : 'normal',
         }),
         onHostAction: (action) => {
+          if (hostAssetBridge.handleHostAction(action)) return;
           if (action?.type === 'composer-offset-change') {
             const offsetY = Math.max(0, Math.min(1200, Math.round(Number(action.offsetY) || 0)));
             const next = skinSettings.update({ composerOffsetY: offsetY });
@@ -2573,6 +2607,13 @@ if (!app.requestSingleInstanceLock()) {
       contextMonitor,
       initialCosmetics: stardustRpg.getSnapshot().equippedDetails,
       enabled: hubCfg.catPetEnabled && !process.argv.includes('--no-pets'),
+      headlessOverlay: isLinuxWaylandOverlay,
+      onOverlayEvent: (kind, payload) => {
+        if (!isLinuxWaylandOverlay) return;
+        hostController?.pushLinuxPetEvent?.({ target: 'cat', kind, payload }).then((ok) => {
+          if (!ok) hostController?.tick?.();
+        });
+      },
       onOpenSettings: () => openHub('pets'),
       onOpenMenu: () => tray?.popUpContextMenu(),
       onStepComplete: () => {
@@ -2595,6 +2636,13 @@ if (!app.requestSingleInstanceLock()) {
     hachimiService = createHachimiPetService({
       enabled: hubCfg.hachimiPetEnabled && !process.argv.includes('--no-pets'),
       shellMode: hubCfg.hachimiShellMode,
+      headlessOverlay: isLinuxWaylandOverlay,
+      onOverlayEvent: (kind, payload) => {
+        if (!isLinuxWaylandOverlay) return;
+        hostController?.pushLinuxPetEvent?.({ target: 'hachimi', kind, payload }).then((ok) => {
+          if (!ok) hostController?.tick?.();
+        });
+      },
       onStateChange: () => pushHubState(),
       onQuitRequested: () => {
         hubCfg = updateHubConfig({ hachimiPetEnabled: false }, paths.hubSettingsPath);
@@ -2717,6 +2765,7 @@ if (!app.requestSingleInstanceLock()) {
     contextMonitor.stop();
     try { catService?.stop(); } catch {}
     try { hachimiService?.stop(); } catch {}
+    try { hostAssetBridge.dispose(); } catch {}
     try { liveToolWatcher?.stop(); } catch {}
     try { pixelRtsService?.stop(); } catch {}
     try { codeGalaxyService?.stop(); } catch {}

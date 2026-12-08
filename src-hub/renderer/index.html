@@ -105,6 +105,7 @@
           <label class="toggle compact"><span>⚗️ 启用底部结构化 /compact 省流压缩条</span><input type="checkbox" id="preset-quick-compact-toggle"></label>
           <label class="toggle compact"><span>🧪 启用「元素周期表」长按模型选择器（长按模型钮 1.2s）</span><input type="checkbox" id="preset-quick-periodic-toggle"></label>
           <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
+            <button type="button" id="preset-quick-periodic-open-btn" class="btn-sm">🧪 打开元素周期表</button>
             <button type="button" id="preset-open-enhance-btn" class="btn-sm">⚡ 前往会话增强 / 定时任务</button>
             <button type="button" id="preset-open-bg-btn" class="btn-sm">✨ BetterGravity 宽屏微调</button>
           </div>
@@ -889,12 +890,15 @@
           <label class="toggle compact"><span>🛡 双宠协同防叠（DOM 挂件启用时星语挂件自动避让）</span><input type="checkbox" id="hive-auto-avoid-cat"></label>
           <div class="divider"></div>
           <label class="sub-label">🎙 伴侣语音包与防炸麦音频池（-6dB 自动闪避）</label>
-          <select id="hive-voice-mode">
-            <option value="native">🔇 原生静音（关闭伴侣语音）</option>
-            <option value="official-vp-full-cast">🎙 全角色情境语音 + 摸头 + 字幕</option>
-            <option value="official-vp-interactive-only">🐾 仅摸头 / 彩蛋交互发声</option>
-            <option value="official-vp-subtitle-only">💬 仅双语浮动字幕（零音频）</option>
-          </select>
+          <div class="row" style="gap:8px;align-items:center">
+            <select id="hive-voice-mode" style="flex:1">
+              <option value="native">🔇 原生静音（关闭伴侣语音）</option>
+              <option value="official-vp-full-cast">🎙 全角色情境语音 + 摸头 + 字幕</option>
+              <option value="official-vp-interactive-only">🐾 仅摸头 / 彩蛋交互发声</option>
+              <option value="official-vp-subtitle-only">💬 仅双语浮动字幕（零音频）</option>
+            </select>
+            <button type="button" id="hive-voice-test-btn" class="btn-sm" style="flex:0 0 auto;white-space:nowrap">🔊 试听伴侣语音</button>
+          </div>
           <label class="slider-row"><span>人声音量（深夜 23:00-05:00 自动 45% 柔声）<output id="hive-voice-vol-out">75%</output></span><input id="hive-voice-vol" type="range" min="0" max="100" step="5" value="75"></label>
           <div class="row" style="gap:14px">
             <label class="toggle compact" style="flex:1"><span>静音人声台词</span><input type="checkbox" id="hive-voice-muted"></label>
@@ -1355,13 +1359,53 @@ export function greet(user: string) {
             <strong>✦ 星梦二次元模式 (Dream)</strong>
             <span class="badge">创意全开</span>
           </div>
-          <small>启用流式动图/视频壁纸、Google 四色输入框流光、星语猫娘 + 哈基米双桌宠与次元实验室全套创意特效。</small>
+        <small>启用流式动图/视频壁纸、Google 四色输入框流光、星语猫娘 + 哈基米双桌宠与次元实验室全套创意特效。</small>
         </button>
+      </div>
+    </div>
+  </div>
+  <!-- Interactive Wallpaper Cropper Modal -->
+  <div class="modal-backdrop" id="wallpaper-crop-modal" hidden role="dialog" aria-modal="true" aria-labelledby="crop-modal-title">
+    <div class="modal-card crop-modal-card">
+      <div class="row-between">
+        <h3 id="crop-modal-title" style="margin:0">✂️ 壁纸画面裁切</h3>
+        <span class="badge" id="crop-modal-queue">静态壁纸裁切</span>
+      </div>
+      <div class="crop-meta-row">
+        <span id="crop-modal-file" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:58%"></span>
+        <span id="crop-output-size">输出 —</span>
+      </div>
+      <div class="crop-toolbar">
+        <div class="crop-presets" id="crop-aspect-group" role="group" aria-label="裁切比例">
+          <button type="button" class="btn-sm" data-crop-aspect="16:9" aria-pressed="true">16:9 横屏</button>
+          <button type="button" class="btn-sm" data-crop-aspect="16:10" aria-pressed="false">16:10</button>
+          <button type="button" class="btn-sm" data-crop-aspect="21:9" aria-pressed="false">21:9 带鱼屏</button>
+          <button type="button" class="btn-sm" data-crop-aspect="4:3" aria-pressed="false">4:3</button>
+          <button type="button" class="btn-sm" data-crop-aspect="1:1" aria-pressed="false">1:1</button>
+          <button type="button" class="btn-sm" data-crop-aspect="orig" aria-pressed="false">原图比例</button>
+          <button type="button" class="btn-sm" data-crop-aspect="free" aria-pressed="false">自由框选</button>
+        </div>
+        <div class="crop-presets" id="crop-anchor-group" role="group" aria-label="快速对齐">
+          <button type="button" class="btn-sm" data-crop-anchor="top" title="适合 9:16 竖屏人物壁纸，优先保留上半身与脸部">居上·露脸</button>
+          <button type="button" class="btn-sm" data-crop-anchor="center">居中</button>
+          <button type="button" class="btn-sm" data-crop-anchor="bottom">居下</button>
+        </div>
+      </div>
+      <div class="crop-stage-wrap">
+        <canvas id="crop-canvas" width="640" height="360"></canvas>
+      </div>
+      <label class="slider-row" style="margin:0"><span>取景缩放（鼠标滚轮 / 拖动选框） <output id="crop-zoom-out">100%</output></span><input id="crop-zoom" type="range" min="100" max="300" step="5" value="100"></label>
+      <div class="row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:4px">
+        <button type="button" id="crop-cancel" class="btn">取消</button>
+        <button type="button" id="crop-import-original-all" class="btn-sm" hidden>其余直接导入原图</button>
+        <button type="button" id="crop-import-original" class="btn">跳过裁切·用原图</button>
+        <button type="button" id="crop-confirm" class="btn-primary">✂️ 裁切并导入</button>
       </div>
     </div>
   </div>
   <script src="hub-atmosphere-and-theme.cjs"></script>
   <script src="hub-pro-panels.cjs"></script>
+  <script src="hub-wallpaper-cropper.cjs"></script>
   <script src="renderer.cjs"></script>
 </body>
 </html>

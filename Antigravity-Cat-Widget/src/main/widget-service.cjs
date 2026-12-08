@@ -56,6 +56,12 @@ function createCatWidgetService(options = {}) {
   const onOpenSettings = options.onOpenSettings || null;
   const onOpenMenu = options.onOpenMenu || null;
   const onStepComplete = typeof options.onStepComplete === "function" ? options.onStepComplete : null;
+  const headlessOverlay = Boolean(options.headlessOverlay);
+  const onOverlayEvent = typeof options.onOverlayEvent === "function" ? options.onOverlayEvent : null;
+  const emitOverlayEvent = (kind, data) => {
+    if (!headlessOverlay || !onOverlayEvent) return;
+    try { onOverlayEvent(kind, data); } catch {}
+  };
 
   let enabled = options.enabled !== false;
   let cosmetics = options.initialCosmetics || { aura: null, furniture: null, badge: null };
@@ -88,6 +94,7 @@ function createCatWidgetService(options = {}) {
 
   const syncMouseIgnore = () => {
     if (!win || win.isDestroyed()) return;
+    const isLinux = process.platform === "linux";
     const lowGpuWin = process.platform === "win32" && settings.get("lowGpuIdle") !== false;
     let ignore = true;
     let forward = false;
@@ -96,10 +103,10 @@ function createCatWidgetService(options = {}) {
       forward = false;
     } else if (settings.get("clickThrough")) {
       ignore = true;
-      forward = !lowGpuWin;
+      forward = !lowGpuWin && !isLinux;
     } else if (!lowGpuWin) {
       ignore = !hoverInteractive;
-      forward = ignore;
+      forward = isLinux ? false : ignore;
     } else if (!cursorInsideBounds) {
       hoverInteractive = false;
       ignore = true;
@@ -258,6 +265,7 @@ function createCatWidgetService(options = {}) {
     try {
       onStateChange(snap);
     } catch {}
+    emitOverlayEvent("snapshot", snap);
   };
 
   function syncQuotaState() {
@@ -336,7 +344,10 @@ function createCatWidgetService(options = {}) {
           }
         }
       }
-      if (!win.isVisible()) win.showInactive();
+      if (!win.isVisible()) {
+        if (process.platform === "linux") win.show();
+        else win.showInactive();
+      }
       return;
     }
     if (drag) return;
@@ -414,7 +425,7 @@ function createCatWidgetService(options = {}) {
   }
 
   function createWindow() {
-    if (!enabled) return;
+    if (!enabled || headlessOverlay) return;
     const dim = bounds();
     const pos = safePosition(settings.get("x"), settings.get("y"), dim.width, dim.height);
     win = new BrowserWindow({
@@ -471,13 +482,16 @@ function createCatWidgetService(options = {}) {
   }
 
   function show() {
-    if (!enabled) return;
+    if (!enabled || headlessOverlay) return;
     if (!win || win.isDestroyed()) {
       createWindow();
       return;
     }
     if (settings.get("hostWindowOnly")) foreground.start(win.getNativeWindowHandle());
-    if (! settings.get("hostWindowOnly") && !win.isVisible()) win.showInactive();
+    if (!settings.get("hostWindowOnly") && !win.isVisible()) {
+      if (process.platform === "linux") win.show();
+      else win.showInactive();
+    }
     syncVisibility();
     appliedIgnoreKey = "";
     syncMouseIgnore();
@@ -940,12 +954,12 @@ function createCatWidgetService(options = {}) {
     try { globalShortcut.register("CommandOrControl+Alt+G", recall); } catch {}
     try { globalShortcut.register("CommandOrControl+Alt+Shift+G", () => { apply({ clickThrough: false }); recall(); }); } catch {}
 
-    if (enabled) createWindow();
+    if (enabled && !headlessOverlay) createWindow();
     lastAutonomousMoveAt = Date.now();
     scheduleRoam();
 
     recoveryTimer = setInterval(() => {
-      if (!enabled) return;
+      if (!enabled || headlessOverlay) return;
       if (!win || win.isDestroyed()) { show(); return; }
       if (settings.get("hostWindowOnly")) foreground.start(win.getNativeWindowHandle());
     }, 2000);
@@ -955,7 +969,7 @@ function createCatWidgetService(options = {}) {
       else if (uptime > 3600) visualCheckInterval = 60000;
     }, 300000);
     visualTimer = setInterval(async () => {
-      if (!enabled || visualChecking || drag || !win || win.isDestroyed() || !win.isVisible() || (settings.get("hostWindowOnly") && !hostArea)) return;
+      if (headlessOverlay || process.platform === "linux" || !enabled || visualChecking || drag || !win || win.isDestroyed() || !win.isVisible() || (settings.get("hostWindowOnly") && !hostArea)) return;
       if (Date.now() - lastVisualCheck < visualCheckInterval) return;
       lastVisualCheck = Date.now();
       visualChecking = true;
@@ -1037,6 +1051,16 @@ function createCatWidgetService(options = {}) {
     isEnabled: () => enabled,
     getSnapshot: snapshot,
     apply,
+    setOverlayPosition: (x, y) => {
+      if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return snapshot();
+      settings.update({
+        x: Math.round(Number(x)),
+        y: Math.round(Number(y)),
+        dockLock: "",
+      });
+      publish();
+      return snapshot();
+    },
     dock,
     undock,
     reset,
@@ -1049,12 +1073,14 @@ function createCatWidgetService(options = {}) {
     },
     showComicBubble: (bubble) => {
       if (!enabled || !bubble || !bubble.line) return false;
-      syncFrameRate(5000);
-      send("widget:comic-bubble", {
+      const clean = {
         title: String(bubble.title || "🐾 喵喵播报"),
         line: String(bubble.line),
         expression: bubble.expression || "",
-      });
+      };
+      emitOverlayEvent("comic-bubble", clean);
+      syncFrameRate(5000);
+      send("widget:comic-bubble", clean);
       return true;
     },
     setParkourMode: (on) => {

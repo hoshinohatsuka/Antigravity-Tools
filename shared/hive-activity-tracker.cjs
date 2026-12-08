@@ -707,6 +707,9 @@ function getDefaultAppDataDirs() {
   dirs.push(path.join(home, '.gemini', 'antigravity'));
   if (process.platform === 'win32' && process.env.APPDATA) {
     dirs.push(path.join(process.env.APPDATA, 'Antigravity', 'User', 'globalStorage', 'antigravity'));
+  } else if (process.platform === 'linux') {
+    const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(home, '.config');
+    dirs.push(path.join(xdgConfig, 'Antigravity', 'User', 'globalStorage', 'antigravity'));
   }
   return Array.from(new Set(dirs));
 }

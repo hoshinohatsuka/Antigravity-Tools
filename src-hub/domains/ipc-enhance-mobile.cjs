@@ -72,6 +72,7 @@ function registerEnhanceAndMobileIpc(ctx) {
     persistBoundHostProfile,
     emitStardustDropNotice,
     rebuildTrayMenu,
+    onHeadpatVoice,
     pushHubState,
     buildFullSnapshot,
   } = ctx;
@@ -385,11 +386,20 @@ function registerEnhanceAndMobileIpc(ctx) {
     return { ...buildFullSnapshot(), byokResult };
   });
 
-  ipcMain.handle('tools:hive-headpat-role', (e, role = 'neon') => {
+  ipcMain.handle('tools:hive-headpat-role', async (e, role = 'neon') => {
     if (!trustedHub(e)) return null;
     const patResult = hiveAchievementStore.recordHeadpat(role);
+    let hostPat = null;
+    try {
+      hostPat = await getHostController()?.headpatHive?.(role);
+    } catch {}
+    const voiceMuted = Boolean(skinSettings.get('hiveVoiceMuted'));
+    const hostPlayedAudio = Boolean(hostPat?.shouldPlayAudio || hostPat?.result?.shouldPlayAudio);
+    if (!voiceMuted && !hostPlayedAudio) {
+      try { onHeadpatVoice?.(role); } catch {}
+    }
     pushHubState(true);
-    return { ...buildFullSnapshot(), patResult };
+    return { ...buildFullSnapshot(), patResult, hostPat };
   });
 
   ipcMain.handle('tools:onboarding-save', (e, status = '') => {

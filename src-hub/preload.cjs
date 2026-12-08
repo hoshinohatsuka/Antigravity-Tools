@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('toolsApi', {
   saveSkin: (partial) => ipcRenderer.invoke('tools:skin-save', partial),
   importPath: (raw) => ipcRenderer.invoke('tools:skin-import-path', raw),
   pickFiles: () => ipcRenderer.invoke('tools:skin-pick-files'),
+  pickFilesPreview: () => ipcRenderer.invoke('tools:skin-pick-files-preview'),
+  inspectWallpaperForCrop: (raw) => ipcRenderer.invoke('tools:skin-inspect-wallpaper', raw),
+  saveCroppedWallpaper: (payload) => ipcRenderer.invoke('tools:skin-save-cropped-wallpaper', payload),
   pickFolder: () => ipcRenderer.invoke('tools:skin-pick-folder'),
   removeWallpaper: (id) => ipcRenderer.invoke('tools:skin-remove-wallpaper', id),
   stepWallpaper: (dir) => ipcRenderer.invoke('tools:skin-step-wallpaper', dir),
@@ -108,6 +111,11 @@ contextBridge.exposeInMainWorld('toolsApi', {
   applyWorkspacePreset: (presetId, opts) => ipcRenderer.invoke('tools:workspace-preset-apply', presetId, opts),
   restoreWorkspacePreset: () => ipcRenderer.invoke('tools:workspace-preset-restore'),
   chooseProfileMode: (mode, opts) => ipcRenderer.invoke('tools:choose-profile-mode', mode, opts),
+  onPlayAudio: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('tools:play-audio', handler);
+    return () => ipcRenderer.removeListener('tools:play-audio', handler);
+  },
   subscribe: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('tools:state', handler);

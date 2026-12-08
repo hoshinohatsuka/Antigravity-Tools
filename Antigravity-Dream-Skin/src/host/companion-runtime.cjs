@@ -226,6 +226,113 @@ ${eggsSnippet}
     return 'idle';
   }
 
+  const cdpBlobCache = new Map();
+  const pendingCdpAssets = new Map();
+  const blobUrlsToRevoke = new Set();
+  let assetReqSeq = 0;
+
+  function makeAssetKey(kind, relPath, pack, skin) {
+    return (kind || 'sprite') + '|' + (relPath || '') + '|' + (pack || '') + '|' + (skin || '');
+  }
+
+  function dataUrlToBlobUrl(dataUrl, mimeHint) {
+    try {
+      const s = String(dataUrl || '');
+      if (!s.startsWith('data:')) return '';
+      const marker = ';base64,';
+      const markerIdx = s.indexOf(marker);
+      if (markerIdx < 5) return '';
+      const headerMime = s.slice(5, markerIdx);
+      const b64 = s.slice(markerIdx + marker.length);
+      const raw = atob(b64);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      const blob = new Blob([bytes], { type: mimeHint || headerMime || 'application/octet-stream' });
+      const blobUrl = URL.createObjectURL(blob);
+      blobUrlsToRevoke.add(blobUrl);
+      return blobUrl;
+    } catch {
+      return String(dataUrl || '');
+    }
+  }
+
+  function requestCdpAsset(kind, relPath, opts, cb) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    if (stopped || !relPath) {
+      try { cb(''); } catch {}
+      return;
+    }
+    const pack = String(o.pack || '');
+    const skin = String(o.skin || '');
+    const cacheKey = makeAssetKey(kind, relPath, pack, skin);
+    const cached = cdpBlobCache.get(cacheKey);
+    if (cached) {
+      try { cb(cached); } catch {}
+      return;
+    }
+    if (typeof window.__agyToolsSend !== 'function') {
+      try { cb(''); } catch {}
+      return;
+    }
+    const reqId = 'hive-' + (++assetReqSeq);
+    const timer = setTimeout(() => {
+      const p = pendingCdpAssets.get(reqId);
+      if (!p) return;
+      pendingCdpAssets.delete(reqId);
+      p.cbs.forEach((fn) => { try { fn(''); } catch {} });
+    }, 3500);
+    pendingCdpAssets.set(reqId, { cacheKey, timer, cbs: [cb] });
+    sendHostAction({
+      type: 'hive-fetch-asset',
+      target: 'companion',
+      reqId,
+      kind,
+      relPath,
+      pack,
+      skin,
+    });
+  }
+
+  function deliverAsset(reqId, dataUrl, mime) {
+    const entry = pendingCdpAssets.get(reqId);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pendingCdpAssets.delete(reqId);
+    let url = '';
+    if (dataUrl) {
+      url = dataUrlToBlobUrl(dataUrl, mime) || String(dataUrl);
+      if (cdpBlobCache.size >= 40) {
+        const firstKey = cdpBlobCache.keys().next().value;
+        if (firstKey !== undefined) cdpBlobCache.delete(firstKey);
+      }
+      cdpBlobCache.set(entry.cacheKey, url);
+    }
+    entry.cbs.forEach((fn) => { try { fn(url); } catch {} });
+  }
+
+  function parseSpriteRequestMeta(url) {
+    const s = String(url || '');
+    const prefix = '/hive-sprites/';
+    const idx = s.indexOf(prefix);
+    if (idx < 0) return null;
+    const tail = s.slice(idx + prefix.length);
+    const qIdx = tail.indexOf('?');
+    const rawRel = qIdx >= 0 ? tail.slice(0, qIdx) : tail;
+    const rawQuery = qIdx >= 0 ? tail.slice(qIdx + 1) : '';
+    let relPath = rawRel;
+    try { relPath = decodeURIComponent(rawRel); } catch {}
+    try {
+      const qs = new URLSearchParams(rawQuery);
+      return {
+        relPath,
+        pack: qs.get('pack') || '',
+        skin: qs.get('skin') || '',
+      };
+    } catch {
+      return { relPath, pack: '', skin: '' };
+    }
+  }
+
   function spriteUrlFor(role, action, opts = {}) {
     if (!mediaOrigin) return '';
     const r = ROLE_PALETTES[role] ? role : 'neon';
@@ -248,12 +355,8 @@ ${eggsSnippet}
     imgEl.dataset.agyRole = fallbackRole || 'neon';
     if (imgEl.dataset.agyErrBound !== '1') {
       imgEl.dataset.agyErrBound = '1';
-      imgEl.addEventListener('error', () => {
-        if (imgEl.dataset.agyFb === '2') {
-          imgEl.style.display = 'none';
-          return;
-        }
-        if (imgEl.dataset.agyFb === '1') {
+      const fallbackToThinking = () => {
+        if (imgEl.dataset.agyFb === '1' || imgEl.dataset.agyFb === '2') {
           imgEl.dataset.agyFb = '2';
           imgEl.style.display = 'none';
           return;
@@ -266,6 +369,28 @@ ${eggsSnippet}
         } else {
           imgEl.style.display = 'none';
         }
+      };
+      imgEl.addEventListener('error', () => {
+        if (imgEl.dataset.agyFb === '2') {
+          imgEl.style.display = 'none';
+          return;
+        }
+        const meta = parseSpriteRequestMeta(imgEl.getAttribute('data-agy-src') || imgEl.src);
+        if (meta && imgEl.dataset.agyFb === '0') {
+          imgEl.dataset.agyFb = 'cdp';
+          const expectSrc = imgEl.getAttribute('data-agy-src') || '';
+          requestCdpAsset('sprite', meta.relPath, { pack: meta.pack, skin: meta.skin }, (blobUrl) => {
+            if (stopped || !imgEl.isConnected || imgEl.getAttribute('data-agy-src') !== expectSrc) return;
+            if (blobUrl) {
+              imgEl.style.display = '';
+              imgEl.src = blobUrl;
+              return;
+            }
+            fallbackToThinking();
+          });
+          return;
+        }
+        fallbackToThinking();
       });
     }
     if (!url) {
@@ -276,7 +401,9 @@ ${eggsSnippet}
       imgEl.dataset.agyFb = '0';
       imgEl.style.display = '';
       imgEl.setAttribute('data-agy-src', url);
-      imgEl.src = url;
+      const meta = parseSpriteRequestMeta(url);
+      const cached = meta ? cdpBlobCache.get(makeAssetKey('sprite', meta.relPath, meta.pack, meta.skin)) : '';
+      imgEl.src = cached || url;
     }
   }
 
@@ -338,7 +465,18 @@ ${eggsSnippet}
     trackTimeout(() => h.remove(), 880);
   }
 
-  const voiceRuntime = createAgyVoiceRuntime({ mediaOrigin, mediaToken, config: cfg, showBubble }, audioHelpers);
+  const voiceRuntime = createAgyVoiceRuntime({
+    owner,
+    mediaOrigin,
+    mediaToken,
+    config: cfg,
+    showBubble,
+    requestAudioAsset: (relPath, cb) => requestCdpAsset('audio', relPath, {}, cb),
+    playAudioFallback: (relPath, volume) => {
+      if (!relPath) return;
+      sendHostAction({ type: 'hive-play-audio', kind: 'audio', relPath, volume });
+    },
+  }, audioHelpers);
   const eggsRuntime = createAgyEasterEggsRuntime({
     mediaOrigin,
     mediaToken,
@@ -685,13 +823,55 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       const el = document.querySelector(sel);
       if (isElementVisible(el)) return el;
     }
+    const fallbacks = [
+      '[contenteditable="true"][role="textbox"]',
+      'textarea[placeholder*="Ask" i]',
+      'textarea[placeholder*="Antigravity" i]',
+      'textarea[placeholder*="输入" i]',
+      'textarea[placeholder*="发送" i]',
+      '.part.auxiliarybar textarea',
+      '.part.sidebar textarea',
+    ];
+    for (const sel of fallbacks) {
+      try {
+        const list = document.querySelectorAll(sel);
+        for (const el of list) {
+          if (!isElementVisible(el)) continue;
+          const parentFallback = (el.parentElement && el.parentElement !== document.body && el.parentElement !== document.documentElement)
+            ? el.parentElement
+            : el;
+          let card = el.closest?.('.surface-composer-card, .surface-composer, [data-testid*="composer" i], form') || parentFallback;
+          const vh = Number(window.innerHeight || 720);
+          let rect = card.getBoundingClientRect?.();
+          if (rect && rect.height > vh * 0.6) {
+            card = el;
+            rect = el.getBoundingClientRect?.();
+          }
+          if (rect && rect.width >= 160 && rect.height >= 28 && rect.bottom > vh * 0.45) {
+            return card;
+          }
+        }
+      } catch {}
+    }
     return null;
+  }
+
+  function isVisibleBlockingEl(el) {
+    if (!el || !el.isConnected || el.closest('[data-agy-hive-own="1"]')) return false;
+    try {
+      const cs = window.getComputedStyle?.(el);
+      if (cs) {
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none') return false;
+        if (cs.opacity !== '' && cs.opacity !== undefined && Number(cs.opacity) <= 0.02) return false;
+      }
+    } catch {}
+    return true;
   }
 
   function hasBlockingNativeOverlay(box) {
     const modals = document.querySelectorAll('[role="dialog"], [aria-modal="true"], [data-testid*="settings" i], [data-testid*="modal" i], #agy-cmd-palette-backdrop, #agy-periodic-modal-backdrop');
     for (const d of modals) {
-      if (!d || !d.isConnected || d.closest('[data-agy-hive-own="1"]')) continue;
+      if (!isVisibleBlockingEl(d)) continue;
       const r = d.getBoundingClientRect();
       if (r.width >= 180 && r.height >= 120) {
         return true;
@@ -700,7 +880,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     if (!box) return false;
     const menus = document.querySelectorAll('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-base-ui-portal], #agy-ms-popover, #agy-mr-popover, #agy-fork-popover, #agy-tools-composer-pop');
     for (const m of menus) {
-      if (!m || !m.isConnected || m.closest('[data-agy-hive-own="1"]')) continue;
+      if (!isVisibleBlockingEl(m)) continue;
       const r = m.getBoundingClientRect();
       if (r.width < 20 || r.height < 20) continue;
       if (r.right > box.left - 8 && r.left < box.right + 8 && r.bottom > box.top - 8 && r.top < box.bottom + 8) {
@@ -1151,6 +1331,25 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     if (tagEl && tagEl.textContent !== pal.crestTitle) {
       tagEl.textContent = pal.crestTitle;
     }
+    try {
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      let holeOverlap = false;
+      const holes = document.querySelectorAll('[data-has-browser-hole="true"]');
+      for (const holeEl of holes) {
+        const r = holeEl.getBoundingClientRect?.();
+        if (r && r.width > 40 && r.height > 40 && r.right >= vw - 220 && r.bottom >= vh - 160) {
+          holeOverlap = true;
+          wm.style.bottom = Math.max(16, Math.round(vh - r.top + 14)) + 'px';
+          wm.style.right = '18px';
+          break;
+        }
+      }
+      if (!holeOverlap) {
+        wm.style.bottom = '';
+        wm.style.right = '';
+      }
+    } catch {}
   }
 
   function positionHomeStage() {
@@ -1666,6 +1865,15 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     voiceRuntime.destroy();
     eggsRuntime.unmount();
     audioHelpers.releaseOwner('agy-hive-companion');
+    for (const p of pendingCdpAssets.values()) {
+      clearTimeout(p.timer);
+    }
+    pendingCdpAssets.clear();
+    cdpBlobCache.clear();
+    for (const u of blobUrlsToRevoke) {
+      try { URL.revokeObjectURL(u); } catch {}
+    }
+    blobUrlsToRevoke.clear();
     [STYLE_ID, DOCK_ID, SNAP_OVERLAY_ID, DOCK_CTX_MENU_ID, WATERMARK_ID, HOME_STAGE_ID, INLINE_ID, BUBBLE_ID].forEach((id) => {
       document.getElementById(id)?.remove();
     });
@@ -1699,6 +1907,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       positionHomeStage();
       syncComposerDock();
     },
+    __deliverAsset: deliverAsset,
     status,
     destroy,
   };

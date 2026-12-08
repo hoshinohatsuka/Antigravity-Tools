@@ -12,6 +12,7 @@ const { buildHostHorizonOrbBootstrapScript } = require("../host/horizon-orb-runt
 const { buildHostMemeBootstrapScript } = require("../host/host-meme-runtime.cjs");
 const { buildHostProWorkbenchBootstrapScript, buildHostProWorkbenchUpdateScript } = require("../host/pro-workbench-runtime.cjs");
 const { buildHostPeriodicTablePickerBootstrapScript } = require("../host/periodic-table-picker-runtime.cjs");
+const { buildHostLinuxPetsBootstrapScript } = require("../host/linux-host-pets-runtime.cjs");
 const { FORK_STRATEGIES, extractForkContext, buildForkSeedV2, createGitWorktreeForFork, buildEnhancedCompactPlan } = require("../../../shared/conversation-tools.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
 
@@ -55,6 +56,7 @@ class HostController {
     this.getCyberLabs = typeof options.getCyberLabs === "function" ? options.getCyberLabs : () => null;
     this.getHiveActivity = typeof options.getHiveActivity === "function" ? options.getHiveActivity : () => null;
     this.getByokPublicState = typeof options.getByokPublicState === "function" ? options.getByokPublicState : () => ({ hasKey: false });
+    this.getLinuxHostPets = typeof options.getLinuxHostPets === "function" ? options.getLinuxHostPets : null;
     this.mediaServer = options.mediaServer || null;
     this.rotationTickScaleMs = options.rotationTickScaleMs || 60000;
     this.client = null;
@@ -63,6 +65,7 @@ class HostController {
     this.signature = null;
     this.companionSignature = null;
     this.epoch3Signature = null;
+    this.linuxPetsSignature = null;
     this.lastPwCtxSig = null;
     this.lastActivitySig = null;
     this.appliedWallpaperKey = null;
@@ -451,6 +454,7 @@ class HostController {
         this.appliedCssThemesKey = null;
         this.appliedPromptSig = null;
         this.bindingRegistered = false;
+        this.linuxPetsSignature = null;
         this.lastVideoEndedSeq = 0;
         this.chunkedMediaKeys.clear();
         this.pushedFontKeys.clear();
@@ -458,7 +462,7 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed,pw:!!window.__agyProWorkbenchV1?.status?.()?.installed,pt:!!window.__agyPeriodicTableV1?.status?.()?.installed},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
+        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,lp:!!window.__agyLinuxPetsV1?.status?.()?.installed,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed,pw:!!window.__agyProWorkbenchV1?.status?.()?.installed,pt:!!window.__agyPeriodicTableV1?.status?.()?.installed,ptOpen:!!window.__agyPeriodicTableV1?.status?.()?.open},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
@@ -468,6 +472,7 @@ class HostController {
       );
       const wantsCompanion = hasActiveCompanionSlot(settings);
       const wantsEpoch3 = hasActiveEpoch3Slot(settings);
+      const linuxPets = this.getLinuxHostPets ? this.getLinuxHostPets() : null;
       const hostModActive = Boolean(
         settings.enabled ||
         settings.greetingsEnabled ||
@@ -478,6 +483,7 @@ class HostController {
         Boolean(settings.activeWorkspacePreset) ||
         hasNonNativeWidget ||
         wantsEpoch3 ||
+        Boolean(linuxPets?.active) ||
         settings.willowMaxWidthEnabled ||
         settings.willowTopAccentLine ||
         settings.willowSlimScrollbar ||
@@ -505,10 +511,14 @@ class HostController {
         if (current.companion?.installed && current.companion.owner === this.owner) {
           await this.client.evaluate("window.__agyHiveCompanionV1?.destroy()");
         }
+        if (current.lp) {
+          await this.client.evaluate(`(window.__agyLinuxPetsV1?.owner===${JSON.stringify(this.owner)}?window.__agyLinuxPetsV1.destroy():null)`);
+        }
         await this.destroyHostEpoch3Runtimes();
         this.signature = null;
         this.companionSignature = null;
         this.epoch3Signature = null;
+        this.linuxPetsSignature = null;
         this.lastPwCtxSig = null;
         this.lastActivitySig = null;
         this.appliedWallpaperKey = null;
@@ -639,6 +649,7 @@ class HostController {
         }
         const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, companionCfg);
         await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, epoch3Cfg);
+        await this.syncLinuxHostPets(current, linuxPets);
         this.signature = signature;
         this.appliedWallpaperKey = result.applied ? nextKey : null;
         this.appliedTranslationKey = result.applied ? nextTransKey : null;
@@ -657,6 +668,7 @@ class HostController {
       } else {
         const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, null);
         await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, null);
+        await this.syncLinuxHostPets(current, linuxPets);
         const nextCompRect = compRes ? (compRes.domDockRect || null) : (current.companion?.domDockRect || null);
         const nextCompActive = compRes ? Boolean(compRes.domDockActive) : Boolean(current.companion?.domDockActive);
         if (
@@ -677,6 +689,7 @@ class HostController {
       this.signature = null;
       this.companionSignature = null;
       this.epoch3Signature = null;
+      this.linuxPetsSignature = null;
       this.lastPwCtxSig = null;
       this.lastActivitySig = null;
       this.appliedWallpaperKey = null;
@@ -922,16 +935,54 @@ class HostController {
         owner: this.owner,
         enabled: true,
       }));
-    } else if (e3.pt) {
+    } else if (e3.pt && !e3.ptOpen) {
       scripts.push(`(window.__agyPeriodicTableV1?.owner===${own}?window.__agyPeriodicTableV1.destroy():null)`);
     }
 
     if (scripts.length > 0) {
-      await this.client.evaluate(scripts.join(";\n"));
+      const isolated = scripts.map((s) => `try{\n${s}\n}catch(_e){}`).join(";\n");
+      await this.client.evaluate(isolated);
     }
     this.epoch3Signature = sig;
     this.lastPwCtxSig = pwSig;
     return { active: true };
+  }
+
+  async syncLinuxHostPets(current, linuxPets) {
+    if (!this.client || this.client.closed) return null;
+    const payload = linuxPets && typeof linuxPets === "object" ? linuxPets : null;
+    if (!payload?.active) {
+      if (current?.lp) {
+        const own = JSON.stringify(this.owner);
+        await this.client.evaluate(`(window.__agyLinuxPetsV1?.owner===${own}?window.__agyLinuxPetsV1.destroy():null)`);
+      }
+      this.linuxPetsSignature = null;
+      return { active: false };
+    }
+    const sig = JSON.stringify(payload);
+    if (!current?.lp) {
+      const script = buildHostLinuxPetsBootstrapScript({
+        owner: this.owner,
+        ...payload,
+      });
+      await this.client.evaluate(script);
+      this.linuxPetsSignature = sig;
+      return { active: true, mounted: true };
+    }
+    if (sig !== this.linuxPetsSignature) {
+      await this.client.evaluate(`window.__agyLinuxPetsV1?.update?.(${sig})`);
+      this.linuxPetsSignature = sig;
+    }
+    return { active: true };
+  }
+
+  async pushLinuxPetEvent(event) {
+    if (!this.client || this.client.closed || !event) return false;
+    try {
+      return Boolean(await this.client.evaluate(`window.__agyLinuxPetsV1?.pushEvent?.(${JSON.stringify(event)})`));
+    } catch {
+      return false;
+    }
   }
 
   async forkHostConversation({
@@ -1096,7 +1147,7 @@ class HostController {
   }
 
   async openHostPeriodicTablePicker(open = true) {
-    if (!this.client || this.client.closed) return { ok: false, disconnected: true };
+    if (!this.client || this.client.closed) return { ok: false, disconnected: true, error: "宿主未连接 Antigravity" };
     try {
       const installed = await this.client.evaluate(`Boolean(window.__agyPeriodicTableV1)`);
       if (!installed) {
@@ -1106,10 +1157,14 @@ class HostController {
         });
         await this.client.evaluate(script);
       }
-      const method = open === false ? "close" : "open";
-      await this.client.evaluate(`window.__agyPeriodicTableV1?.${method}?.()`);
+      if (open === false) {
+        await this.client.evaluate(`window.__agyPeriodicTableV1?.close?.()`);
+        const st = await this.client.evaluate(`window.__agyPeriodicTableV1?.status?.() || null`);
+        return { ok: true, status: st };
+      }
+      await this.client.evaluate(`window.__agyPeriodicTableV1?.open?.(6, { preview: true })`);
       const st = await this.client.evaluate(`window.__agyPeriodicTableV1?.status?.() || null`);
-      return { ok: Boolean(st), status: st };
+      return { ok: Boolean(st?.open), status: st, error: st?.open ? "" : "未能挂载周期表弹窗" };
     } catch (err) {
       return { ok: false, error: String(err?.message || err) };
     }
@@ -1212,7 +1267,7 @@ class HostController {
       if (this.client && !this.client.closed) {
         const own = JSON.stringify(this.owner);
         await this.client.evaluate(
-          `(["__agyHiveCompanionV1","__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1","__agyDreamSkinV2"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own}&&x.destroy)x.destroy();}))`
+          `(["__agyHiveCompanionV1","__agyLinuxPetsV1","__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1","__agyDreamSkinV2"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own}&&x.destroy)x.destroy();}))`
         );
       }
     } catch {}
