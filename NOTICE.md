@@ -52,5 +52,7 @@ Portions originating from `Monokumakuki/Antigravity-Star-Suite` (`Antigravity-Ca
 - **Upstream Mode D 增量同步 (`Monokumakuki/Antigravity-Star-Suite`, commit `90c27e9e`, `v0.2.26`)**：
   - 源码移植（`CueRotation`、`hit-regions.cjs`、`ForegroundHost.cs --desktop-topmost`、`storage.cjs` `.bak`、15 日 SVG 统计图及后续分片移植模块）遵循上游 **MIT License**，保留原始 `Copyright (c) 2026 Monokumakuki` 声明并标注 `@90c27e9e` 来源注释。
   - 新增/同步的非 MIT 角色与反应表情图（`gemini-star-v1/frames/{bite-soft,hiss-soft,blink}.png`、`Antigravity-Cat-Widget/assets/ui/sticker-reactions/*.png` 共 20 张、`Antigravity-Cat-Widget/assets/ui/effects/*.png` 共 6 张及 `sweat-drop.svg`）以物理隔离文件形式随本仓库发布并保留原设与第三方权利边界；若被删除，核心运行时将自动优雅隐藏对应图层而不阻塞启动（工程合规边界声明，非法律建议）。
+  - **H5 交互动态壁纸包 (`Antigravity-Dream-Skin/assets/wallpapers/h5-wallpapers/`，5 组共 18 个文件)**: 来自 `ricedebucat-glitch/h5-wallpapers@2b7f26a7`，独立遵循 **Creative Commons Attribution-NonCommercial 4.0 International (`CC BY-NC 4.0`)**（`LICENSE` / `README.md` / `UPSTREAM.txt` 完整保留于该隔离目录；严禁任何商业用途；物理隔离、零 base64 内联进 `.cjs`，删除目录后自动回退内置默认壁纸）。
+  - **哈基米回复表情包 (`Antigravity-Dream-Skin/assets/reply-stickers/`，01–64.webp + `NOTICE.md`)**: 来自 `Aster-Sirius-gemigemi/agy-meme`（原设：`zipzippipe`；素材说明见目录内 `NOTICE.md`），物理隔离按需加载（默认关闭 `replyStickersEnabled: false`，删除目录后静默跳过）。
 
 第三方许可文件的范围以各自原文为准；上游通知包含的资源列表不等于本仓库的实际资源列表。

@@ -751,6 +751,7 @@ const DEFAULT_SETTINGS = {
   protectEditor: true,
   protectTerminal: true,
   filePreviewEnabled: true,
+  replyStickersEnabled: false,
 };
 
 function sanitizeHex(val, fallback) {
@@ -837,11 +838,15 @@ class DreamSkinSettings {
     const rawActive = typeof v.activeWallpaper === "string" ? v.activeWallpaper.trim() : "";
     let activeWallpaper = "builtin";
     if (rawActive && rawActive !== "builtin") {
-      const norm = path.resolve(rawActive);
-      const hit = customWallpapers.find((item) =>
-        process.platform === "win32" ? item.toLowerCase() === norm.toLowerCase() : item === norm
-      );
-      if (hit) activeWallpaper = hit;
+      if (/^h5:[a-z0-9-]+$/i.test(rawActive)) {
+        activeWallpaper = `h5:${rawActive.slice(3).toLowerCase()}`;
+      } else {
+        const norm = path.resolve(rawActive);
+        const hit = customWallpapers.find((item) =>
+          process.platform === "win32" ? item.toLowerCase() === norm.toLowerCase() : item === norm
+        );
+        if (hit) activeWallpaper = hit;
+      }
     }
 
     const presetKeys = [...Object.keys(UI_PRESETS), "custom"];
@@ -980,6 +985,7 @@ class DreamSkinSettings {
       protectEditor: true,
       protectTerminal: true,
       filePreviewEnabled: v.filePreviewEnabled !== false,
+      replyStickersEnabled: Boolean(v.replyStickersEnabled),
     };
   }
 

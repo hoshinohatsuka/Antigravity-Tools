@@ -9,6 +9,7 @@ const { createWidgetPackManager, sanitizeWidgetSlots, compileActiveWidgetCss } =
 const { createThemePackManager } = require("./css-theme-store.cjs");
 const { normalizeTurnNavigatorRenderer } = require("../host/widget-renderers.cjs");
 const { readAccountProfile } = require("../../../shared/account-profile.cjs");
+const { injectHeadHtml } = require("./media-server.cjs");
 const {
   CATPPUCCIN_FLAVOR_IDS,
   CATPPUCCIN_ACCENT_IDS,
@@ -109,6 +110,9 @@ class DreamSkinThemeLoader {
       disableNetwork: true,
     });
     this.wallpaperPackDir = path.join(this.rootDir, "assets/wallpapers/gemini-character-sheet-v1");
+    this.h5WallpapersDir = options.h5WallpapersDir
+      ? path.resolve(options.h5WallpapersDir)
+      : path.join(this.rootDir, "assets/wallpapers/h5-wallpapers");
     this.homeDir = options.homeDir || null;
     this._cache = null;
     this._customCache = new Map();
@@ -354,6 +358,38 @@ class DreamSkinThemeLoader {
     return pool.length ? pool : ["builtin"];
   }
 
+  inspectH5Wallpaper(id, overrideDir = null) {
+    const m = /^h5:([a-z0-9-]+)$/i.exec(String(id || "").trim());
+    if (!m) return { ok: false };
+    const slug = m[1].toLowerCase();
+    const baseDir = overrideDir ? path.resolve(overrideDir) : this.h5WallpapersDir;
+    let baseReal;
+    try {
+      baseReal = fs.realpathSync(baseDir);
+    } catch {
+      return { ok: false };
+    }
+    const indexPath = path.resolve(baseReal, slug, "index.html");
+    if (!indexPath.startsWith(baseReal + path.sep)) return { ok: false };
+    try {
+      const realIndex = fs.realpathSync(indexPath);
+      if (!realIndex.startsWith(baseReal + path.sep)) return { ok: false };
+      const st = fs.statSync(realIndex);
+      if (!st.isFile() || st.size <= 0) return { ok: false };
+      const previewCand = path.resolve(baseReal, slug, "preview.webp");
+      let previewFile = null;
+      try {
+        const realPrev = fs.realpathSync(previewCand);
+        if (realPrev.startsWith(baseReal + path.sep) && fs.statSync(realPrev).isFile()) {
+          previewFile = realPrev;
+        }
+      } catch {}
+      return { ok: true, id: `h5:${slug}`, slug, file: realIndex, previewFile, mtimeMs: st.mtimeMs, size: st.size };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   resolveActive(settings = {}, options = {}) {
     const includeDataUrl = options.includeDataUrl !== false;
     const pool = this.getWallpaperPool(settings);
@@ -380,6 +416,26 @@ class DreamSkinThemeLoader {
           dataUrl: this._cache.dataUrl,
           fallbackWarning: i > 0 ? "原选定本地媒体不可用，已回退内置默认壁纸" : null,
         };
+      }
+      if (/^h5:/i.test(id)) {
+        const h5 = this.inspectH5Wallpaper(id, options.h5WallpapersDir || null);
+        if (h5.ok) {
+          return {
+            id: h5.id,
+            slug: h5.slug,
+            name: h5.slug,
+            file: h5.file,
+            previewFile: h5.previewFile,
+            mime: "text/html",
+            mediaType: "html",
+            isAnimated: true,
+            mtimeMs: h5.mtimeMs,
+            size: h5.size,
+            dataUrl: null,
+            fallbackWarning: i > 0 ? "原选定 H5 壁纸不可用，已自动切换下一项有效壁纸" : null,
+          };
+        }
+        continue;
       }
       const info = this.inspectLocalMedia(id);
       if (info.ok) {
@@ -568,6 +624,7 @@ class DreamSkinThemeLoader {
       gitCheckpointAutoEnabled: Boolean(settings.gitCheckpointAutoEnabled),
       periodicTableModelPickerEnabled: Boolean(settings.periodicTableModelPickerEnabled),
       filePreviewEnabled: settings.filePreviewEnabled !== false,
+      replyStickersEnabled: Boolean(settings.replyStickersEnabled),
       compiledPresetsCss,
       willowMaxWidthEnabled: Boolean(settings.willowMaxWidthEnabled),
       willowMaxWidthPx: Math.max(640, Math.min(1800, Math.round(Number(settings.willowMaxWidthPx || 920)))),
@@ -645,6 +702,7 @@ class DreamSkinThemeLoader {
           gitCheckpointAutoEnabled: Boolean(settings.gitCheckpointAutoEnabled),
           periodicTableModelPickerEnabled: Boolean(settings.periodicTableModelPickerEnabled),
           filePreviewEnabled: settings.filePreviewEnabled !== false,
+          replyStickersEnabled: Boolean(settings.replyStickersEnabled),
           horizonOrbPalette: typeof settings.horizonOrbPalette === "string" && /^[a-z0-9-]{2,32}$/.test(settings.horizonOrbPalette.trim())
             ? settings.horizonOrbPalette.trim()
             : "default",
@@ -711,7 +769,20 @@ class DreamSkinThemeLoader {
       mime: resolved.mime,
       isAnimated: resolved.isAnimated,
     };
-    if (resolved.mediaType === "video") {
+    if (resolved.mediaType === "html") {
+      if (preferUrl && typeof mediaServer.h5IndexUrl === "function") {
+        out.htmlUrl = mediaServer.h5IndexUrl(resolved.slug);
+        if (resolved.previewFile && typeof mediaServer.h5PreviewUrl === "function") {
+          out.posterUrl = mediaServer.h5PreviewUrl(resolved.slug);
+        }
+      } else if (resolved.file && resolved.size <= 16 * 1024 * 1024) {
+        try {
+          out.html = injectHeadHtml(fs.readFileSync(resolved.file, "utf8"));
+        } catch {}
+      }
+      out.mediaFile = resolved.file;
+      out.mediaSize = resolved.size;
+    } else if (resolved.mediaType === "video") {
       if (preferUrl) {
         out.mediaUrl = mediaServer.urlFor(resolved.file, resolved.mime, `${resolved.mtimeMs}-${resolved.size}`);
       }

@@ -177,6 +177,54 @@
       };
     }
 
+    const replyStickersEl = $('enhance-reply-stickers');
+    if (replyStickersEl) {
+      replyStickersEl.onchange = async () => {
+        const res = await api.saveSkin({ replyStickersEnabled: Boolean(replyStickersEl.checked) });
+        if (res?.skin) applyState(res);
+        toast?.(replyStickersEl.checked ? '已开启 AI 回复末尾哈基米表情包（64 张本地 WebP）' : '已关闭哈基米回复表情包');
+      };
+    }
+
+    const h5GridEl = $('h5-wallpaper-grid');
+    const h5CountEl = $('h5-wallpaper-count');
+    let cachedH5Items = [];
+    function renderH5Grid(activeWallpaperId) {
+      if (!h5GridEl) return;
+      h5GridEl.replaceChildren();
+      if (!cachedH5Items.length) {
+        if (h5CountEl) h5CountEl.textContent = '未安装 H5 壁纸包（可安全优雅降级）';
+        return;
+      }
+      if (h5CountEl) h5CountEl.textContent = `${cachedH5Items.length} 个预设`;
+      for (const item of cachedH5Items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-sm';
+        btn.dataset.h5Id = item.id;
+        btn.textContent = item.slug;
+        const isActive = activeWallpaperId === item.id;
+        if (isActive) btn.classList.add('btn-primary');
+        btn.onclick = async () => {
+          const res = await api.saveSkin({ activeWallpaper: item.id, enabled: true, wallpaperEnabled: true });
+          if (res?.skin) applyState(res);
+          toast?.(`已切换 H5 动态壁纸：${item.slug}`);
+        };
+        h5GridEl.appendChild(btn);
+      }
+    }
+    if (h5GridEl || replyStickersEl) {
+      Promise.resolve(api.upstreamAction?.('list-h5-wallpapers', {})).then((packRes) => {
+        if (!packRes?.ok) return;
+        cachedH5Items = Array.isArray(packRes.items) ? packRes.items : [];
+        if (replyStickersEl && packRes.stickersCount === 0) {
+          replyStickersEl.disabled = true;
+          replyStickersEl.title = '未检测到 Antigravity-Dream-Skin/assets/reply-stickers/ 表情包目录';
+        }
+        renderH5Grid(getState?.()?.skin?.settings?.activeWallpaper || '');
+      }).catch(() => {});
+    }
+
     function renderUpstreamControls(data) {
       if ($('pets-low-gpu-idle')) {
         $('pets-low-gpu-idle').checked = Boolean(data?.hub?.petsLowGpuIdle);
@@ -184,6 +232,10 @@
       if ($('enhance-file-preview')) {
         $('enhance-file-preview').checked = data?.skin?.settings?.filePreviewEnabled !== false;
       }
+      if ($('enhance-reply-stickers')) {
+        $('enhance-reply-stickers').checked = Boolean(data?.skin?.settings?.replyStickersEnabled);
+      }
+      renderH5Grid(data?.skin?.settings?.activeWallpaper || '');
       if (cropActiveBtn) {
         const activeId = data?.skin?.activeResolvedId || data?.skin?.settings?.activeWallpaper || 'builtin';
         const curItem = (data?.skin?.wallpapers || []).find((w) => w.id === activeId);

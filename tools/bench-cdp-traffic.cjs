@@ -42,6 +42,7 @@ async function runCdpTrafficBenchmark() {
           themed: mounted.has('__agyDreamSkinV2'),
           owner: currentOwner,
           fl: mounted.has('__starSuiteFileLinks') ? currentOwner : null,
+          rs: mounted.has('__starSuiteReplyStickers') ? currentOwner : null,
           companion: mounted.has('__agyHiveCompanionV1')
             ? { installed: true, owner: currentOwner, domDockActive: true, domDockRect: { left: 100, top: 700, width: 500, height: 42 } }
             : null,
@@ -67,7 +68,7 @@ async function runCdpTrafficBenchmark() {
 
       const isPureDestroyCall = code.length < 1200 && code.includes('.destroy') && !code.includes('installTheme');
       if (isPureDestroyCall) {
-        for (const g of ['__agyDreamSkinV2', '__agyHiveCompanionV1', '__starSuiteFileLinks', ...ALL_EPOCH3_GLOBALS]) {
+        for (const g of ['__agyDreamSkinV2', '__agyHiveCompanionV1', '__starSuiteFileLinks', '__starSuiteReplyStickers', ...ALL_EPOCH3_GLOBALS]) {
           if (code.includes(g)) mounted.delete(g);
         }
         return { removed: true };
@@ -83,6 +84,10 @@ async function runCdpTrafficBenchmark() {
       if (code.includes('__starSuiteFileLinks')) {
         if (code.includes('function installFileLinks')) mounted.add('__starSuiteFileLinks');
         else mounted.delete('__starSuiteFileLinks');
+      }
+      if (code.includes('__starSuiteReplyStickers')) {
+        if (code.includes('function syncReplyStickers')) mounted.add('__starSuiteReplyStickers');
+        else mounted.delete('__starSuiteReplyStickers');
       }
       for (const g of ALL_EPOCH3_GLOBALS) {
         if (code.includes(g)) {

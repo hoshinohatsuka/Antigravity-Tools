@@ -4,7 +4,9 @@
  */
 
 const fs = require('node:fs');
+const path = require('node:path');
 const { inspectSingleFileForCrop, readImageForCropDataUrl } = require('./wallpaper-crop-ipc.cjs');
+const { listH5WallpapersInDir, listReplyStickersInDir } = require('../../Antigravity-Dream-Skin/src/domain/media-server.cjs');
 
 function registerUpstreamFeaturesIpc(ctx) {
   const {
@@ -44,6 +46,13 @@ function registerUpstreamFeaturesIpc(ctx) {
         items.push(inspectSingleFileForCrop(cleaned, { detectMediaMime, includeCropDataUrl: false }));
       }
       return { ok: true, items, dirPaths };
+    }
+    if (action === 'list-h5-wallpapers') {
+      const h5Dir = path.resolve(__dirname, '../../Antigravity-Dream-Skin/assets/wallpapers/h5-wallpapers');
+      const stickersDir = path.resolve(__dirname, '../../Antigravity-Dream-Skin/assets/reply-stickers');
+      const items = listH5WallpapersInDir(h5Dir);
+      const stickersCount = listReplyStickersInDir(stickersDir).length;
+      return { ok: true, items, stickersCount };
     }
     if (action === 'set-pets-low-gpu') {
       const enabled = Boolean(payload?.enabled);

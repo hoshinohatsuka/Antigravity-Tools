@@ -93,6 +93,74 @@ const VIDEO_MIMES = Object.freeze({
   '.m4v': 'video/mp4',
 });
 
+const H5_MIMES = Object.freeze({
+  '.html': 'text/html; charset=utf-8',
+  '.webp': 'image/webp',
+});
+
+const H5_CSP_HEADER = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src data:";
+const H5_CSP_META =
+  '<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src &apos;unsafe-inline&apos;; style-src &apos;unsafe-inline&apos;; img-src data: blob:; media-src data: blob:; connect-src data:">';
+const H5_RELAY_SCRIPT =
+  '<script>addEventListener("message",e=>{if(e.source===parent&&e.data?.type==="star-wallpaper-move")dispatchEvent(new MouseEvent("mousemove",{clientX:e.data.x,clientY:e.data.y}));});(()=>{const n=window.requestAnimationFrame.bind(window);let d=false;window.requestAnimationFrame=cb=>n(t=>{const r=cb(t);if(!d){d=true;window.requestAnimationFrame=n;try{parent.postMessage({type:"star-wallpaper-ready"},"*");}catch{}}return r;});})();<\/script>';
+
+function injectHeadHtml(raw) {
+  const text = String(raw || '');
+  if (/<head(?:\s[^>]*)?>/i.test(text)) {
+    return text.replace(/<head(?:\s[^>]*)?>/i, (head) => head + H5_CSP_META + H5_RELAY_SCRIPT);
+  }
+  return H5_CSP_META + H5_RELAY_SCRIPT + text;
+}
+
+function listH5WallpapersInDir(baseDir) {
+  if (!baseDir) return [];
+  let rootReal;
+  try {
+    rootReal = fs.realpathSync(path.resolve(baseDir));
+  } catch {
+    return [];
+  }
+  let entries;
+  try {
+    entries = fs.readdirSync(rootReal, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const ent of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!ent.isDirectory() || !/^[a-z0-9-]+$/i.test(ent.name)) continue;
+    const slug = ent.name.toLowerCase();
+    const indexRes = resolveContainedAssetPath(rootReal, `${ent.name}/index.html`, H5_MIMES);
+    if (!indexRes) continue;
+    const previewRes = resolveContainedAssetPath(rootReal, `${ent.name}/preview.webp`, H5_MIMES);
+    out.push({
+      id: `h5:${slug}`,
+      slug,
+      hasPreview: Boolean(previewRes),
+    });
+  }
+  return out;
+}
+
+function listReplyStickersInDir(baseDir) {
+  if (!baseDir) return [];
+  let rootReal;
+  try {
+    rootReal = fs.realpathSync(path.resolve(baseDir));
+  } catch {
+    return [];
+  }
+  try {
+    return fs
+      .readdirSync(rootReal, { withFileTypes: true })
+      .filter((ent) => ent.isFile() && /^\d{2}\.webp$/i.test(ent.name))
+      .map((ent) => ent.name)
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+}
+
 function validateStartupVideoPath(rawPath) {
   const trimmed = String(rawPath || '').trim().replace(/^["']+|["']+$/g, '');
   if (!trimmed) return { ok: false, path: '', mime: '', error: '开屏视频路径为空' };
@@ -252,6 +320,13 @@ class LoopbackMediaServer {
     this.hiveAssetsDir = options.hiveAssetsDir ? path.resolve(options.hiveAssetsDir) : '';
     this.catAssetsDir = options.catAssetsDir ? path.resolve(options.catAssetsDir) : '';
     this.hachimiAssetsDir = options.hachimiAssetsDir ? path.resolve(options.hachimiAssetsDir) : '';
+    this.h5WallpapersDir = options.h5WallpapersDir
+      ? path.resolve(options.h5WallpapersDir)
+      : path.resolve(__dirname, '../../assets/wallpapers/h5-wallpapers');
+    this.replyStickersDir = options.replyStickersDir
+      ? path.resolve(options.replyStickersDir)
+      : path.resolve(__dirname, '../../assets/reply-stickers');
+    this._h5HtmlCache = new Map();
     this.customSkinDir = '';
     if (options.customSkinDir) this.setCustomSkinDir(options.customSkinDir);
     this.startupVideoPath = '';
@@ -445,6 +520,31 @@ class LoopbackMediaServer {
     const clean = String(relPath || '').replace(/^\/+/, '');
     if (!clean) return null;
     return `http://127.0.0.1:${this.port}/hive-memes/${clean}?token=${this.token}`;
+  }
+
+  listH5Wallpapers() {
+    return listH5WallpapersInDir(this.h5WallpapersDir);
+  }
+
+  h5IndexUrl(slug) {
+    const clean = String(slug || '').trim().toLowerCase();
+    if (!this.port || !/^[a-z0-9-]+$/.test(clean)) return null;
+    return `http://127.0.0.1:${this.port}/h5/${clean}/index.html?token=${this.token}`;
+  }
+
+  h5PreviewUrl(slug) {
+    const clean = String(slug || '').trim().toLowerCase();
+    if (!this.port || !/^[a-z0-9-]+$/.test(clean)) return null;
+    return `http://127.0.0.1:${this.port}/h5/${clean}/preview.webp?token=${this.token}`;
+  }
+
+  listReplyStickers() {
+    return listReplyStickersInDir(this.replyStickersDir);
+  }
+
+  getReplyStickerUrls() {
+    if (!this.port) return [];
+    return this.listReplyStickers().map((name) => `http://127.0.0.1:${this.port}/stickers/${name}?token=${this.token}`);
   }
 
   _verifyToken(req, url) {
@@ -917,6 +1017,77 @@ class LoopbackMediaServer {
         return;
       }
 
+      if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/h5/')) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const rest = url.pathname.slice('/h5/'.length);
+        const h5Parts = rest.split('/');
+        const slug = h5Parts.length === 2 ? h5Parts[0] : '';
+        const fileName = h5Parts.length === 2 ? h5Parts[1] : '';
+        if (!/^[a-z0-9-]+$/i.test(slug) || (fileName !== 'index.html' && fileName !== 'preview.webp')) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        const resolved = resolveContainedAssetPath(this.h5WallpapersDir, `${slug}/${fileName}`, H5_MIMES);
+        if (!resolved) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        if (fileName === 'preview.webp') {
+          this._serveFile(req, res, resolved.absPath, 'image/webp', this._corsHeaders(req));
+          return;
+        }
+        const st = fs.statSync(resolved.absPath);
+        const cacheKey = `${resolved.absPath}|${st.mtimeMs}|${st.size}`;
+        let htmlBuf = this._h5HtmlCache.get(cacheKey);
+        if (!htmlBuf) {
+          htmlBuf = Buffer.from(injectHeadHtml(fs.readFileSync(resolved.absPath, 'utf8')), 'utf8');
+          if (this._h5HtmlCache.size >= 8) {
+            const oldestKey = this._h5HtmlCache.keys().next().value;
+            this._h5HtmlCache.delete(oldestKey);
+          }
+          this._h5HtmlCache.set(cacheKey, htmlBuf);
+        }
+        res.writeHead(200, {
+          ...this._corsHeaders(req),
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': H5_CSP_HEADER,
+          'Content-Length': htmlBuf.length,
+          'Cache-Control': 'private, max-age=3600',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        if (req.method === 'HEAD') res.end();
+        else res.end(htmlBuf);
+        return;
+      }
+
+      if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/stickers/')) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const stickerName = url.pathname.slice('/stickers/'.length);
+        if (!/^\d{2}\.webp$/i.test(stickerName)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        const resolved = resolveContainedAssetPath(this.replyStickersDir, stickerName, { '.webp': 'image/webp' });
+        if (!resolved) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        this._serveFile(req, res, resolved.absPath, 'image/webp', this._corsHeaders(req));
+        return;
+      }
+
       if (url.pathname.startsWith('/hive-triviews/')) {
         if (!this._verifyToken(req, url)) {
           res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -1012,4 +1183,10 @@ module.exports = {
   isLoopbackOrigin,
   validateCustomSkinDir,
   resolveContainedAssetPath,
+  H5_CSP_HEADER,
+  H5_CSP_META,
+  H5_RELAY_SCRIPT,
+  injectHeadHtml,
+  listH5WallpapersInDir,
+  listReplyStickersInDir,
 };

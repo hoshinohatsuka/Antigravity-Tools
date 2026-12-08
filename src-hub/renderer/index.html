@@ -132,6 +132,10 @@
             <button id="pick-folder" class="btn">导入文件夹</button>
           </div>
           <div id="wallpaper-drop-zone" class="drop-zone" style="margin-top:8px" tabindex="0">📥 拖拽本地图片 / GIF / 视频 / 文件夹到此区域（静态图自动进入裁切）</div>
+          <div id="h5-wallpaper-section" style="margin-top:8px">
+            <div class="row-between"><span class="sub-label" style="margin:0">✨ H5 交互动态壁纸（物理隔离包 · CC BY-NC 4.0）</span><span id="h5-wallpaper-count" class="hint" style="margin:0"></span></div>
+            <div id="h5-wallpaper-grid" class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"></div>
+          </div>
           <label class="toggle compact"><span>内置默认壁纸参与轮播</span><input type="checkbox" id="include-builtin"></label>
           <div id="wallpaper-list" class="media-list" role="list"></div>
           <p id="wallpaper-note" class="hint">原位引用不复制文件：图片/GIF ≤ 50MB，视频流式支持 ≤ 500MB。</p>
@@ -522,6 +526,7 @@
           <label class="toggle compact"><span>📸 AI 每完成一轮改代码后自动创建隔离索引 Git 检查点</span><input type="checkbox" id="enhance-git-cp-auto"></label>
           <label class="toggle compact"><span>🧪 开启 Gemini「元素周期表」模型选择器（长按 1.2s / Ctrl+Alt+M / 点击 🧪 钮）</span><input type="checkbox" id="enhance-periodic-model-picker"></label>
           <label class="toggle compact"><span>🌐 启用宿主本地 HTML 文件沙盒预览与右键菜单 (file:///)</span><input type="checkbox" id="enhance-file-preview"></label>
+          <label class="toggle compact"><span>🐱 AI 回复末尾附加哈基米表情包（默认关闭，共 64 张本地 WebP）</span><input type="checkbox" id="enhance-reply-stickers"></label>
           <p class="hint">基于独立临时 <code>GIT_INDEX_FILE</code> 与 <code>refs/agy-checkpoints/*</code> 生成，零污染真实暂存区与分支历史；回滚前自动再备份。</p>
           <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center">
             <input id="checkpoint-label-input" type="text" placeholder="检查点备注（可选，如 refactor-auth-before）" maxlength="64" style="flex:1;min-width:170px">

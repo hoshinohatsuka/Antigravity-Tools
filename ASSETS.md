@@ -46,3 +46,9 @@
 - **许可与非商用边界（非法律意见）**：该目录全部原创美术与音频素材版权归 **Copyright (c) 2026 AEmbers**，独立遵循 **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (`CC BY-NC-SA 4.0`)**，署名要求为 `Gemineko Hive · by AEmbers`（角色原设灵感致敬 `@ZipZipPipe`《大AI和小AI们》及 `lmy414/ai-chan-sheets`）。**严禁将上述素材用于商业转售、付费主题包捆绑分发或去除署名再打包**。
 - **物理隔离与优雅降级边界**：上述 `CC BY-NC-SA 4.0` 素材仅以物理隔离资源目录（Mere Aggregation）随同开源非商用社区仓库提供，**严禁以 base64/字节形式内联进任何 `.cjs` 源码文件**；若移除 `Antigravity-Dream-Skin/assets/gemineko-hive/` 目录，套件核心程序与 `npm test` 仍可正常启动并自动优雅降级。
 - **内置控件/主题 JSON 注册表（MIT License）**：`Antigravity-Dream-Skin/assets/registries/widgets.json` 与 `themes.json` 来自 `AEmbers/gemineko-hive`（`MIT License`, `Copyright (c) 2026 AEmbers`）。
+
+### H5 交互动态壁纸（物理隔离 · CC BY-NC 4.0）与哈基米回复表情包（默认关闭）
+
+- **H5 交互壁纸目录**：`Antigravity-Dream-Skin/assets/wallpapers/h5-wallpapers/`（含 `LICENSE`、`README.md`、`UPSTREAM.txt` 与 `argon-gemini` / `carbon-c06` / `gemini-neon` / `hydrogen-h01` / `pisces-deepseek` 共 5 套）。来源：`ricedebucat-glitch/h5-wallpapers@2b7f26a7`，独立遵循 **Creative Commons Attribution-NonCommercial 4.0 International (`CC BY-NC 4.0`)**，严禁商用，运行时经 `<iframe sandbox="allow-scripts">` 与独立 Loopback HTTP + CSP 隔离加载。
+- **AI 回复哈基米表情包目录**：`Antigravity-Dream-Skin/assets/reply-stickers/`（`01.webp`–`64.webp` + `NOTICE.md`）。来源：`Aster-Sirius-gemigemi/agy-meme`（原设：`zipzippipe`），默认关闭（`replyStickersEnabled: false`），开启后仅通过 Loopback URL 挂载，**零 base64 内联进 `.cjs`**。
+- **优雅降级保证**：上述两个目录均可独立删除而不影响主程序启动或 `npm test` 通过（H5 壁纸缺失时自动回退至内置壁纸，回复表情缺失时静默跳过）。

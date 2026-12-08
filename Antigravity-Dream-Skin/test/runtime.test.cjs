@@ -1764,3 +1764,193 @@ test('file-preview sandbox rejects remote/UNC URLs, enforces same-dir allowlist,
   assert.equal(src.includes('task'+'kill'),false);
  }
 });
+
+test('segregated H5 wallpapers stream with CSP sandbox, fallback cleanly when missing, and reply-stickers run opt-in without :has() (D-06)',async t=>{
+ const vm=require('node:vm');
+ const http=require('node:http');
+ const {LoopbackMediaServer}=require('../src/domain/media-server.cjs');
+ const {installTheme}=require('../src/host/theme.cjs');
+ const {syncReplyStickers,buildHostReplyStickersBootstrapScript}=require('../src/host/reply-stickers.cjs');
+
+ // 1. Settings default + H5 activeWallpaper normalization
+ const sDir=fs.mkdtempSync(path.join(os.tmpdir(),'dream-h5-set-'));
+ t.after(()=>fs.rmSync(sDir,{recursive:true,force:true}));
+ const ds=new DreamSkinSettings(path.join(sDir,'settings.json'));
+ assert.equal(ds.get('replyStickersEnabled'),false);
+ ds.update({replyStickersEnabled:true,activeWallpaper:'h5:ARGON-GEMINI'});
+ const reloaded=new DreamSkinSettings(path.join(sDir,'settings.json'));
+ assert.equal(reloaded.get('replyStickersEnabled'),true);
+ assert.equal(reloaded.get('activeWallpaper'),'h5:argon-gemini');
+
+ // 2. Missing segregated folders degrade gracefully (no crash, builtin fallback)
+ const emptyLoader=new DreamSkinThemeLoader({h5WallpapersDir:path.join(sDir,'no-h5')});
+ const fb=emptyLoader.resolveActive({activeWallpaper:'h5:argon-gemini'},{includeDataUrl:false});
+ assert.equal(fb.id,'builtin');
+ assert.equal(fb.mediaType,'image');
+
+ const emptySrv=new LoopbackMediaServer({h5WallpapersDir:path.join(sDir,'no-h5'),replyStickersDir:path.join(sDir,'no-stickers')});
+ assert.deepEqual(emptySrv.listH5Wallpapers(),[]);
+ assert.deepEqual(emptySrv.listReplyStickers(),[]);
+
+ // 3. Real H5 + reply-stickers loopback HTTP routes, CSP header & token/traversal guards
+ const srv=new LoopbackMediaServer();
+ await srv.start();
+ t.after(()=>srv.close());
+ const h5List=srv.listH5Wallpapers();
+ assert.deepEqual(h5List.map(x=>x.slug),['argon-gemini','carbon-c06','gemini-neon','hydrogen-h01','pisces-deepseek']);
+ assert.equal(srv.listReplyStickers().length,64);
+
+ const getHttp=(pathname)=>new Promise((resolve,reject)=>{
+  http.get(`http://127.0.0.1:${srv.port}${pathname}`,res=>{
+   const chunks=[];
+   res.on('data',c=>chunks.push(c));
+   res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks)}));
+  }).on('error',reject);
+ });
+
+ const noTok=await getHttp('/h5/argon-gemini/index.html');
+ assert.equal(noTok.status,403);
+ const travBadSlug=await getHttp(`/h5/bad..slug/index.html?token=${srv.token}`);
+ assert.equal(travBadSlug.status,404);
+ const travSub=await getHttp(`/h5/argon-gemini/sub/index.html?token=${srv.token}`);
+ assert.equal(travSub.status,404);
+ const travNorm=await getHttp(`/h5/../argon-gemini/index.html?token=${srv.token}`);
+ assert.ok(travNorm.status===403||travNorm.status===404);
+
+ const h5Res=await getHttp(`/h5/argon-gemini/index.html?token=${srv.token}`);
+ assert.equal(h5Res.status,200);
+ assert.match(String(h5Res.headers['content-security-policy']||''),/default-src 'none'/);
+ const htmlText=h5Res.body.toString('utf8');
+ assert.ok(htmlText.includes('http-equiv="Content-Security-Policy"'));
+ assert.ok(htmlText.includes('star-wallpaper-move'));
+
+ const stRes=await getHttp(`/stickers/01.webp?token=${srv.token}`);
+ assert.equal(stRes.status,200);
+ assert.equal(stRes.headers['content-type'],'image/webp');
+ assert.equal(stRes.body.subarray(0,4).toString('ascii'),'RIFF');
+
+ const loader=new DreamSkinThemeLoader();
+ const h5Payload=loader.payload({enabled:true,activeWallpaper:'h5:argon-gemini'},{mediaServer:srv});
+ assert.equal(h5Payload.mediaType,'html');
+ assert.equal(h5Payload.htmlUrl,srv.h5IndexUrl('argon-gemini'));
+ assert.equal(h5Payload.posterUrl,srv.h5PreviewUrl('argon-gemini'));
+
+ // 4. Host theme.cjs mounts sandbox="allow-scripts" iframe (never allow-same-origin), relays mousemove, and cleans up
+ function makeNode(tag){
+  const attrs=new Map(),children=[],cls=new Set(),evListeners=new Map();
+  const styleProps={};
+  const node={
+   nodeType:1,tagName:String(tag||'div').toUpperCase(),id:'',children,parentElement:null,isConnected:true,
+   contentWindow:{messages:[],postMessage(m){this.messages.push(m);}},
+   style:{setProperty:(k,v)=>{styleProps[k]=String(v);},getPropertyValue:k=>styleProps[k]||'',getPropertyPriority:()=>'',removeProperty:k=>{delete styleProps[k];}},
+   classList:{add:(...a)=>a.forEach(c=>cls.add(c)),remove:(...a)=>a.forEach(c=>cls.delete(c)),contains:c=>cls.has(c)},
+   setAttribute(k,v){attrs.set(k,String(v));if(k==='id')this.id=String(v);},
+   getAttribute:k=>attrs.has(k)?attrs.get(k):null,
+   hasAttribute:k=>attrs.has(k),removeAttribute:k=>attrs.delete(k),
+   matches:sel=>Boolean(sel&&node.id&&sel.includes('#'+node.id)),
+   closest:()=>null,contains:c=>node===c||children.includes(c),
+   querySelector:s=>node.querySelectorAll(s)[0]||null,
+   querySelectorAll:s=>{
+    const out=[];
+    const walk=cur=>{for(const ch of cur.children){if(s==='#'+ch.id||(s.includes('.agy-sheet')&&ch.classList.contains('agy-sheet')))out.push(ch);walk(ch);}};
+    walk(node);return out;
+   },
+   addEventListener:(ev,fn)=>{if(!evListeners.has(ev))evListeners.set(ev,[]);evListeners.get(ev).push(fn);},
+   removeEventListener:(ev,fn)=>{evListeners.set(ev,(evListeners.get(ev)||[]).filter(x=>x!==fn));},
+   emit:(ev,e={})=>{for(const fn of evListeners.get(ev)||[])fn(e);},
+   getBoundingClientRect:()=>({left:0,top:0,width:1200,height:800}),
+   append(...nodes){for(const n of nodes){n.parentElement=node;children.push(n);}},
+   prepend(...nodes){for(const n of nodes){n.parentElement=node;children.unshift(n);}},
+   remove(){node.isConnected=false;if(node.parentElement){const i=node.parentElement.children.indexOf(node);if(i>=0)node.parentElement.children.splice(i,1);}},
+  };
+  return node;
+ }
+ const docEl=makeNode('html'),body=makeNode('body'),head=makeNode('head'),root=makeNode('div');
+ root.id='root';body.append(root);docEl.append(head,body);
+ const winListeners=new Map(),docListeners=new Map();
+ const win={
+  navigator:{userAgent:'Antigravity/2.0'},
+  innerWidth:1200,innerHeight:800,
+  addEventListener:(ev,fn)=>{if(!winListeners.has(ev))winListeners.set(ev,[]);winListeners.get(ev).push(fn);},
+  removeEventListener:(ev,fn)=>{winListeners.set(ev,(winListeners.get(ev)||[]).filter(x=>x!==fn));},
+ };
+ win.window=win;
+ win.document={
+  hidden:false,body,head,documentElement:docEl,
+  createElement:t=>makeNode(t),
+  getElementById:id=>[head,body].flatMap(x=>[x,...x.children]).find(c=>c.id===id)||null,
+  querySelector:s=>s==='#root'?root:null,
+  querySelectorAll:()=>[],
+  addEventListener:(ev,fn)=>{if(!docListeners.has(ev))docListeners.set(ev,[]);docListeners.get(ev).push(fn);},
+  removeEventListener:(ev,fn)=>{docListeners.set(ev,(docListeners.get(ev)||[]).filter(x=>x!==fn));},
+ };
+ const sb={
+  window:win,navigator:win.navigator,document:win.document,innerWidth:1200,innerHeight:800,
+  Image:class{async decode(){this.naturalWidth=100;this.naturalHeight=100;}},
+  Blob:class{constructor(p){this.p=p;}},
+  atob:s=>Buffer.from(s,'base64').toString('binary'),
+  URL:{createObjectURL:()=>'blob:test',revokeObjectURL(){}},
+  MutationObserver:class{observe(){}disconnect(){}takeRecords(){return[];}},
+  ResizeObserver:class{observe(){}disconnect(){}},
+  getComputedStyle:()=>({backgroundColor:'rgb(255,255,255)',backgroundImage:'none',colorScheme:'light'}),
+  performance:{now:()=>Date.now()},
+  setTimeout,clearTimeout,
+ };
+ const runTheme=vm.runInNewContext('('+installTheme.toString()+')',sb);
+ await runTheme({owner:'h5-own',skinEnabled:true,wallpaperEnabled:true,mediaType:'html',htmlUrl:h5Payload.htmlUrl,posterUrl:h5Payload.posterUrl,mediaKey:h5Payload.mediaKey});
+ const layer=win.document.getElementById('agy-dream-wallpaper-v2');
+ const frame=layer.children.find(c=>c.id==='agy-dream-h5-v2');
+ assert.ok(frame,'iframe must be mounted for mediaType=html');
+ assert.equal(frame.getAttribute('sandbox'),'allow-scripts');
+ assert.equal(layer.style.backgroundImage.includes('preview.webp'),true);
+ for(const fn of winListeners.get('message')||[])fn({source:frame.contentWindow,data:{type:'star-wallpaper-ready'}});
+ assert.equal(layer.style.backgroundImage,'none');
+ for(const fn of docListeners.get('mousemove')||[])fn({clientX:120,clientY:240});
+ assert.equal(frame.contentWindow.messages.some(m=>m.type==='star-wallpaper-move'&&m.x===120&&m.y===240),true);
+ win.__agyDreamSkinV2.destroy();
+ assert.equal((docListeners.get('mousemove')||[]).length,0);
+
+ // 5. reply-stickers runs opt-in without :has(), injects <img> once, and cleans up
+ const rBody=makeNode('body'),rHead=makeNode('head');
+ const rCopyBtn=makeNode('button'),rThumbBtn=makeNode('button'),rFooterInner=makeNode('div'),rFooter=makeNode('div'),rReply=makeNode('div');
+ rFooterInner.append(rCopyBtn,rThumbBtn);rFooter.append(rFooterInner);rReply.append(rFooter);rBody.append(rReply);
+ const rSb={
+  window:{document:null},
+  document:{
+   head:rHead,body:rBody,
+   createElement:t=>makeNode(t),
+   querySelectorAll:sel=>{
+    if(sel.includes('Copy'))return [{closest:()=>null,parentElement:{parentElement:{
+     previousElementSibling:null,
+     parentElement:{querySelectorAll:()=>[],parentElement:null},
+     querySelectorAll:()=>[{}],
+     querySelector:s=>s.includes('Good response')?{}:null,
+     before:n=>rReply.children.unshift(n),
+    }}}];
+    if(sel==='[data-star-reply-sticker]')return rReply.children.filter(c=>c.dataset?.starReplySticker!==undefined);
+    return [];
+   },
+  },
+  MutationObserver:class{observe(){}disconnect(){}},
+  setTimeout,clearTimeout,
+ };
+ // Normalize dataset proxy on fake nodes for reply-stickers
+ for(const n of rHead.children){n.dataset={};}
+ rSb.window.document=rSb.document;
+ const createOrig=rSb.document.createElement;
+ rSb.document.createElement=t=>{const el=createOrig(t);el.dataset={};return el;};
+ const okStickers=vm.runInNewContext(buildHostReplyStickersBootstrapScript({owner:'rs-own',assets:['http://127.0.0.1:9/stickers/01.webp'],origin:'http://127.0.0.1:9',enabled:true}),rSb);
+ assert.equal(okStickers,true);
+ assert.equal(rReply.children.some(c=>c.tagName==='IMG'&&c.src.endsWith('01.webp')),true);
+ vm.runInNewContext(buildHostReplyStickersBootstrapScript({owner:'rs-own',enabled:false}),rSb);
+ assert.equal(rSb.window.__starSuiteReplyStickers,undefined);
+
+ // 6. Static redlines: zero :has(), zero .innerText, zero taskkill, zero base64 stickers in .cjs
+ const rsSrc=fs.readFileSync(path.join(__dirname,'../src/host/reply-stickers.cjs'),'utf8');
+ assert.equal(rsSrc.includes(':'+'has('),false);
+ assert.equal(rsSrc.includes('.inner'+'Text'),false);
+ assert.equal(rsSrc.includes('task'+'kill'),false);
+ for(const f of ['../src/host/reply-stickers.cjs','../src/domain/media-server.cjs','../src/domain/theme-loader.cjs']){
+  assert.equal(fs.readFileSync(path.join(__dirname,f),'utf8').includes('data:image/webp;base64'),false);
+ }
+});
