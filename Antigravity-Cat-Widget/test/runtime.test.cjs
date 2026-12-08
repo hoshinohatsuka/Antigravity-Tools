@@ -235,3 +235,46 @@ test("dockLock permanent corner settings and 5-10 min roam interval persist and 
   assert.ok(hostPl&&hostPl.bounds.y>=40&&hostPl.bounds.y+hostPl.bounds.height<=900);
  });
 });
+
+test("D-04: quota-chart 15-day SVG, UsageLedger deferLoad & model, TranscriptAdapter scanAsync sliceMs, and cache bubblePage",async()=>{
+ const vm=require("node:vm");
+ const usageFile=path.join(tmp(),"usage-defer.json");
+ const seeded=new UsageLedger({storagePath:usageFile});
+ const nowIso=new Date().toISOString();
+ seeded.recordStep({sessionId:"s-d4",model:"gemini-2.5-pro",step_index:1,status:"DONE",created_at:nowIso,input_tokens:1000,cache_read_tokens:4000,output_tokens:500});
+ seeded.save();
+
+ const deferred=new UsageLedger({storagePath:usageFile,deferLoad:true});
+ assert.equal(deferred.loaded,false);
+ assert.equal(deferred.records.size,0);
+ await deferred.load();
+ assert.equal(deferred.loaded,true);
+ assert.equal(deferred.records.size,1);
+ assert.equal(deferred.records.get("s-d4:1").model,"gemini-2.5-pro");
+ const snap=deferred.getSnapshot();
+ assert.equal(snap.activity.last15Days.length,15);
+ assert.equal(snap.activity.last15TotalTokens,5500);
+ assert.equal(snap.activity.last15MaxTokens,5500);
+
+ const chartSrc=fs.readFileSync(path.join(__dirname,"../src/renderer/quota-chart.js"),"utf8");
+ const win={window:{}};
+ win.window=win;
+ vm.runInNewContext(chartSrc,win);
+ const svgHtml=win.renderDailyTokenChart(snap.activity);
+ assert.ok(svgHtml.includes("<svg")&&svgHtml.includes("5.5k")&&svgHtml.includes("telemetry-daily-svg"));
+
+ const txFile=path.join(tmp(),"transcript-d4.jsonl");
+ fs.writeFileSync(txFile,JSON.stringify({step_index:7,source:"MODEL",type:"PLANNER_RESPONSE",status:"DONE",model:"gemini-2.5-flash",created_at:nowIso,input_tokens:12,cache_read_tokens:8,output_tokens:4})+"\n");
+ const tx=new TranscriptAdapter({filePath:txFile});
+ const evs=[];
+ tx.on("turnDone",e=>evs.push(e));
+ await tx.scanAsync({sliceMs:8});
+ assert.equal(evs.length,1);
+ assert.equal(evs[0].model,"gemini-2.5-flash");
+ tx.stop();
+
+ const setFile=path.join(tmp(),"settings-cache.json");
+ const sm=new SettingsManager(setFile);
+ sm.update({bubblePage:"cache"});
+ assert.equal(new SettingsManager(setFile).get("bubblePage"),"cache");
+});

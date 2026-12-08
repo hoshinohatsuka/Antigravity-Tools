@@ -1,3 +1,5 @@
+// Ported in part from Monokumakuki/Antigravity-Star-Suite@90c27e9e (Antigravity-Cat-Widget/src/domain/ledger.cjs) under MIT License.
+const fs = require("node:fs");
 const { readJson, writeJson } = require("../../../shared/storage.cjs");
 const validCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 function localDate(date = new Date()) {
@@ -52,7 +54,9 @@ function makeRecord(step, sessionId, previous) {
     id: sessionId + ":" + step.step_index, sessionId, stepIndex: step.step_index,
     timestamp: previous?.timestamp || date.toISOString(),
     date: localDate(previous ? new Date(previous.timestamp) : date),
-    tokens, turnCost: null, status: "DONE", kind: "model-step", quality: "observed"
+    tokens,
+    model: typeof step.model === "string" ? step.model.slice(0, 128) : (previous?.model || null),
+    turnCost: null, status: "DONE", kind: "model-step", quality: "observed"
   };
 }
 class UsageLedger {
@@ -64,22 +68,48 @@ class UsageLedger {
     this.quotaRemainingPercent = null;
     this._latest = null;
     this._snapshotCache = new Map();
-    if (this.storagePath) {
-      const stored = readJson(this.storagePath, { records: [] });
-      for (const row of Array.isArray(stored.records) ? stored.records : []) {
-        if (!row || typeof row !== "object") continue;
-        const record = makeRecord({
-          step_index: row.stepIndex, status: row.status, created_at: row.timestamp,
-          input_tokens: row.tokens?.input, cache_read_tokens: row.tokens?.cache,
-          output_tokens: row.tokens?.output
-        }, row.sessionId);
-        if (record && record.id === row.id) {
-          this.records.set(record.id, record);
-          this._indexByDate(record);
-          if (!this._latest || record.timestamp.localeCompare(this._latest.timestamp) >= 0) this._latest = record;
-        }
+    this.loaded = !this.storagePath;
+    this._loading = null;
+    if (this.storagePath && !options.deferLoad) this.loadSync();
+  }
+  _ingest(stored) {
+    for (const row of Array.isArray(stored?.records) ? stored.records : []) {
+      if (!row || typeof row !== "object") continue;
+      const record = makeRecord({
+        model: row.model,
+        step_index: row.stepIndex, status: row.status, created_at: row.timestamp,
+        input_tokens: row.tokens?.input, cache_read_tokens: row.tokens?.cache,
+        output_tokens: row.tokens?.output
+      }, row.sessionId);
+      if (record && record.id === row.id && !this.records.has(record.id)) {
+        this.records.set(record.id, record);
+        this._indexByDate(record);
+        if (!this._latest || record.timestamp.localeCompare(this._latest.timestamp) >= 0) this._latest = record;
       }
     }
+    this._snapshotCache.clear();
+  }
+  loadSync() {
+    if (this.loaded || !this.storagePath) return;
+    this._ingest(readJson(this.storagePath, { records: [] }));
+    this.loaded = true;
+  }
+  async load() {
+    if (this.loaded || !this.storagePath) return;
+    if (this._loading) return this._loading;
+    this._loading = (async () => {
+      try {
+        const raw = await fs.promises.readFile(this.storagePath, "utf8");
+        const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
+        this._ingest(parsed);
+      } catch {
+        try { this._ingest(readJson(this.storagePath, { records: [] })); } catch {}
+      } finally {
+        this.loaded = true;
+        this._loading = null;
+      }
+    })();
+    return this._loading;
   }
   _indexByDate(record, previousDate = null) {
     if (previousDate && previousDate !== record.date) {
@@ -100,7 +130,7 @@ class UsageLedger {
     const previous = this.records.get(sessionId + ":" + step?.step_index);
     const record = makeRecord(step, sessionId, previous);
     if (!record) return null;
-    if (previous && JSON.stringify(previous.tokens) === JSON.stringify(record.tokens)) return null;
+    if (previous && previous.model === record.model && JSON.stringify(previous.tokens) === JSON.stringify(record.tokens)) return null;
     this.records.set(record.id, record);
     this._indexByDate(record, previous?.date || null);
     if (!this._latest || record.id === this._latest.id || record.timestamp.localeCompare(this._latest.timestamp) >= 0) {
@@ -112,6 +142,7 @@ class UsageLedger {
   }
   save() {
     if (!this.storagePath) return;
+    if (!this.loaded) this.loadSync();
     const cutoff = this.now().getTime() - 90 * 86400000;
     writeJson(this.storagePath, {
       schemaVersion: 2,
@@ -153,7 +184,42 @@ class UsageLedger {
         }
       }
       const multiSum = sumRecords(multiRows);
+      const todayDt = parseLocalDateStrict(today) || this.now();
+      const last15Days = [];
+      let last15TotalTokens = 0;
+      let last15MaxTokens = 0;
+      for (let i = 14; i >= 0; i--) {
+        const d = new Date(todayDt.getFullYear(), todayDt.getMonth(), todayDt.getDate() - i, 12, 0, 0, 0);
+        const key = localDate(d);
+        const bucket = this._byDate.get(key);
+        let newAndOutputTokens = 0;
+        let cacheRead = 0;
+        let steps = 0;
+        const sessions = new Set();
+        if (bucket) {
+          for (const row of bucket.values()) {
+            newAndOutputTokens += (row.tokens.input ?? 0) + (row.tokens.output ?? 0);
+            cacheRead += row.tokens.cache ?? 0;
+            steps += 1;
+            sessions.add(row.sessionId);
+          }
+        }
+        const totalTokens = newAndOutputTokens + cacheRead;
+        last15TotalTokens += totalTokens;
+        if (totalTokens > last15MaxTokens) last15MaxTokens = totalTokens;
+        last15Days.push({
+          date: key,
+          shortLabel: `${d.getMonth() + 1}/${d.getDate()}`,
+          isToday: i === 0,
+          totalTokens,
+          newAndOutputTokens,
+          cacheRead,
+          steps,
+          conversations: sessions.size,
+        });
+      }
       cached = {
+        activity: { last15Days, last15TotalTokens, last15MaxTokens },
         date: today,
         todayTokens: todaySum.tokens,
         todaySteps: todaySum.steps,

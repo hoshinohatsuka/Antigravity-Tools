@@ -296,7 +296,7 @@ function createCatWidgetService(options = {}) {
     settings.update({ lowGpuIdle: options.lowGpuIdle });
   }
   artShiftY = settings.get("artShiftY") || 0;
-  const ledger = new UsageLedger({ storagePath: path.join(dataDir, "usage-v2.json") });
+  const ledger = new UsageLedger({ storagePath: path.join(dataDir, "usage-v2.json"), deferLoad: true });
   const activity = new AgentActivityTracker({ storagePath: path.join(dataDir, "activity-today.json") });
   const sm = new WidgetStateMachine("offline");
   const adapter = new TranscriptAdapter();
@@ -1131,7 +1131,8 @@ function createCatWidgetService(options = {}) {
     audio.setEnabled(settings.get("sound"));
     audio.setVolume(settings.get("volume"));
     audio.setPreset(settings.get("soundSet"));
-    adapter.start();
+    ledger.load().then(() => publish()).catch(() => {});
+    adapter.start({ sliceMs: 8 });
     quotaAdapter.start();
 
     try { globalShortcut.register("CommandOrControl+Alt+G", recall); } catch {}

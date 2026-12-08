@@ -65,6 +65,89 @@
  function armBubble(){clearTimeout(autoHide);if(!closed)autoHide=setTimeout(()=>{closed=true;render();},6500);}
  function bubbleVisibility(open){const bubble=$("bubble");if(lastBubbleOpen===open)return;lastBubbleOpen=open;clearTimeout(hideAnimation);bubble.inert=!open;bubble.setAttribute("aria-hidden",String(!open));if(open){bubble.hidden=false;void bubble.offsetWidth;requestAnimationFrame(()=>{if(lastBubbleOpen)bubble.dataset.open="true";});}else{bubble.dataset.open="false";hideAnimation=setTimeout(()=>{if(!lastBubbleOpen)bubble.hidden=true;},snapshot?.settings.reducedMotion?0:180);}}
  function stopBlink(){clearTimeout(blinkFrameTimer);blinkFrameTimer=null;delete mascot.dataset.blink;}
+ const quotaTweens=new Map();
+ const compact=v=>Number.isFinite(v)?new Intl.NumberFormat("zh-CN",{notation:"compact",maximumFractionDigits:1}).format(v):"—";
+ function spawnQuotaParticles(container,dir,from,nextValue,compactMode=false){
+  if(!container||typeof container.getClientRects!=="function"||container.getClientRects().length===0)return;
+  const minP=Math.min(from,nextValue),maxP=Math.max(from,nextValue),span=Math.max(compactMode?8:10,maxP-minP);
+  const zoneStart=Math.max(0,Math.min(100-span,minP)),cutEdge=Math.max(2,Math.min(98,nextValue));
+  const count=dir==="down"?(compactMode?2:4):(compactMode?10:16)+Math.min(6,Math.round(Math.abs(nextValue-from)/12));
+  const frag=document.createDocumentFragment();
+  if(dir==="down"){
+   const flash=document.createElement("span");
+   flash.className="agy-p agy-p--flash";flash.style.left=cutEdge+"%";frag.append(flash);setTimeout(()=>flash.remove(),400);
+  }
+  const diff=Math.abs(nextValue-from);
+  if(diff>=0.2){
+   const badge=document.createElement("span");
+   badge.className="agy-p agy-p--delta agy-p--"+dir;
+   badge.textContent=(dir==="up"?"+":"-")+Number(diff.toFixed(1))+"%";
+   const focusPos=dir==="up"?(from+nextValue)/2:cutEdge;
+   badge.style.left=(compactMode?Math.max(30,Math.min(68,focusPos)):Math.max(42,Math.min(55,focusPos))).toFixed(1)+"%";
+   frag.append(badge);setTimeout(()=>badge.remove(),dir==="down"?1580:1180);
+  }
+  for(let i=0;i<count;i++){
+   const p=document.createElement("span"),t=count>1?i/(count-1):0.5;
+   const x=dir==="down"?Math.max(1,Math.min(99,i<6?cutEdge+(Math.random()-.5)*6:zoneStart+span*t+(Math.random()-.5)*4)):Math.max(1,Math.min(99,zoneStart+span*Math.random()));
+   const delay=dir==="down"?110+i*55:Math.round(Math.random()*320),dur=dir==="down"?630+i*40:Math.round((compactMode?780:980)+Math.random()*340);
+   p.style.left=x.toFixed(2)+"%";p.style.top=(20+Math.random()*60).toFixed(1)+"%";
+   p.style.setProperty("--delay",delay+"ms");p.style.setProperty("--dur",dur+"ms");
+   if(dir==="down"){
+    const kind=i%4===0?"glint":i%3===0?"shard":i%5===0?"spark":"ember";
+    p.className="agy-p agy-p--drop agy-p--"+kind;if(kind==="glint")p.textContent="✦";
+    p.style.setProperty("--dx",((Math.random()-.5)*(compactMode?8:14)).toFixed(1)+"px");
+    p.style.setProperty("--pop",(-(compactMode?2:4)).toFixed(1)+"px");
+    p.style.setProperty("--dy",((compactMode?7:12)+Math.random()*4).toFixed(1)+"px");
+    p.style.setProperty("--rot",((Math.random()-.5)*220).toFixed(0)+"deg");
+    p.style.setProperty("--size",((compactMode?2:3)+Math.random()*1.7).toFixed(1)+"px");
+   }else{
+    const kind=i%3===0?"cross":i%4===0?"star":"orb";
+    p.className="agy-p agy-p--heal agy-p--"+kind;if(kind==="cross")p.textContent="+";else if(kind==="star")p.textContent="✦";
+    p.style.setProperty("--dx",((Math.random()-.5)*(compactMode?16:26)).toFixed(1)+"px");
+    p.style.setProperty("--dy",(-((compactMode?12:16)+Math.random()*(compactMode?9:14))).toFixed(1)+"px");
+    p.style.setProperty("--size",((compactMode?3.2:4.2)+Math.random()*(compactMode?2.2:3.2)).toFixed(1)+"px");
+   }
+   frag.append(p);setTimeout(()=>p.remove(),delay+dur+80);
+  }
+  container.append(frag);
+ }
+ function animateQuotaSlot(key,nextValue,known,{onFrame,track,label,particles,compact:compactMode}){
+  const slot=quotaTweens.get(key)||{shown:null,target:null,raf:0,deltaTimer:0};
+  quotaTweens.set(key,slot);
+  const reduced=Boolean(snapshot?.settings?.reducedMotion||(typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches));
+  const cancelRaf=id=>{if(id&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(id);};
+  const clearDelta=()=>{
+   for(const el of [track,label])if(el?.dataset)delete el.dataset.delta;
+   particles?.replaceChildren?.();
+  };
+  if(!known){cancelRaf(slot.raf);clearTimeout(slot.deltaTimer);slot.raf=0;slot.shown=null;slot.target=null;clearDelta();onFrame(null);return;}
+  const prevTarget=slot.target;
+  if(prevTarget===nextValue){if(!slot.raf)onFrame(nextValue);return;}
+  const from=typeof slot.shown==="number"?slot.shown:(typeof prevTarget==="number"?prevTarget:nextValue);
+  slot.target=nextValue;
+  if(reduced||typeof prevTarget!=="number"||Math.abs(nextValue-prevTarget)<0.05||typeof requestAnimationFrame!=="function"){
+   cancelRaf(slot.raf);clearTimeout(slot.deltaTimer);slot.raf=0;slot.shown=nextValue;clearDelta();onFrame(nextValue);return;
+  }
+  const dir=nextValue>prevTarget?"up":"down";
+  const deltaWidth=Math.abs(nextValue-prevTarget),deltaLeft=Math.min(prevTarget,nextValue),restart=Boolean(track?.dataset?.delta);
+  clearDelta();
+  if(restart&&track)void track.offsetWidth;
+  if(track){track.style.setProperty("--delta-left",deltaLeft.toFixed(2)+"%");track.style.setProperty("--delta-width",deltaWidth.toFixed(2)+"%");track.dataset.delta=dir;}
+  if(label?.dataset)label.dataset.delta=dir;
+  spawnQuotaParticles(particles,dir,prevTarget,nextValue,compactMode);
+  clearTimeout(slot.deltaTimer);
+  slot.deltaTimer=setTimeout(clearDelta,dir==="down"?1640:1480);
+  cancelRaf(slot.raf);
+  const start=typeof performance!=="undefined"?performance.now():Date.now(),duration=dir==="down"?960:520;
+  const animationFrom=(dir==="up"&&from>nextValue)||(dir==="down"&&from<nextValue)?prevTarget:from;
+  const step=now=>{
+   const t=Math.min(1,(now-start)/duration),ease=dir==="down"?t*t*(3-2*t):1-(1-t)**3;
+   const val=animationFrom+(nextValue-animationFrom)*ease;
+   slot.shown=val;onFrame(val);
+   if(t<1)slot.raf=requestAnimationFrame(step);else{slot.raf=0;slot.shown=nextValue;onFrame(nextValue);}
+  };
+  slot.raf=requestAnimationFrame(step);
+ }
  function stopReaction(){clearTimeout(eggTimer);if(mascot.dataset.expression){delete mascot.dataset.expression;talkState=null;}}
  function stopCue(immediate=false){
   clearTimeout(cueTimer);cueTimer=null;
@@ -132,7 +215,7 @@
   root.appendChild(node);
   setTimeout(()=>node.remove(),1250);
  }
- const getPages=()=>snapshot?.settings?.multiDayOn?["quota","talk","status","context","today","latest","history"]:["quota","talk","status","context","today","latest"],format=v=>typeof v==="number"?v.toLocaleString():"—";
+ const getPages=()=>snapshot?.settings?.multiDayOn?["quota","talk","status","context","today","latest","cache","history"]:["quota","talk","status","context","today","latest","cache"],format=v=>typeof v==="number"?v.toLocaleString():"—";
  function formatDurationShort(ms){
   const sec=Math.max(0,Math.floor((Number(ms)||0)/1000));
   if(sec<3600){const m=Math.floor(sec/60),s=sec%60;return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");}
@@ -274,7 +357,7 @@
    }
   }
   renderCosmetics();
-  bubbleVisibility(!closed&&s.bubbleOn);for(const id of ["quota","status-panel","context-panel","value","detail"])$(id).hidden=true;
+  bubbleVisibility(!closed&&s.bubbleOn);for(const id of ["quota","status-panel","context-panel","value","detail","history","cache-panel"])if($(id))$(id).hidden=true;
   $("title").textContent="Gemini Models";$("meta").textContent="";$("page").textContent=(pages.indexOf(selected)+1)+" / "+pages.length;
   updateLiveActivityDom();
   const ctx=snapshot.context,pill=$("ctx-pill");
@@ -291,15 +374,43 @@
    $("quota").hidden=false;
    for(const [suffix,value,resetAt] of [["",s.manualQuota?s.manualPercent:snapshot.quotaWindows?.fiveHour,snapshot.quotaWindows?.fiveHourResetAt],["-week",s.manualQuota?s.manualWeeklyPercent:snapshot.quotaWindows?.weekly,snapshot.quotaWindows?.weeklyResetAt]]){
     const known=typeof value==="number";
-    $("percent"+suffix).textContent=known?Math.round(value)+"%":"—";
+    const track=$("track"+suffix),fill=$("fill"+suffix),percent=$("percent"+suffix),particles=$("particles"+suffix);
+    animateQuotaSlot("bubble"+suffix,known?value:null,known,{track,particles,label:percent,onFrame:v=>{
+     percent.textContent=v===null?"—":Math.round(v)+"%";
+     fill.style.width=v===null?"100%":v+"%";
+    }});
     $("reset"+suffix).textContent=s.manualQuota?"":formatReset(resetAt);
-    $("fill"+suffix).style.width=known?value+"%":"100%";$("track"+suffix).dataset.known=String(known);
-    $("track"+suffix).dataset.level=!known?"unknown":value<=10?"critical":value<=30?"low":"normal";
-    $("percent"+suffix).dataset.level=$("track"+suffix).dataset.level;
-    if(known)$("track"+suffix).setAttribute("aria-valuenow",value);else $("track"+suffix).removeAttribute("aria-valuenow");
+    track.dataset.known=String(known);
+    track.dataset.level=!known?"unknown":value<=10?"critical":value<=30?"low":"normal";
+    percent.dataset.level=track.dataset.level;
+    if(known)track.setAttribute("aria-valuenow",value);else track.removeAttribute("aria-valuenow");
    }
    $("caption").textContent=s.manualQuota?"手动记录":snapshot.quotaWindows?.stale?"上次读取 · 待更新":snapshot.quotaWindows?.cached?"上次读取":"";
    $("meta").textContent="";
+  }else if(selected==="cache"){
+   const r=l.latest,tokens=r?.tokens;
+   const context=tokens?.input!=null&&tokens?.cache!=null?tokens.input+tokens.cache:null;
+   const limit=/gemini|orchestrator/i.test(r?.model||"")?1048576:null;
+   $("title").textContent="缓存与上下文";
+   if($("cache-panel"))$("cache-panel").hidden=false;
+   if($("cache-ratio"))$("cache-ratio").textContent="缓存命中 "+(context>0?Math.round(tokens.cache/context*100)+"%":"—");
+   if($("cache-context"))$("cache-context").textContent="上下文 "+compact(context)+(limit&&context!==null?" / "+compact(limit)+"（估）":"");
+   const parts=[["input","新输入"],["cache","缓存读取"],["output","输出"]];
+   const scale=context!==null&&limit?limit:null;
+   const track=$("cache-track");
+   if(track){
+    track.setAttribute?.("aria-label","Token 分布 · "+(scale?"按估算容量":"容量未知"));
+    const segs=parts.map(([id,label])=>{
+     const seg=document.createElement("span");
+     seg.dataset.kind=id;
+     seg.style.width=(scale?Math.min(100,100*(tokens?.[id]??0)/scale):0)+"%";
+     seg.title=label+" "+compact(tokens?.[id]);
+     return seg;
+    });
+    if(typeof track.replaceChildren==="function")track.replaceChildren(...segs);
+   }
+   for(const [id] of parts)if($("cache-"+id))$("cache-"+id).textContent=compact(tokens?.[id]);
+   $("meta").textContent=r?"最近模型步骤缓存命中拆解":"等待真实会话记录";
   }else if(selected==="context"){
    $("title").textContent="当前上下文";$("context-panel").hidden=false;
    const known=Boolean(ctx&&ctx.online);
@@ -330,8 +441,19 @@
    $("detail").textContent="输入 "+format(l.multiDayTokens?.prompt)+" · 缓存 "+format(l.multiDayTokens?.cache)+" · 输出 "+format(l.multiDayTokens?.output);
    $("meta").textContent=r.startDate.slice(5)+"~"+r.endDate.slice(5)+" · "+(l.multiDaySteps||0)+" 步 · "+(l.multiDayPartial?"部分字段缺失":"只读日志");
   }else if(selected==="latest"){
-   const r=l.latest;$("title").textContent="最近模型步骤";$("value").hidden=false;$("value").textContent=format(r?.tokens.total);$("detail").hidden=false;$("detail").textContent=r?"输入 "+format(r.tokens.input)+" · 输出 "+format(r.tokens.output):"尚无数值记录";
-   $("meta").textContent=r?"本机记录 · 费用 —（无价格来源）":"等待真实会话记录";
+   const r=l.latest,ctxTok=r?.tokens.total,estLimit=/gemini|orchestrator/i.test(r?.model||"")?1048576:null;
+   const chart=$("token-chart"),hist=$("history");
+   if(chart&&hist&&typeof window.renderDailyTokenChart==="function"&&l.activity){
+    $("title").textContent="近 15 天用量";
+    hist.hidden=false;
+    const sig=JSON.stringify(l.activity);
+    if(chart.dataset.signature!==sig){chart.innerHTML=window.renderDailyTokenChart(l.activity);chart.dataset.signature=sig;}
+    if($("token-context"))$("token-context").textContent="最近步骤 · "+compact(ctxTok)+(estLimit&&ctxTok!=null?" / "+compact(estLimit)+"（估）":"");
+    $("meta").textContent=r?"最近输入 "+format(r.tokens.input)+" · 输出 "+format(r.tokens.output):"等待真实会话记录";
+   }else{
+    $("title").textContent="最近模型步骤";$("value").hidden=false;$("value").textContent=format(r?.tokens.total);$("detail").hidden=false;$("detail").textContent=r?"输入 "+format(r.tokens.input)+" · 输出 "+format(r.tokens.output):"尚无数值记录";
+    $("meta").textContent=r?"本机记录 · 费用 —（无价格来源）":"等待真实会话记录";
+   }
   }else{$("title").textContent="喵言喵语";$("value").hidden=false;$("value").classList.add("agy-phrase");if(talkState!==(snapshot.persistentState||snapshot.state)){talkState=snapshot.persistentState||snapshot.state;talkLine=personality.say(talkState==="offline"?"idle":talkState);}$("value").textContent=talkLine;$("meta").textContent="点点本喵，再聊一句";}
   if(selected!=="talk")$("value").classList.remove("agy-phrase");
   const restableState=snapshot.state==="idle"||snapshot.state==="offline";
@@ -500,5 +622,5 @@
  }
  api.onReaction(()=>reaction(true));const ambient=setInterval(()=>{runAmbient();reaction();},25000),countdown=setInterval(()=>{if(!closed&&selected==="quota")render();},30000),liveTick=setInterval(()=>{if(!closed&&!document.hidden&&snapshot?.settings?.bubbleOn)updateLiveActivityDom();},1000);
  snapshot=await api.get();personality=new window.StarPersonality(snapshot.dialogue,Math.random,Date.now,snapshot.dialogueReactions);lastSettingsBubblePage=snapshot.settings.bubblePage;selected=snapshot.settings.bubblePage;render();syncHitRegions(true);scheduleBlink();
- window.addEventListener("beforeunload",()=>{clearTimeout(timeout);clearTimeout(autoHide);clearTimeout(hideAnimation);clearTimeout(eggTimer);clearTimeout(cueTimer);clearTimeout(cueExitTimer);clearTimeout(blinkTimer);clearTimeout(blinkFrameTimer);clearTimeout(idleRestTimer);clearStaleRelease();clearInterval(ambient);clearInterval(countdown);clearInterval(liveTick);stopSound();staticSpriteCache.clear();});
+ window.addEventListener("beforeunload",()=>{clearTimeout(timeout);clearTimeout(autoHide);clearTimeout(hideAnimation);clearTimeout(eggTimer);clearTimeout(cueTimer);clearTimeout(cueExitTimer);clearTimeout(blinkTimer);clearTimeout(blinkFrameTimer);clearTimeout(idleRestTimer);clearStaleRelease();clearInterval(ambient);clearInterval(countdown);clearInterval(liveTick);for(const slot of quotaTweens.values()){if(slot.raf&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(slot.raf);clearTimeout(slot.deltaTimer);}stopSound();staticSpriteCache.clear();});
 })();
