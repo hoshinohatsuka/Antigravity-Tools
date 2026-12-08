@@ -314,7 +314,7 @@ test('G-004: LoopbackMediaServer serves isolated assets w/ Range 206, blocks tra
 
     const spriteRes = await httpRequest(server.hiveSpriteUrl('neon-idle.png'));
     assert.equal(spriteRes.status, 200);
-    assert.equal(spriteRes.headers['content-type'], 'image/png');
+    assert.match(spriteRes.headers['content-type'], /^image\/(png|webp)$/);
     assert.ok(spriteRes.body.length > 1000);
 
     const audioRange = await httpRequest(server.hiveAudioUrl('crystal-rattle.mp3'), { Range: 'bytes=0-63' });

@@ -1143,23 +1143,39 @@ function createMobileBridge(deps = {}) {
 
     if (resolvedAssetsDir && fs.existsSync(resolvedAssetsDir)) {
       const realAssetsRoot = fs.realpathSync(resolvedAssetsDir);
-      const candidate = path.resolve(realAssetsRoot, raw);
-      if (!candidate.startsWith(realAssetsRoot + path.sep)) {
-        return { ok: false, status: 403, error: 'Forbidden asset path escape' };
+      const tryRels = [{ rel: raw, mime }];
+      if (ext === '.png' && MOBILE_ASSET_MIME_MAP['.webp']) {
+        tryRels.push({ rel: raw.slice(0, -4) + '.webp', mime: MOBILE_ASSET_MIME_MAP['.webp'] });
       }
-      if (fs.existsSync(candidate)) {
-        let realTarget;
-        try {
-          realTarget = fs.realpathSync(candidate);
-        } catch {
-          return { ok: false, status: 404, error: 'Asset not accessible' };
+      let aliases = null;
+      try {
+        const aliasPath = path.join(realAssetsRoot, 'asset-aliases.json');
+        if (fs.existsSync(aliasPath)) aliases = JSON.parse(fs.readFileSync(aliasPath, 'utf8'));
+      } catch {}
+      for (const item of tryRels) {
+        let candidate = path.resolve(realAssetsRoot, item.rel);
+        if (!candidate.startsWith(realAssetsRoot + path.sep)) {
+          return { ok: false, status: 403, error: 'Forbidden asset path escape' };
         }
-        if (!realTarget.startsWith(realAssetsRoot + path.sep)) {
-          return { ok: false, status: 403, error: 'Forbidden symlink escape' };
+        if (!fs.existsSync(candidate) && aliases && typeof aliases[item.rel] === 'string' && !aliases[item.rel].includes('..')) {
+          const mapped = path.resolve(realAssetsRoot, aliases[item.rel]);
+          if (mapped.startsWith(realAssetsRoot + path.sep)) candidate = mapped;
         }
-        const st = fs.statSync(realTarget);
-        if (!st.isFile()) return { ok: false, status: 403, error: 'Asset path is not a file' };
-        return { ok: true, absPath: realTarget, stat: st, mime };
+        if (fs.existsSync(candidate)) {
+          let realTarget;
+          try {
+            realTarget = fs.realpathSync(candidate);
+          } catch {
+            return { ok: false, status: 404, error: 'Asset not accessible' };
+          }
+          if (!realTarget.startsWith(realAssetsRoot + path.sep)) {
+            return { ok: false, status: 403, error: 'Forbidden symlink escape' };
+          }
+          const st = fs.statSync(realTarget);
+          if (!st.isFile()) return { ok: false, status: 403, error: 'Asset path is not a file' };
+          const actualMime = MOBILE_ASSET_MIME_MAP[path.extname(realTarget).toLowerCase()] || item.mime;
+          return { ok: true, absPath: realTarget, stat: st, mime: actualMime };
+        }
       }
     }
 

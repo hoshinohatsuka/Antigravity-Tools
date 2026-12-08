@@ -1,9 +1,9 @@
 using System;
 using System.IO;
-using System.IO.Compression;
 using System.Diagnostics;
 using System.Net;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -65,15 +65,50 @@ internal static class SetupProgram {
    Thread.Sleep(2200);
   }
   Directory.CreateDirectory(root);
-  using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
-   int count=0;foreach(var entry in zip.Entries){
-    string file=Path.GetFullPath(Path.Combine(root,entry.FullName));
-    if(!file.StartsWith(root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new Exception("安装包路径无效");
-    if(entry.Name.Length==0){Directory.CreateDirectory(file);continue;}
-    Directory.CreateDirectory(Path.GetDirectoryName(file));
-    using(var input=entry.Open())using(var output=File.Create(file))input.CopyTo(output);
-    progress(++count*100/Math.Max(1,zip.Entries.Count));
+  string tempDir=Path.Combine(Path.GetTempPath(),"agy-setup-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(tempDir);
+  try{
+   string sevenZrPath=Path.Combine(tempDir,"7zr.exe");
+   string payloadPath=Path.Combine(tempDir,"payload.7z");
+   var asm=Assembly.GetExecutingAssembly();
+   using(var s7=asm.GetManifestResourceStream("7zr.exe")){
+    if(s7==null)throw new Exception("安装包缺少内置解压组件 (7zr.exe)。");
+    using(var f7=File.Create(sevenZrPath))s7.CopyTo(f7);
    }
+   progress(5);
+   using(var sp=asm.GetManifestResourceStream("payload.7z")){
+    if(sp==null)throw new Exception("安装包缺少主程序归档 (payload.7z)。");
+    using(var fp=File.Create(payloadPath))sp.CopyTo(fp);
+   }
+   progress(18);
+   var psi=new ProcessStartInfo(sevenZrPath,"x -y -bsp1 "+StartupSettings.Quote("-o"+root)+" "+StartupSettings.Quote(payloadPath)){
+    UseShellExecute=false,
+    CreateNoWindow=true,
+    RedirectStandardOutput=true,
+    RedirectStandardError=true
+   };
+   var pctRe=new Regex(@"(\d{1,3})%");
+   using(var proc=new Process{StartInfo=psi}){
+    string errText="";
+    proc.OutputDataReceived+=(sender,ev)=>{
+     if(String.IsNullOrEmpty(ev.Data))return;
+     var m=pctRe.Match(ev.Data);
+     int pVal;
+     if(m.Success&&Int32.TryParse(m.Groups[1].Value,out pVal)){
+      progress(18+Math.Min(80,pVal*80/100));
+     }
+    };
+    proc.ErrorDataReceived+=(sender,ev)=>{if(!String.IsNullOrEmpty(ev.Data))errText+=ev.Data+"\n";};
+    proc.Start();
+    proc.BeginOutputReadLine();
+    proc.BeginErrorReadLine();
+    proc.WaitForExit();
+    if(proc.ExitCode!=0)throw new Exception("LZMA 归档解压失败 (exit "+proc.ExitCode+")："+errText.Trim());
+   }
+   if(!File.Exists(Path.Combine(root,StartupSettings.AppExe)))throw new Exception("解压后未检测到主程序文件。");
+   progress(100);
+  }finally{
+   try{if(Directory.Exists(tempDir))Directory.Delete(tempDir,true);}catch{}
   }
   File.WriteAllText(marker,StartupSettings.Kind);
   StartupSettings.Root=root;

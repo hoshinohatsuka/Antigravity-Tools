@@ -1,4 +1,5 @@
-// Build unified Antigravity-tools Windows x64 all-in-one installer.
+// Build unified Antigravity-tools Windows x64 all-in-one installer (LZMA2 via standalone 7zr.exe).
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -9,10 +10,46 @@ const out = path.join(root, 'dist/installers');
 const stage = path.join(root, 'dist/installer-stage-' + Date.now());
 const runtime = path.dirname(require('electron'));
 const csc = path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+const sevenZr = path.join(__dirname, 'installer/bin/7zr.exe');
 const brandIcon = path.join(root, 'assets/brand/app-icon.ico');
+const KEPT_ELECTRON_LOCALES = new Set(['en-US.pak', 'zh-CN.pak', 'zh-TW.pak']);
 
 if (!fs.existsSync(brandIcon)) {
   throw new Error('Brand icon missing: run `npm run build:icons` first');
+}
+if (!fs.existsSync(sevenZr)) {
+  throw new Error('Missing standalone LZMA archiver: tools/installer/bin/7zr.exe');
+}
+
+function deduplicateStagedHiveAssets(hiveDir) {
+  if (!fs.existsSync(hiveDir)) return 0;
+  const byHash = new Map();
+  const aliases = {};
+  let savedBytes = 0;
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const abs = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        walk(abs);
+      } else if (ent.isFile() && ent.name !== 'LICENSE-CC-BY-NC-SA-4.0.txt' && ent.name !== 'asset-aliases.json') {
+        const buf = fs.readFileSync(abs);
+        const hash = crypto.createHash('sha256').update(buf).digest('hex');
+        const rel = path.relative(hiveDir, abs).replace(/\\/g, '/');
+        if (!byHash.has(hash)) {
+          byHash.set(hash, rel);
+        } else {
+          aliases[rel] = byHash.get(hash);
+          savedBytes += buf.length;
+          fs.unlinkSync(abs);
+        }
+      }
+    }
+  };
+  walk(hiveDir);
+  if (Object.keys(aliases).length > 0) {
+    fs.writeFileSync(path.join(hiveDir, 'asset-aliases.json'), JSON.stringify(aliases, null, 2) + '\n');
+  }
+  return savedBytes;
 }
 
 fs.mkdirSync(out, { recursive: true });
@@ -24,7 +61,17 @@ fs.writeFileSync(versionInfo, `[assembly: System.Reflection.AssemblyInformationa
 try {
   const dir = path.join(stage, 'AntigravityTools');
   const app = path.join(dir, 'resources/app');
-  fs.cpSync(runtime, dir, { recursive: true, filter: (f) => path.basename(f) !== 'default_app.asar' });
+  fs.cpSync(runtime, dir, {
+    recursive: true,
+    filter: (f) => {
+      const base = path.basename(f);
+      if (base === 'default_app.asar') return false;
+      if (path.basename(path.dirname(f)) === 'locales' && base.endsWith('.pak') && !KEPT_ELECTRON_LOCALES.has(base)) {
+        return false;
+      }
+      return true;
+    },
+  });
   fs.renameSync(path.join(dir, 'electron.exe'), path.join(dir, 'AntigravityTools.exe'));
   fs.copyFileSync(brandIcon, path.join(dir, 'app-icon.ico'));
   fs.mkdirSync(app, { recursive: true });
@@ -48,9 +95,9 @@ try {
     }
   }
 
-  // Copy Hachimi-Pet electron bridge, prebuilt web dist/public, and full Antigravity plugin payload
+  // Copy Hachimi-Pet runtime & Antigravity plugin payload (single authoritative plugin copy)
   const hachimiDest = path.join(app, 'Antigravity-Hachimi-Pet');
-  for (const rel of ['src-app/electron', 'src-app/dist', 'src-app/public', 'src-app/package.json', 'plugin']) {
+  for (const rel of ['plugin']) {
     const src = path.join(root, 'Antigravity-Hachimi-Pet', rel);
     if (fs.existsSync(src)) {
       fs.cpSync(src, path.join(hachimiDest, rel), {
@@ -59,6 +106,7 @@ try {
       });
     }
   }
+  deduplicateStagedHiveAssets(path.join(app, 'Antigravity-Dream-Skin/assets/gemineko-hive'));
 
   fs.writeFileSync(
     path.join(app, 'package.json'),
@@ -103,16 +151,12 @@ try {
     { stdio: 'inherit' }
   );
 
-  // Pack unified payload.zip
-  const zip = path.join(stage, 'AntigravityTools.zip');
+  // Pack unified payload.7z with solid LZMA2 dictionary via standalone 7zr.exe
+  const archive7z = path.join(stage, 'AntigravityTools.7z');
   execFileSync(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-Command',
-      `Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::CreateFromDirectory('${dir.replaceAll("'", "''")}','${zip.replaceAll("'", "''")}')`,
-    ],
-    { stdio: 'inherit' }
+    sevenZr,
+    ['a', '-t7z', '-m0=lzma2', '-mx=5', '-md=32m', '-mmt=2', '-ms=on', archive7z, '*'],
+    { cwd: dir, stdio: 'inherit' }
   );
 
   // Compile unified Antigravity-Tools-Setup-<version>-x64.exe
@@ -121,11 +165,10 @@ try {
     csc,
     [
       ...common,
-      '/r:System.IO.Compression.dll',
-      '/r:System.IO.Compression.FileSystem.dll',
       '/win32icon:' + brandIcon,
       '/main:SetupProgram',
-      '/resource:' + zip + ',payload.zip',
+      '/resource:' + archive7z + ',payload.7z',
+      '/resource:' + sevenZr + ',7zr.exe',
       '/out:' + target,
       versionInfo,
       path.join(sources, 'StartupSettings.cs'),

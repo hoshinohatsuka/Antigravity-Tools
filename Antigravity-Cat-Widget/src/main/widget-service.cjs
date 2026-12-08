@@ -26,9 +26,24 @@ function resolveHiveCharacterSpriteUrl(pack, state) {
   const role = resolveHiveRoleFromPack(pack);
   if (!role || !fs.existsSync(HIVE_SPRITES_DIR)) return null;
   const action = state === "thinking" ? "thinking" : state === "warning" ? "asking" : state === "pressed" || state === "happy" ? "editing" : "idle";
-  for (const cand of [`${role}-${action}.png`, `${role}-idle.png`, `${role}-thinking.png`]) {
-    const abs = path.join(HIVE_SPRITES_DIR, cand);
-    if (fs.existsSync(abs)) return pathToFileURL(abs).href;
+  const hiveRoot = path.dirname(HIVE_SPRITES_DIR);
+  let aliases = null;
+  try {
+    const aliasPath = path.join(hiveRoot, "asset-aliases.json");
+    if (fs.existsSync(aliasPath)) aliases = JSON.parse(fs.readFileSync(aliasPath, "utf8"));
+  } catch {}
+  const stems = [`${role}-${action}`, `${role}-idle`, `${role}-thinking`];
+  for (const stem of stems) {
+    for (const ext of [".webp", ".png"]) {
+      const rel = `sprites/${stem}${ext}`;
+      const abs = path.join(HIVE_SPRITES_DIR, `${stem}${ext}`);
+      if (fs.existsSync(abs)) return pathToFileURL(abs).href;
+      const mapped = aliases && typeof aliases[rel] === "string" ? aliases[rel] : "";
+      if (mapped && !mapped.includes("..")) {
+        const mappedAbs = path.resolve(hiveRoot, mapped);
+        if (fs.existsSync(mappedAbs)) return pathToFileURL(mappedAbs).href;
+      }
+    }
   }
   return null;
 }

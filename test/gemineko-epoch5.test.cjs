@@ -254,7 +254,7 @@ test('G-014 mobile-bridge auth, 5-failure lockout, SSE revocation, file blocklis
   const manifestJson = await manifestRes.json();
   assert.ok(manifestJson.itemCount > 10);
   assert.ok(bridge.getFileHashCacheSize() > 0);
-  const sampleItem = manifestJson.items.find((it) => it.path === 'sprites/neon-idle.png');
+  const sampleItem = manifestJson.items.find((it) => it.path === 'sprites/neon-idle.png' || it.path === 'sprites/neon-idle.webp');
   assert.ok(sampleItem && sampleItem.sha256.length === 64);
 
   const rangeRes = await fetch(`${baseUrl}/api/mobile/assets/file?path=sprites/neon-idle.png`, {

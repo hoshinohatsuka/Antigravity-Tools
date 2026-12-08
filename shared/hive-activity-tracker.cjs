@@ -142,9 +142,10 @@ function resolveSpriteFile(role = 'neon', action = 'thinking', spritesDir = DEFA
   const safeRole = ALLOWED_SPRITE_ROLES.has(role) ? role : 'neon';
   const safeAction = ALLOWED_SPRITE_ACTIONS.has(action) ? action : 'thinking';
   const candidate = `${safeRole}-${safeAction}.png`;
-  if (spritesDir && existsSync(spritesDir) && !existsSync(path.join(spritesDir, candidate))) {
+  const hasOnDisk = (stem) => existsSync(path.join(spritesDir, `${stem}.png`)) || existsSync(path.join(spritesDir, `${stem}.webp`));
+  if (spritesDir && existsSync(spritesDir) && !hasOnDisk(`${safeRole}-${safeAction}`)) {
     const thinkingFile = `${safeRole}-thinking.png`;
-    if (existsSync(path.join(spritesDir, thinkingFile))) {
+    if (hasOnDisk(`${safeRole}-thinking`)) {
       return thinkingFile;
     }
     return candidate;

@@ -148,6 +148,27 @@ function isSubPath(parentReal, childReal) {
   return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
+const aliasManifestCache = new Map();
+
+function loadAssetAliasManifest(dirReal) {
+  for (const holder of [dirReal, path.dirname(dirReal), path.dirname(path.dirname(dirReal))]) {
+    const manifestPath = path.join(holder, 'asset-aliases.json');
+    try {
+      const st = fs.statSync(manifestPath);
+      if (!st.isFile()) continue;
+      const cached = aliasManifestCache.get(manifestPath);
+      if (cached && cached.mtimeMs === st.mtimeMs) {
+        return { rootDir: holder, aliases: cached.aliases };
+      }
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const aliases = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      aliasManifestCache.set(manifestPath, { mtimeMs: st.mtimeMs, aliases });
+      return { rootDir: holder, aliases };
+    } catch {}
+  }
+  return null;
+}
+
 function resolveContainedAssetPath(baseDir, rawRelPath, mimeMap) {
   if (!baseDir) return null;
   let decoded;
@@ -173,20 +194,40 @@ function resolveContainedAssetPath(baseDir, rawRelPath, mimeMap) {
   } catch {
     return null;
   }
-  const candidate = path.resolve(rootReal, cleanRel);
-  if (!isSubPath(rootReal, candidate)) {
-    return null;
+
+  const candidateRels = [{ rel: cleanRel, mime }];
+  if (ext === '.png' && mimeMap['.webp']) {
+    candidateRels.push({ rel: cleanRel.slice(0, -4) + '.webp', mime: mimeMap['.webp'] });
   }
-  let targetReal;
-  try {
-    targetReal = fs.realpathSync(candidate);
-  } catch {
-    return null;
+
+  const aliasInfo = loadAssetAliasManifest(rootReal);
+  for (const item of candidateRels) {
+    let candidate = path.resolve(rootReal, item.rel);
+    if (!isSubPath(rootReal, candidate)) continue;
+    if (!fs.existsSync(candidate) && aliasInfo) {
+      const relFromAliasRoot = path.relative(aliasInfo.rootDir, candidate).replace(/\\/g, '/');
+      const mappedRel = aliasInfo.aliases[relFromAliasRoot];
+      if (typeof mappedRel === 'string' && mappedRel && !mappedRel.includes('..')) {
+        const mappedAbs = path.resolve(aliasInfo.rootDir, mappedRel);
+        if (isSubPath(aliasInfo.rootDir, mappedAbs)) {
+          candidate = mappedAbs;
+        }
+      }
+    }
+    let targetReal;
+    try {
+      targetReal = fs.realpathSync(candidate);
+    } catch {
+      continue;
+    }
+    const allowedRoot = aliasInfo && isSubPath(aliasInfo.rootDir, rootReal) ? aliasInfo.rootDir : rootReal;
+    if (targetReal !== allowedRoot && !isSubPath(allowedRoot, targetReal)) {
+      continue;
+    }
+    const actualExt = path.extname(targetReal).toLowerCase();
+    return { absPath: targetReal, mime: mimeMap[actualExt] || item.mime };
   }
-  if (!isSubPath(rootReal, targetReal)) {
-    return null;
-  }
-  return { absPath: targetReal, mime };
+  return null;
 }
 
 class LoopbackMediaServer {
