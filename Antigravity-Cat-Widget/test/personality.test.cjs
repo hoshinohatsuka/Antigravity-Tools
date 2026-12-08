@@ -127,3 +127,45 @@ test('CueRotation, approvedCues, and ambientCue avoid repeats and gracefully han
  const cssSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/widget.css'), 'utf8');
  assert(cssSrc.includes(':not([data-hive-pack="true"])'), 'blink & sticker overlays are scoped away from hive-* packs');
 });
+
+test('hit-regions gating, WeakMap passthrough dedup, 250ms stuck-drag recovery & desktop-topmost guard', () => {
+ const fs = require('node:fs'), path = require('node:path');
+ const {
+  pointInRegion,
+  isPointInteractive,
+  isPointNearBounds,
+  createPassthroughGate,
+  shouldRecoverStuckDrag,
+ } = require('../src/domain/hit-regions.cjs');
+
+ const rect = { kind: 'rect', x: 100, y: 120, width: 80, height: 60 };
+ assert.equal(pointInRegion(rect, 120, 140), true);
+ assert.equal(pointInRegion(rect, 99, 140), false);
+ const oval = { kind: 'ellipse', x: 100, y: 100, width: 100, height: 100 };
+ assert.equal(pointInRegion(oval, 150, 150), true);
+ assert.equal(pointInRegion(oval, 102, 102), false);
+ assert.equal(isPointInteractive([oval, rect], 120, 140), true);
+ assert.equal(isPointInteractive([oval, rect], 20, 20), false);
+ assert.equal(isPointNearBounds({ x: 100, y: 100, width: 50, height: 50 }, { x: 10, y: 120 }, 96), true);
+ assert.equal(isPointNearBounds({ x: 100, y: 100, width: 50, height: 50 }, { x: 0, y: 0 }, 96), false);
+
+ const calls = [];
+ const fakeWin = {
+  isDestroyed: () => false,
+  setIgnoreMouseEvents: (ign, opts) => calls.push({ ign, opts }),
+ };
+ const gate = createPassthroughGate();
+ assert.equal(gate.apply(fakeWin, true, false, true), true);
+ assert.equal(gate.apply(fakeWin, true, false, true), false, 'WeakMap skips duplicate passthrough calls');
+ assert.equal(gate.apply(fakeWin, false, false, false), true);
+ gate.clear(fakeWin);
+ assert.equal(gate.apply(fakeWin, false, false, false), true, 'clear invalidates cached state');
+ assert.equal(calls.length, 3);
+
+ assert.equal(shouldRecoverStuckDrag({ lastActivityAt: 1000 }, 1200, 0, 250), false);
+ assert.equal(shouldRecoverStuckDrag({ lastActivityAt: 1000 }, 1300, 0, 250), true);
+ assert.equal(shouldRecoverStuckDrag({ lastActivityAt: 1000 }, 1400, 1200, 250), false);
+
+ const fgCs = fs.readFileSync(path.join(__dirname, '../src/native/ForegroundHost.cs'), 'utf8');
+ assert(fgCs.includes('--desktop-topmost') && fgCs.includes('HasHostAbove'));
+});

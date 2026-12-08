@@ -2,7 +2,7 @@
 (async()=>{
  const api=window.widgetApi,$=id=>document.getElementById(id),mascot=$("mascot");
  let snapshot,selected="quota",closed=true,temporary=null,timeout,pointer=null,gesture=0,currentSound=null,petAt=0,hoverCount=0,hoverTime=0,hit=null;
- let personality,talkState,talkLine,eggTimer,cueTimer=null,cueExitTimer=null,cueRevision=0,blinkTimer=null,blinkFrameTimer=null,autoHide,hideAnimation,lastBubbleOpen=null,lastCtxAlertKey="",lastSettingsBubblePage="",copyFeedbackTimer=null,idleRestTimer=null;
+ let personality,talkState,talkLine,eggTimer,cueTimer=null,cueExitTimer=null,cueRevision=0,blinkTimer=null,blinkFrameTimer=null,autoHide,hideAnimation,lastBubbleOpen=null,lastCtxAlertKey="",lastSettingsBubblePage="",copyFeedbackTimer=null,idleRestTimer=null,lastHitRegionsKey="",staleReleaseTimer=0,lastActivatedAt=-Infinity;
  const staticSpriteCache=new Map();
  function captureStaticFirstFrame(srcUrl,cb){
   if(!srcUrl){cb("");return;}
@@ -340,6 +340,7 @@
   }else if(mascot.dataset.paused!=="true"&&!idleRestTimer){
    scheduleIdleRest(6000);
   }
+  syncHitRegions();
  }
  function message(title,body,detail="",ms=4500,meta=""){clearTimeout(timeout);temporary={title,body,detail,meta};closed=false;render();if(ms>0)timeout=setTimeout(()=>{temporary=null;render();},ms);}
  function select(delta){armBubble();clearTimeout(timeout);temporary=null;closed=false;const pages=getPages();if(!pages.includes(selected))selected="quota";selected=pages[(pages.indexOf(selected)+delta+pages.length)%pages.length];lastSettingsBubblePage=selected;api.save({bubblePage:selected});render();}
@@ -363,7 +364,41 @@
   talkLine=personality.say("idle");
   applyStickerCue(snapshot.dialogueReactions?.[talkLine],2700);
  }
+ function toRegion(el,kind="rect"){
+  if(!el||typeof el.getBoundingClientRect!=="function")return null;
+  if(typeof getComputedStyle==="function"){
+   const style=getComputedStyle(el);
+   if(style&&(style.display==="none"||style.visibility==="hidden"||style.pointerEvents==="none"))return null;
+  }
+  const r=el.getBoundingClientRect();
+  if(!r||r.width<=0||r.height<=0)return null;
+  return{kind,x:r.left,y:r.top,width:r.width,height:r.height};
+ }
+ function collectHitRegions(){
+  const regions=[];
+  const add=(el,kind="rect")=>{const reg=toRegion(el,kind);if(reg)regions.push(reg);};
+  add($("motion"),"rect");
+  add(document.querySelector?.(".widget-tools"),"rect");
+  const bubble=$("bubble");
+  if(bubble&&!bubble.hidden&&!bubble.inert&&bubble.dataset.open==="true")add(bubble,"ellipse");
+  return regions;
+ }
+ function syncHitRegions(force=false){
+  if(typeof api.hitRegions!=="function")return;
+  const regions=collectHitRegions();
+  const key=JSON.stringify(regions.map(r=>[r.kind,Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]));
+  if(!force&&key===lastHitRegionsKey)return;
+  lastHitRegionsKey=key;
+  api.hitRegions(regions);
+ }
+ function clearStaleRelease(){clearTimeout(staleReleaseTimer);staleReleaseTimer=0;}
+ function scheduleStaleRelease(delayMs=40){
+  if(staleReleaseTimer||!pointer)return;
+  staleReleaseTimer=setTimeout(()=>{staleReleaseTimer=0;if(pointer)release(true);},delayMs);
+ }
  function activate(){
+  clearStaleRelease();
+  lastActivatedAt=typeof performance!=="undefined"?performance.now():Date.now();
   effect(Math.random()<0.25?"♥":"✦",(Math.random()-0.5)*0.44);
   if(selected!=="talk"){showQuota();return;}
   if(temporary)return;
@@ -375,24 +410,41 @@
   if(moveRafId&&typeof cancelAnimationFrame==="function"){cancelAnimationFrame(moveRafId);moveRafId=0;}
   if(pendingMovePoint){const pt=pendingMovePoint;pendingMovePoint=null;api.pointer({action:"move",point:pt});}
  }
- motion.addEventListener("pointerdown",e=>{if(e.button!==0)return;stopCue(true);stopBlink();wakeIdleRest(0);const r=motion.getBoundingClientRect();const relY=r.height>0?(e.clientY-r.top)/r.height:1;pointer={id:e.pointerId,x:e.screenX,y:e.screenY,moved:false,earHit:relY<=0.36};motion.setPointerCapture(e.pointerId);animatePress(true);api.pointer({action:"down",point:{x:e.screenX,y:e.screenY}});play("press");});
- motion.addEventListener("pointermove",e=>{
-  if(pointer){
-   if(Math.hypot(e.screenX-pointer.x,e.screenY-pointer.y)>8)pointer.moved=true;
-   pendingMovePoint={x:e.screenX,y:e.screenY};
-   if(!moveRafId&&typeof requestAnimationFrame==="function"){
-    moveRafId=requestAnimationFrame(()=>{moveRafId=0;if(pointer&&pendingMovePoint){const pt=pendingMovePoint;pendingMovePoint=null;api.pointer({action:"move",point:pt});}});
-   }else if(typeof requestAnimationFrame!=="function"){flushPendingMove();}
-   return;
+ motion.addEventListener("pointerdown",e=>{if(e.button!==0)return;clearStaleRelease();stopCue(true);stopBlink();wakeIdleRest(0);const r=motion.getBoundingClientRect();const relY=r.height>0?(e.clientY-r.top)/r.height:1;pointer={id:e.pointerId,x:e.screenX,y:e.screenY,moved:false,earHit:relY<=0.36};try{motion.setPointerCapture?.(e.pointerId);}catch{}animatePress(true);api.pointer({action:"down",point:{x:e.screenX,y:e.screenY}});play("press");});
+ function handlePointerMove(e){
+  if(!pointer)return false;
+  if(e.pointerId!==undefined&&e.pointerId!==pointer.id)return false;
+  if(typeof e.buttons==="number"&&!(e.buttons&1)){
+   if(pointer.moved)release(true);
+   else scheduleStaleRelease(35);
+   return true;
   }
+  clearStaleRelease();
+  if(Math.hypot(e.screenX-pointer.x,e.screenY-pointer.y)>8)pointer.moved=true;
+  pendingMovePoint={x:e.screenX,y:e.screenY};
+  if(!moveRafId&&typeof requestAnimationFrame==="function"){
+   moveRafId=requestAnimationFrame(()=>{moveRafId=0;if(pointer&&pendingMovePoint){const pt=pendingMovePoint;pendingMovePoint=null;api.pointer({action:"move",point:pt});}});
+  }else if(typeof requestAnimationFrame!=="function"){flushPendingMove();}
+  return true;
+ }
+ motion.addEventListener("pointermove",e=>{
+  if(handlePointerMove(e))return;
   const now=Date.now();hoverCount=now-hoverTime<250?hoverCount+1:1;hoverTime=now;if(hoverCount>16&&now-petAt>12000){hoverCount=0;petAt=now;api.pointer("pet");}
  });
+ window.addEventListener("pointermove",e=>{if(pointer)handlePointerMove(e);},true);
  const EAR_LINES=["呀…！别突然捏本喵耳朵呀，怪痒的喵~ 😳","耳朵是灵感雷达开关！再摸就要收费啦 (10✦) ✨","嘿嘿…被你发现耳朵最敏感的秘密了，今天 Bug 一定退散！","呜喵~ 轻轻揉一下就好，我帮你盯着上面的代码呢 🐾","触发猫耳幸运暴击！下一行代码一定一遍过 🍀"];
- async function release(cancel=false){if(!pointer)return;flushPendingMove();const earHit=Boolean(pointer.earHit);pointer=null;const result=await api.pointer(cancel?"cancel":"up");animatePress(false);if(!result?.moved&&!cancel){if(earHit&&snapshot?.settings?.headpatVoice&&snapshot?.settings?.sound){play("headpat");}else{play("release");}if(earHit&&snapshot?.settings?.easterEggs!==false){const line=EAR_LINES[Math.floor(Math.random()*EAR_LINES.length)];mascot.dataset.expression="proud";clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;render();},3200);message("🐾 猫耳彩蛋",line,"",4200,"轻戳猫耳触发隐藏互动");return;}activate();reaction(false,true);return;}play("release");}
- motion.addEventListener("pointerup",()=>release());motion.addEventListener("pointercancel",()=>release(true));motion.addEventListener("lostpointercapture",()=>release(true));window.addEventListener("blur",()=>release(true));
+ async function release(cancel=false){clearStaleRelease();if(!pointer)return;flushPendingMove();const {earHit,id}=pointer;pointer=null;try{if(motion.hasPointerCapture?.(id))motion.releasePointerCapture?.(id);}catch{}const result=await api.pointer(cancel?"cancel":"up");animatePress(false);if(!result?.moved&&!cancel){if(earHit&&snapshot?.settings?.headpatVoice&&snapshot?.settings?.sound){play("headpat");}else{play("release");}if(earHit&&snapshot?.settings?.easterEggs!==false){const line=EAR_LINES[Math.floor(Math.random()*EAR_LINES.length)];mascot.dataset.expression="proud";clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;render();},3200);message("🐾 猫耳彩蛋",line,"",4200,"轻戳猫耳触发隐藏互动");return;}activate();reaction(false,true);return;}play("release");}
+ motion.addEventListener("pointerup",()=>release());window.addEventListener("pointerup",e=>{if(e.button===0&&pointer&&e.pointerId===pointer.id)release();},true);motion.addEventListener("pointercancel",()=>release(true));motion.addEventListener("lostpointercapture",()=>{if(!pointer)return;if(pointer.moved)release(true);else scheduleStaleRelease(80);});window.addEventListener("blur",()=>release(true));document.addEventListener?.("visibilitychange",()=>{if(document.hidden)release(true);});
  motion.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();activate();reaction(false,true);}});
- window.addEventListener("mousemove",e=>{const active=!!e.target.closest(".interactive");if(hit!==active){hit=active;api.hit(active);if(active)wakeIdleRest(0);else scheduleIdleRest(6000);}});
- window.addEventListener("mouseleave",()=>{hit=false;api.hit(false);scheduleIdleRest(6000);});
+ function updateHit(target,refresh=false){const active=!!target?.closest?.(".interactive");if(refresh||hit!==active){hit=active;api.hit(active);if(active)wakeIdleRest(0);else scheduleIdleRest(6000);}}
+ window.addEventListener("mousemove",e=>{const ptEl=typeof document.elementFromPoint==="function"&&Number.isFinite(e?.clientX)&&Number.isFinite(e?.clientY)?document.elementFromPoint(e.clientX,e.clientY):null;updateHit(ptEl||e?.target);});
+ api.onCursorHit?.(({x,y})=>{syncHitRegions();const ptEl=typeof document.elementFromPoint==="function"?document.elementFromPoint(x,y):null;updateHit(ptEl,true);});
+ api.onPointerReset?.(()=>release(true));
+ api.onSyncPointer?.(()=>{if(!pointer)api.pointer("cancel");});
+ if(typeof ResizeObserver==="function"){const ro=new ResizeObserver(()=>syncHitRegions());for(const el of [$("widget"),mascot,motion,$("bubble"),document.querySelector?.(".widget-tools")])if(el)ro.observe(el);}
+ window.addEventListener("resize",()=>syncHitRegions(true));
+ mascot.addEventListener?.("transitionend",()=>syncHitRegions());
+ if(!api.onCursorHit)window.addEventListener("mouseleave",()=>{hit=false;api.hit(false);scheduleIdleRest(6000);});
  api.subscribe(data=>{
   if(snapshot&&(!data.settings.sound||data.settings.soundSet!==snapshot.settings.soundSet||data.settings.volume!==snapshot.settings.volume))stopSound();
   snapshot=data;
@@ -415,7 +467,7 @@
   }
   render();
  });
- api.onPose?.(pose=>{if(!snapshot||!pose)return;snapshot.artShift=pose.artShift;snapshot.artShiftY=pose.artShiftY||0;snapshot.bubbleBelow=Boolean(pose.bubbleBelow);snapshot.dockSide=pose.dockSide;snapshot.facing=pose.facing;mascot.style.setProperty("--agy-shift",(pose.artShift||0)+"px");mascot.style.setProperty("--agy-shift-y",(pose.artShiftY||0)+"px");mascot.dataset.bubblePos=pose.bubbleBelow?"below":"above";mascot.dataset.dock=pose.dockSide||"";mascot.dataset.facing=pose.facing||"left";});
+ api.onPose?.(pose=>{if(!snapshot||!pose)return;snapshot.artShift=pose.artShift;snapshot.artShiftY=pose.artShiftY||0;snapshot.bubbleBelow=Boolean(pose.bubbleBelow);snapshot.dockSide=pose.dockSide;snapshot.facing=pose.facing;mascot.style.setProperty("--agy-shift",(pose.artShift||0)+"px");mascot.style.setProperty("--agy-shift-y",(pose.artShiftY||0)+"px");mascot.dataset.bubblePos=pose.bubbleBelow?"below":"above";mascot.dataset.dock=pose.dockSide||"";mascot.dataset.facing=pose.facing||"left";syncHitRegions();});
  api.onPreloadFrames?.(()=>{for(const img of document.images)img.decode?.().catch(()=>{});});
  api.onForceRepaint?.(()=>{mascot.style.transform="translateZ(0)";requestAnimationFrame(()=>{mascot.style.transform="";});});
  api.onStep(step=>{if(!closed&&snapshot?.settings.turnCostOn){message("模型步骤完成",format(step.tokens.total)+" tokens","输入 "+format(step.tokens.input)+" · 输出 "+format(step.tokens.output),snapshot.settings.turnCostDurationMs,"真实本机记录 · 非整轮计费");play("release");}});
@@ -447,6 +499,6 @@
   },4200+Math.round(Math.random()*4200));
  }
  api.onReaction(()=>reaction(true));const ambient=setInterval(()=>{runAmbient();reaction();},25000),countdown=setInterval(()=>{if(!closed&&selected==="quota")render();},30000),liveTick=setInterval(()=>{if(!closed&&!document.hidden&&snapshot?.settings?.bubbleOn)updateLiveActivityDom();},1000);
- snapshot=await api.get();personality=new window.StarPersonality(snapshot.dialogue,Math.random,Date.now,snapshot.dialogueReactions);lastSettingsBubblePage=snapshot.settings.bubblePage;selected=snapshot.settings.bubblePage;render();scheduleBlink();
- window.addEventListener("beforeunload",()=>{clearTimeout(timeout);clearTimeout(autoHide);clearTimeout(hideAnimation);clearTimeout(eggTimer);clearTimeout(cueTimer);clearTimeout(cueExitTimer);clearTimeout(blinkTimer);clearTimeout(blinkFrameTimer);clearTimeout(idleRestTimer);clearInterval(ambient);clearInterval(countdown);clearInterval(liveTick);stopSound();staticSpriteCache.clear();});
+ snapshot=await api.get();personality=new window.StarPersonality(snapshot.dialogue,Math.random,Date.now,snapshot.dialogueReactions);lastSettingsBubblePage=snapshot.settings.bubblePage;selected=snapshot.settings.bubblePage;render();syncHitRegions(true);scheduleBlink();
+ window.addEventListener("beforeunload",()=>{clearTimeout(timeout);clearTimeout(autoHide);clearTimeout(hideAnimation);clearTimeout(eggTimer);clearTimeout(cueTimer);clearTimeout(cueExitTimer);clearTimeout(blinkTimer);clearTimeout(blinkFrameTimer);clearTimeout(idleRestTimer);clearStaleRelease();clearInterval(ambient);clearInterval(countdown);clearInterval(liveTick);stopSound();staticSpriteCache.clear();});
 })();

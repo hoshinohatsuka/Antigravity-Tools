@@ -1,7 +1,9 @@
+// Ported in part from Monokumakuki/Antigravity-Star-Suite@90c27e9e (Antigravity-Cat-Widget/src/main/index.cjs) under MIT License.
 const { BrowserWindow, screen, ipcMain, globalShortcut, powerMonitor, clipboard } = require("electron");
 const path = require("node:path");
 const os = require("node:os");
 const fs = require("node:fs");
+const { spawn } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const { SettingsManager } = require("../domain/settings.cjs");
 const { UsageLedger } = require("../domain/ledger.cjs");
@@ -11,6 +13,7 @@ const { TranscriptAdapter } = require("../adapters/transcript-adapter.cjs");
 const { AudioManager } = require("../domain/audio-manager.cjs");
 const { HostQuotaAdapter } = require("../adapters/host-quota.cjs");
 const { ForegroundMonitor, hostPlacement, composerPlacement, characterPlacement, snapToEdges, clampRectToWorkArea, pickRoamDelayMs } = require("../domain/host-visibility.cjs");
+const { isPointInteractive, isPointNearBounds, createPassthroughGate, shouldRecoverStuckDrag } = require("../domain/hit-regions.cjs");
 const { computeShyDodgePosition } = require("../../../shared/pet-choreographer.cjs");
 const { ContextMonitor, buildHighFidelityCompactPrompt } = require("../../../shared/context-monitor.cjs");
 
@@ -98,11 +101,99 @@ function createCatWidgetService(options = {}) {
   let hoverInteractive = false;
   let cursorInsideBounds = false;
   let cursorProximityTimer = null;
+  let hitPollTimer = null;
+  let hitRegions = null;
+  let cursorWasInside = false;
+  let desktopTopmostWorker = null;
+  let desktopTopmostWindow = null;
+  const passthroughGate = createPassthroughGate();
   let appliedIgnoreKey = "";
   let activeWakeUntil = 0;
   let frameRateTimer = null;
   let appliedFrameRate = 0;
   let lastObservedSmState = "";
+
+  const setWidgetPassthrough = (targetWin, ignored, force = false, forward = true) => {
+    const ok = passthroughGate.apply(targetWin, ignored, force, forward);
+    if (ok && targetWin === win) appliedIgnoreKey = `${ignored ? 1 : 0}:${forward ? 1 : 0}`;
+    return ok;
+  };
+
+  const syncDesktopTopmost = () => {
+    if (headlessOverlay) return;
+    const wanted = !quitting && enabled && process.platform === "win32" && !settings.get("hostWindowOnly") && settings.get("alwaysOnTop") && win && !win.isDestroyed();
+    if (desktopTopmostWorker && (!wanted || desktopTopmostWindow !== win)) {
+      try { desktopTopmostWorker.kill(); } catch {}
+      desktopTopmostWorker = null;
+      desktopTopmostWindow = null;
+    }
+    if (!wanted || desktopTopmostWorker) return;
+    try {
+      const handle = win.getNativeWindowHandle().readBigUInt64LE().toString();
+      const child = spawn(path.join(__dirname, "../native/ForegroundHost.exe"), [String(process.pid), handle, "--desktop-topmost"], {
+        windowsHide: true,
+        stdio: ["pipe", "ignore", "ignore"],
+      });
+      desktopTopmostWorker = child;
+      desktopTopmostWindow = win;
+      const ended = () => {
+        if (desktopTopmostWorker === child) {
+          desktopTopmostWorker = null;
+          desktopTopmostWindow = null;
+        }
+      };
+      child.once("error", ended);
+      child.once("exit", ended);
+    } catch {}
+  };
+
+  const clearDragState = (notifyRenderer = false) => {
+    clearInterval(dragTimer);
+    dragTimer = null;
+    if (drag) {
+      drag = null;
+      sm.handlePointerUp();
+    }
+    if (notifyRenderer && win && !win.isDestroyed()) {
+      try { win.webContents.send("widget:pointer-reset"); } catch {}
+    }
+  };
+
+  const evaluateCursorHit = (targetWindow = win) => {
+    if (!targetWindow || targetWindow.isDestroyed() || targetWindow !== win || !targetWindow.isVisible()) return false;
+    const isLinux = process.platform === "linux";
+    const forwardClick = !isLinux && settings.get("lowGpuIdle") !== true;
+    if (settings.get("clickThrough")) {
+      setWidgetPassthrough(targetWindow, true, false, forwardClick);
+      return false;
+    }
+    if (drag) {
+      setWidgetPassthrough(targetWindow, false, false, false);
+      return true;
+    }
+    try {
+      const point = screen.getCursorScreenPoint();
+      const area = targetWindow.getContentBounds ? targetWindow.getContentBounds() : targetWindow.getBounds();
+      const x = point.x - area.x;
+      const y = point.y - area.y;
+      const inside = x >= 0 && y >= 0 && x < area.width && y < area.height;
+      const near = inside || isPointNearBounds(area, point, 96);
+      if (inside && !cursorWasInside) passthroughGate.clear(targetWindow);
+      if (inside && Array.isArray(hitRegions)) {
+        const regionInteractive = isPointInteractive(hitRegions, x, y);
+        setWidgetPassthrough(targetWindow, !regionInteractive, false, !isLinux);
+      } else if (!inside && Array.isArray(hitRegions)) {
+        setWidgetPassthrough(targetWindow, true, false, !isLinux);
+      }
+      if ((inside || cursorWasInside) && !targetWindow.webContents.isLoading()) {
+        targetWindow.webContents.send("widget:cursor-hit", { x, y });
+      }
+      cursorWasInside = inside;
+      return near;
+    } catch {
+      return false;
+    }
+  };
 
   const syncMouseIgnore = () => {
     if (!win || win.isDestroyed()) return;
@@ -117,7 +208,17 @@ function createCatWidgetService(options = {}) {
       ignore = true;
       forward = !lowGpuWin && !isLinux;
     } else if (!lowGpuWin) {
-      ignore = !hoverInteractive;
+      if (Array.isArray(hitRegions) && cursorWasInside) {
+        try {
+          const point = screen.getCursorScreenPoint();
+          const area = win.getContentBounds ? win.getContentBounds() : win.getBounds();
+          ignore = !isPointInteractive(hitRegions, point.x - area.x, point.y - area.y);
+        } catch {
+          ignore = !hoverInteractive;
+        }
+      } else {
+        ignore = !hoverInteractive;
+      }
       forward = isLinux ? false : ignore;
     } else if (!cursorInsideBounds) {
       hoverInteractive = false;
@@ -132,14 +233,7 @@ function createCatWidgetService(options = {}) {
     }
     const key = `${ignore ? 1 : 0}:${forward ? 1 : 0}`;
     if (key === appliedIgnoreKey) return;
-    appliedIgnoreKey = key;
-    try {
-      if (ignore) {
-        win.setIgnoreMouseEvents(true, forward ? { forward: true } : undefined);
-      } else {
-        win.setIgnoreMouseEvents(false);
-      }
-    } catch {}
+    setWidgetPassthrough(win, ignore, true, forward);
   };
 
   const ensureCursorProximityTimer = () => {
@@ -462,16 +556,42 @@ function createCatWidgetService(options = {}) {
         backgroundThrottling: false,
       },
     });
+    const pointerWindow = win;
+    let lastDragSyncAt = 0;
+    const scheduleCursorHit = () => {
+      clearTimeout(hitPollTimer);
+      if (quitting || !enabled || pointerWindow.isDestroyed() || pointerWindow !== win) return;
+      if (drag && !pointerWindow.webContents.isLoading() && shouldRecoverStuckDrag(drag, Date.now(), lastDragSyncAt, 250)) {
+        lastDragSyncAt = Date.now();
+        try { pointerWindow.webContents.send("widget:sync-pointer"); } catch {}
+      }
+      const near = settings.get("lowGpuIdle") === true ? false : evaluateCursorHit(pointerWindow);
+      const delay = drag ? 40 : (near && !settings.get("clickThrough") ? 4 : 16);
+      hitPollTimer = setTimeout(scheduleCursorHit, delay);
+      hitPollTimer.unref?.();
+    };
+    scheduleCursorHit();
+    pointerWindow.once("closed", () => clearTimeout(hitPollTimer));
+    pointerWindow.on("focus", () => { passthroughGate.clear(pointerWindow); evaluateCursorHit(pointerWindow); });
+    pointerWindow.on("blur", () => { passthroughGate.clear(pointerWindow); evaluateCursorHit(pointerWindow); });
     win.loadFile(path.join(__dirname, "../renderer/index.html"));
     win.once("ready-to-show", show);
     win.on("closed", () => {
       foreground.stop();
+      clearDragState(false);
+      hitRegions = null;
+      cursorWasInside = false;
+      passthroughGate.clear(pointerWindow);
       win = null;
+      syncDesktopTopmost();
       if (!quitting && enabled) setTimeout(show, 250);
     });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
     win.webContents.on("render-process-gone", () => {
+      clearDragState(false);
+      hitRegions = null;
+      cursorWasInside = false;
       if (!quitting && enabled && win && !win.isDestroyed()) win.destroy();
     });
     win.webContents.on("did-finish-load", () => {
@@ -479,8 +599,12 @@ function createCatWidgetService(options = {}) {
       healthyChecks = 0;
       lastVisualCheck = Date.now();
       appliedFrameRate = 0;
+      clearDragState(false);
+      hitRegions = null;
+      passthroughGate.clear(pointerWindow);
       appliedIgnoreKey = "";
       syncMouseIgnore();
+      evaluateCursorHit(pointerWindow);
       ensureCursorProximityTimer();
       syncFrameRate(1800);
       publish();
@@ -509,14 +633,22 @@ function createCatWidgetService(options = {}) {
       else win.showInactive();
     }
     syncVisibility();
+    syncDesktopTopmost();
+    passthroughGate.clear(win);
     appliedIgnoreKey = "";
     syncMouseIgnore();
+    evaluateCursorHit(win);
     ensureCursorProximityTimer();
   }
 
   function hideWindow() {
+    clearTimeout(hitPollTimer);
+    hitPollTimer = null;
     clearInterval(cursorProximityTimer);
     cursorProximityTimer = null;
+    clearDragState(false);
+    hitRegions = null;
+    cursorWasInside = false;
     appliedIgnoreKey = "";
     clearTimeout(roamTimer);
     roamTimer = null;
@@ -526,6 +658,7 @@ function createCatWidgetService(options = {}) {
       win = null;
       w.destroy();
     }
+    syncDesktopTopmost();
   }
 
   function performCalmRoam() {
@@ -601,8 +734,11 @@ function createCatWidgetService(options = {}) {
         win.setBounds({ ...pos, ...dim });
       }
       win.setAlwaysOnTop(!settings.get("hostWindowOnly") && settings.get("alwaysOnTop"));
+      syncDesktopTopmost();
+      passthroughGate.clear(win);
       appliedIgnoreKey = "";
       syncMouseIgnore();
+      evaluateCursorHit(win);
       ensureCursorProximityTimer();
       syncVisibility();
     }
@@ -779,14 +915,18 @@ function createCatWidgetService(options = {}) {
       if (action === "down") {
         syncFrameRate(4000);
         clearInterval(dragTimer);
+        passthroughGate.clear(win);
         appliedIgnoreKey = "";
-        win.setIgnoreMouseEvents(false);
+        setWidgetPassthrough(win, false, true, false);
         const start = point || screen.getCursorScreenPoint();
         const sz = displayScale || settings.get("scale");
         const curBounds = { ...win.getBounds(), ...bounds(sz) };
+        const now = Date.now();
         drag = {
           point: start,
           last: start,
+          downAt: now,
+          lastActivityAt: now,
           bounds: curBounds,
           visualX: curBounds.x + (curBounds.width - sz) / 2 + artShift,
           topY: curBounds.y + artShiftY,
@@ -794,11 +934,16 @@ function createCatWidgetService(options = {}) {
         };
         sm.handlePointerDown();
       } else if (action === "move" && point) {
+        if (drag) drag.lastActivityAt = Date.now();
         dragMove(point);
       } else if (action === "up" || action === "cancel") {
         clearInterval(dragTimer);
         dragTimer = null;
-        if (!drag) return { moved: false };
+        if (!drag) {
+          passthroughGate.clear(win);
+          evaluateCursorHit(win);
+          return { moved: false };
+        }
         dragMove();
         const moved = drag.moved;
         drag = null;
@@ -835,8 +980,10 @@ function createCatWidgetService(options = {}) {
           }
         }
         sm.handlePointerUp();
+        passthroughGate.clear(win);
         appliedIgnoreKey = "";
         syncMouseIgnore();
+        evaluateCursorHit(win);
         syncFrameRate(2200);
         return { moved };
       } else if (action === "pet") {
@@ -845,8 +992,25 @@ function createCatWidgetService(options = {}) {
       }
       return { moved: !!drag?.moved };
     },
+    hitRegions: (e, regions) => {
+      if (!trusted(e) || !win || !Array.isArray(regions)) return;
+      hitRegions = regions.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.width) && Number.isFinite(r.height)).slice(0, 16);
+      evaluateCursorHit(win);
+    },
     hit: (e, interactive) => {
       if (trusted(e) && win) {
+        if (interactive !== true && !drag && !settings.get("clickThrough") && Array.isArray(hitRegions)) {
+          try {
+            const point = screen.getCursorScreenPoint();
+            const area = win.getContentBounds ? win.getContentBounds() : win.getBounds();
+            if (isPointInteractive(hitRegions, point.x - area.x, point.y - area.y)) {
+              hoverInteractive = true;
+              cursorInsideBounds = true;
+              syncMouseIgnore();
+              return;
+            }
+          } catch {}
+        }
         hoverInteractive = interactive === true;
         if (hoverInteractive) cursorInsideBounds = true;
         syncFrameRate(hoverInteractive ? 2600 : 900);
@@ -907,6 +1071,7 @@ function createCatWidgetService(options = {}) {
     ipcMain.handle("widget:pointer", ipcHandlers.pointer);
     ipcMain.handle("widget:audio", ipcHandlers.audio);
     ipcMain.on("widget:hit", ipcHandlers.hit);
+    ipcMain.on("widget:hit-regions", ipcHandlers.hitRegions);
     ipcMain.on("widget:command", ipcHandlers.command);
 
     quotaAdapter.on("change", () => { syncQuotaState(); publish(); });
