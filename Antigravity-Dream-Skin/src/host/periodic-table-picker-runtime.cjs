@@ -130,6 +130,7 @@ function buildHostPeriodicTablePickerRuntimeSource() {
   const BACKDROP_ID = "agy-periodic-modal-backdrop";
   const MODAL_ID = "agy-periodic-modal";
   const TOAST_ID = "agy-periodic-toast";
+  const HINT_BTN_ID = "agy-pt-hint-btn";
   const LONG_PRESS_MS = 1200;
   const CHARGE_DELAY_MS = 180;
   const MOVE_TOLERANCE_PX = 16;
@@ -154,6 +155,8 @@ function buildHostPeriodicTablePickerRuntimeSource() {
   let pressState = null;
   let mouseButtonDown = false;
   let suppressClickUntil = 0;
+  let pickPollTimer = null;
+  let hintSyncTimer = null;
 
   function isLightMode() {
     const attr = String(document.documentElement?.getAttribute?.("data-agy-tools-theme") || "").toLowerCase();
@@ -172,6 +175,8 @@ function buildHostPeriodicTablePickerRuntimeSource() {
     }
     st.textContent = [
       "[data-agy-pt-charging='1']{outline:2px solid #4c8bf5!important;outline-offset:2px!important;box-shadow:0 0 0 4px rgba(76,139,245,0.24)!important;transition:box-shadow 180ms ease!important;}",
+      ".agy-pt-hint-btn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:4px;padding:0;border-radius:999px;border:1px solid rgba(128,128,128,0.28);background:rgba(128,128,128,0.12);color:inherit;font-size:12px;line-height:1;cursor:pointer;vertical-align:middle;flex-shrink:0;opacity:0.85;transition:transform 120ms ease,background-color 140ms ease,opacity 140ms ease;}",
+      ".agy-pt-hint-btn:hover{opacity:1;background:rgba(76,139,245,0.22);transform:scale(1.08);}",
       "#agy-periodic-modal-backdrop{position:fixed!important;inset:0!important;z-index:2147483640!important;display:flex!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important;align-items:center;justify-content:center;padding:16px;background:rgba(12,14,20,0.48);backdrop-filter:blur(6px);font-family:'Google Sans',-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei UI',sans-serif;}",
       "#agy-periodic-modal{width:min(916px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:#ffffff;color:#1f1f1f;border-radius:24px;padding:22px 26px 22px;box-shadow:0 24px 68px rgba(0,0,0,0.28);border:1px solid rgba(0,0,0,0.08);box-sizing:border-box;user-select:none;}",
       "#agy-periodic-modal-backdrop[data-theme='dark'] #agy-periodic-modal{background:#1e1f20;color:#e3e3e3;border-color:rgba(255,255,255,0.12);box-shadow:0 24px 70px rgba(0,0,0,0.62);}",
@@ -279,47 +284,74 @@ function buildHostPeriodicTablePickerRuntimeSource() {
     if (ctaEl) ctaEl.textContent = meta.cta;
   }
 
-  const DIRECT_TRIGGER_SELECTOR = '[data-testid="model-selector-trigger"], [data-testid*="model-selector"], [data-testid*="model-picker" i], #agy-mr-trigger, button[aria-label*="model" i], button[aria-label*="模型" i]';
+  const DIRECT_TRIGGER_SELECTOR = '[data-testid="model-selector-trigger"], [data-testid*="model-selector"], [data-testid*="model-picker" i], #agy-mr-trigger, button[aria-label*="model" i], button[aria-label*="模型" i], [role="combobox"][aria-label*="model" i], [role="combobox"][aria-label*="模型" i], [role="button"][aria-label*="model" i], [role="button"][aria-label*="模型" i]';
   const COMPOSER_TRIGGER_SELECTOR = '#antigravity\\\\.agentSidePanelInputBox, [data-testid="agent-input-box"], .surface-composer-card, .surface-composer, .composer-box';
-  const MODEL_TRIGGER_TEXT_RE = /\\b(Gemini|Claude|GPT|Sonnet|Opus|Flash|Pro|Neon|Carbon|Hydrogen|Argon|Orchestrator|Auto|o[134])\\b|模型/i;
+  const EXPLICIT_MODEL_TEXT_RE = /\\b(Gemini|Claude|GPT|Sonnet|Opus|Haiku|Flash|Pro|Ultra|Lite|Nano|Banana|Neon|Carbon|Hydrogen|Argon|Krypton|Helium|Xenon|Orchestrator|o[134])\\b|闪电冲刺|总管编排喵|军师规划大猫|模型|モデル|모델/i;
+  const MODEL_TRIGGER_TEXT_RE = /\\b(Gemini|Claude|GPT|Sonnet|Opus|Haiku|Flash|Pro|Ultra|Lite|Nano|Banana|Neon|Carbon|Hydrogen|Argon|Krypton|Helium|Xenon|Orchestrator|Fast|Thinking|Planning|Deep|Auto|o[134])\\b|闪电冲刺|总管编排喵|军师规划大猫|模型|モデル|모델|自动|自動|자동|极速|極速|高速|빠름/i;
+
+  function resolveEventElement(ev) {
+    let raw = null;
+    try {
+      if (ev && typeof ev.composedPath === "function") {
+        const path = ev.composedPath();
+        if (Array.isArray(path) && path.length > 0) raw = path[0];
+      }
+    } catch {}
+    if (!raw) raw = ev?.target || null;
+    if (!raw) return null;
+    if (typeof raw.closest === "function") return raw;
+    return raw.parentElement || null;
+  }
+
+  function isUiOwnedElement(el) {
+    return Boolean(el && (el.id === HINT_BTN_ID || el.closest?.("#" + BACKDROP_ID) || el.closest?.("[data-agy-tools-ui]")));
+  }
 
   function findNativeModelTrigger() {
-    const direct = document.querySelector?.(DIRECT_TRIGGER_SELECTOR);
-    if (direct) return direct;
-    const comp = document.querySelector?.(COMPOSER_TRIGGER_SELECTOR);
-    const btns = comp?.querySelectorAll?.("button, [role='button']") || [];
-    for (const b of btns) {
-      const txt = String(b.textContent || b.getAttribute?.("aria-label") || "");
-      if (MODEL_TRIGGER_TEXT_RE.test(txt)) {
-        return b;
+    const directList = document.querySelectorAll?.(DIRECT_TRIGGER_SELECTOR) || [];
+    for (const d of directList) {
+      if (!isUiOwnedElement(d)) return d;
+    }
+    const comps = document.querySelectorAll?.(COMPOSER_TRIGGER_SELECTOR) || [];
+    let composerFallback = null;
+    for (const comp of comps) {
+      const btns = comp?.querySelectorAll?.("button, [role='button'], [role='combobox']") || [];
+      for (const b of btns) {
+        if (isUiOwnedElement(b)) continue;
+        const txt = String(b.textContent || b.getAttribute?.("aria-label") || "");
+        if (EXPLICIT_MODEL_TEXT_RE.test(txt)) return b;
+        if (!composerFallback && MODEL_TRIGGER_TEXT_RE.test(txt)) composerFallback = b;
       }
     }
+    if (composerFallback) return composerFallback;
     const vh = Number(window.innerHeight || 720);
     const allBtns = document.querySelectorAll?.("button, [role='button'], [role='combobox']") || [];
+    let genericFallback = null;
     for (const b of allBtns) {
-      if (b.closest?.("#" + BACKDROP_ID)) continue;
+      if (isUiOwnedElement(b)) continue;
       const txt = String(b.textContent || b.getAttribute?.("aria-label") || "");
       if (!MODEL_TRIGGER_TEXT_RE.test(txt)) continue;
       const r = b.getBoundingClientRect?.();
-      if (r && r.width > 0 && r.height > 0 && r.width <= 380 && r.height <= 64 && r.top >= vh * 0.45) {
-        return b;
-      }
+      if (!r || r.width <= 0 || r.height <= 0 || r.width > 380 || r.height > 64) continue;
+      if (EXPLICIT_MODEL_TEXT_RE.test(txt) || b.getAttribute?.("role") === "combobox") return b;
+      if (!genericFallback && r.top >= vh * 0.45) genericFallback = b;
     }
-    return null;
+    return genericFallback;
   }
 
   function isTargetInsideModelTrigger(target) {
-    if (!target || typeof target.closest !== "function") return null;
-    if (target.closest("#" + BACKDROP_ID)) return null;
-    const direct = target.closest(DIRECT_TRIGGER_SELECTOR);
-    if (direct) return direct;
-    const btn = target.closest("button, [role='button'], [role='combobox']");
-    if (!btn) return null;
+    const el = target && typeof target.closest === "function" ? target : (target?.parentElement || null);
+    if (!el || typeof el.closest !== "function") return null;
+    if (isUiOwnedElement(el)) return null;
+    const direct = el.closest(DIRECT_TRIGGER_SELECTOR);
+    if (direct && !isUiOwnedElement(direct)) return direct;
+    const btn = el.closest("button, [role='button'], [role='combobox']");
+    if (!btn || isUiOwnedElement(btn)) return null;
     const txt = String(btn.textContent || btn.getAttribute?.("aria-label") || "");
     if (!MODEL_TRIGGER_TEXT_RE.test(txt)) return null;
     const inComp = btn.closest(COMPOSER_TRIGGER_SELECTOR);
     if (inComp) return btn;
-    if (btn.getAttribute?.("role") === "combobox") return btn;
+    if (btn.getAttribute?.("role") === "combobox" || EXPLICIT_MODEL_TEXT_RE.test(txt)) return btn;
     const vh = Number(window.innerHeight || 720);
     const r = btn.getBoundingClientRect?.();
     if (r && r.width > 0 && r.height > 0 && r.width <= 380 && r.height <= 64 && r.top >= vh * 0.45) {
@@ -359,15 +391,22 @@ function buildHostPeriodicTablePickerRuntimeSource() {
       chosen.click?.();
       return true;
     };
-    if (!pickMenuRow() && trigger && typeof trigger.click === "function") {
+    clearTimeout(pickPollTimer);
+    pickPollTimer = null;
+    if (!pickMenuRow() && trigger) {
       suppressClickUntil = 0;
-      trigger.click();
-      setTimeout(() => {
-        if (!pickMenuRow()) {
-          showToast("✦ 已选 " + displayLabel + " (" + el.z + " " + el.sym + ")");
-        } else {
-          showToast("✦ 已切换至 " + (matchedLabel || displayLabel));
+      try {
+        if (typeof PointerEvent === "function") {
+          trigger.dispatchEvent?.(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerType: "mouse", isPrimary: true }));
         }
+      } catch {}
+      try {
+        if (typeof MouseEvent === "function") {
+          trigger.dispatchEvent?.(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+        }
+      } catch {}
+      const finishSwitch = (picked) => {
+        showToast(picked ? "✦ 已切换至 " + (matchedLabel || displayLabel) : "✦ 已选 " + displayLabel + " (" + el.z + " " + el.sym + ")");
         emitHost({
           type: "periodic-model-switched",
           z: el.z,
@@ -375,7 +414,31 @@ function buildHostPeriodicTablePickerRuntimeSource() {
           name: displayLabel,
           matchedLabel,
         });
-      }, 60);
+      };
+      if (pickMenuRow()) {
+        finishSwitch(true);
+        return;
+      }
+      if (trigger.getAttribute?.("aria-expanded") !== "true" && typeof trigger.click === "function") {
+        trigger.click();
+      }
+      let attempts = 0;
+      const pollMenu = () => {
+        if (stopped) return;
+        attempts += 1;
+        if (pickMenuRow()) {
+          pickPollTimer = null;
+          finishSwitch(true);
+          return;
+        }
+        if (attempts >= 10) {
+          pickPollTimer = null;
+          finishSwitch(false);
+          return;
+        }
+        pickPollTimer = setTimeout(pollMenu, 40);
+      };
+      pickPollTimer = setTimeout(pollMenu, 40);
       return;
     }
     emitHost({
@@ -527,9 +590,53 @@ function buildHostPeriodicTablePickerRuntimeSource() {
     try {
       const openMenu = document.querySelector?.('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [data-base-ui-portal]');
       if (openMenu && typeof KeyboardEvent === "function") {
-        document.dispatchEvent?.(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+        const target = document.activeElement && typeof document.activeElement.dispatchEvent === "function" ? document.activeElement : document;
+        target.dispatchEvent?.(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
       }
     } catch {}
+  }
+
+  function removeHintButton() {
+    try { document.getElementById(HINT_BTN_ID)?.remove?.(); } catch {}
+  }
+
+  function syncHintButton() {
+    if (stopped || !cfg.enabled) {
+      removeHintButton();
+      return;
+    }
+    const trigger = findNativeModelTrigger();
+    const parent = trigger ? (trigger.parentNode || trigger.parentElement) : null;
+    if (!trigger || !parent) {
+      removeHintButton();
+      return;
+    }
+    let btn = document.getElementById(HINT_BTN_ID);
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = HINT_BTN_ID;
+      btn.setAttribute("data-agy-pt-hint", "1");
+      btn.setAttribute("data-agy-tools-ui", "1");
+      btn.className = "agy-pt-hint-btn";
+      btn.title = "元素周期表模型选择器 (Ctrl+Alt+M)";
+      btn.setAttribute("aria-label", "元素周期表模型选择器");
+      btn.textContent = "🧪";
+      btn.addEventListener?.("click", (ev) => {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        if (modalOpen) closeModal();
+        else openModal(6);
+      });
+    }
+    const curParent = btn.parentNode || btn.parentElement;
+    if (curParent !== parent) {
+      if (typeof trigger.after === "function") {
+        trigger.after(btn);
+      } else if (typeof parent.insertBefore === "function") {
+        parent.insertBefore(btn, trigger.nextSibling || null);
+      }
+    }
   }
 
   function beginPressOnTrigger(trigger, ev) {
@@ -563,7 +670,7 @@ function buildHostPeriodicTablePickerRuntimeSource() {
   function onPointerDown(ev) {
     if (stopped || !cfg.enabled) return;
     if (ev && ev.button !== undefined && ev.button !== 0) return;
-    const trigger = isTargetInsideModelTrigger(ev?.target);
+    const trigger = isTargetInsideModelTrigger(resolveEventElement(ev));
     if (!trigger) return;
     mouseButtonDown = true;
     beginPressOnTrigger(trigger, ev);
@@ -572,7 +679,7 @@ function buildHostPeriodicTablePickerRuntimeSource() {
   function onMouseDown(ev) {
     if (stopped || !cfg.enabled) return;
     if (ev && ev.button !== undefined && ev.button !== 0) return;
-    const trigger = isTargetInsideModelTrigger(ev?.target);
+    const trigger = isTargetInsideModelTrigger(resolveEventElement(ev));
     if (!trigger) return;
     mouseButtonDown = true;
     if (!pressState) {
@@ -582,11 +689,20 @@ function buildHostPeriodicTablePickerRuntimeSource() {
 
   function onPointerMove(ev) {
     if (!pressState) return;
+    if (pressState.sawPointerCancel && typeof ev?.buttons === "number" && (ev.buttons & 1) === 0) {
+      mouseButtonDown = false;
+      clearPressState();
+      return;
+    }
     const dx = Number(ev?.clientX || 0) - pressState.startX;
     const dy = Number(ev?.clientY || 0) - pressState.startY;
     if (Math.hypot(dx, dy) > MOVE_TOLERANCE_PX) {
       clearPressState();
     }
+  }
+
+  function onMouseMove(ev) {
+    onPointerMove(ev);
   }
 
   function onPointerEnd() {
@@ -599,6 +715,7 @@ function buildHostPeriodicTablePickerRuntimeSource() {
   function onPointerCancel(ev) {
     // Radix/BaseUI dropdown opening can emit synthetic pointercancel while physical left button remains held.
     if (pressState && !pressState.triggered && (mouseButtonDown || ((Number(ev?.buttons || 0) & 1) === 1))) {
+      pressState.sawPointerCancel = true;
       return;
     }
     mouseButtonDown = false;
@@ -614,7 +731,7 @@ function buildHostPeriodicTablePickerRuntimeSource() {
 
   function onCaptureClick(ev) {
     if (!suppressClickUntil) return;
-    if (Date.now() <= suppressClickUntil && isTargetInsideModelTrigger(ev?.target)) {
+    if (Date.now() <= suppressClickUntil && isTargetInsideModelTrigger(resolveEventElement(ev))) {
       suppressClickUntil = 0;
       ev.preventDefault?.();
       ev.stopPropagation?.();
@@ -630,7 +747,10 @@ function buildHostPeriodicTablePickerRuntimeSource() {
       closeModal();
       return;
     }
-    if (cfg.enabled && ev?.altKey && ev?.shiftKey && !ev?.ctrlKey && !ev?.metaKey && String(ev?.key || "").toLowerCase() === "m") {
+    const keyM = ev?.code === "KeyM" || String(ev?.key || "").toLowerCase() === "m";
+    const ctrlAltM = Boolean(ev?.ctrlKey && ev?.altKey && !ev?.metaKey && !ev?.shiftKey);
+    const altShiftM = Boolean(ev?.altKey && ev?.shiftKey && !ev?.ctrlKey && !ev?.metaKey);
+    if (cfg.enabled && keyM && (ctrlAltM || altShiftM)) {
       ev.preventDefault?.();
       if (modalOpen) closeModal();
       else openModal(6);
@@ -640,6 +760,7 @@ function buildHostPeriodicTablePickerRuntimeSource() {
   document.addEventListener?.("pointerdown", onPointerDown, true);
   document.addEventListener?.("mousedown", onMouseDown, true);
   document.addEventListener?.("pointermove", onPointerMove, true);
+  document.addEventListener?.("mousemove", onMouseMove, true);
   document.addEventListener?.("pointerup", onPointerEnd, true);
   document.addEventListener?.("mouseup", onPointerEnd, true);
   document.addEventListener?.("pointercancel", onPointerCancel, true);
@@ -661,6 +782,7 @@ function buildHostPeriodicTablePickerRuntimeSource() {
       cfg = { ...cfg, ...nextCfg };
     }
     ensureStyle();
+    syncHintButton();
     if (!cfg.enabled && modalOpen && !previewActive) closeModal();
     const bd = document.getElementById(BACKDROP_ID);
     if (bd) bd.setAttribute("data-theme", isLightMode() ? "light" : "dark");
@@ -673,6 +795,7 @@ function buildHostPeriodicTablePickerRuntimeSource() {
       enabled: Boolean(cfg.enabled),
       open: modalOpen && Boolean(document.getElementById(BACKDROP_ID)),
       preview: Boolean(modalOpen && previewActive),
+      hintMounted: Boolean(document.getElementById(HINT_BTN_ID)),
       selectedZ,
       elementCount: ELEMENTS.length,
     };
@@ -683,10 +806,16 @@ function buildHostPeriodicTablePickerRuntimeSource() {
     mouseButtonDown = false;
     clearPressState();
     clearTimeout(toastTimer);
+    clearTimeout(pickPollTimer);
+    pickPollTimer = null;
+    clearInterval(hintSyncTimer);
+    hintSyncTimer = null;
     closeModal();
+    removeHintButton();
     document.removeEventListener?.("pointerdown", onPointerDown, true);
     document.removeEventListener?.("mousedown", onMouseDown, true);
     document.removeEventListener?.("pointermove", onPointerMove, true);
+    document.removeEventListener?.("mousemove", onMouseMove, true);
     document.removeEventListener?.("pointerup", onPointerEnd, true);
     document.removeEventListener?.("mouseup", onPointerEnd, true);
     document.removeEventListener?.("pointercancel", onPointerCancel, true);
@@ -701,6 +830,9 @@ function buildHostPeriodicTablePickerRuntimeSource() {
   }
 
   ensureStyle();
+  syncHintButton();
+  hintSyncTimer = setInterval(syncHintButton, 1500);
+  hintSyncTimer?.unref?.();
   const api = {
     owner: cfg.owner,
     status,

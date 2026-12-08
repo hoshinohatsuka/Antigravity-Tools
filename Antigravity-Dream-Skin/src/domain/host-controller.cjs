@@ -514,7 +514,7 @@ class HostController {
         if (current.lp) {
           await this.client.evaluate(`(window.__agyLinuxPetsV1?.owner===${JSON.stringify(this.owner)}?window.__agyLinuxPetsV1.destroy():null)`);
         }
-        await this.destroyHostEpoch3Runtimes();
+        await this.destroyHostEpoch3Runtimes({ preserveOpenPeriodic: true });
         this.signature = null;
         this.companionSignature = null;
         this.epoch3Signature = null;
@@ -758,12 +758,13 @@ class HostController {
     }
   }
 
-  async destroyHostEpoch3Runtimes() {
+  async destroyHostEpoch3Runtimes({ preserveOpenPeriodic = false } = {}) {
     if (!this.client || this.client.closed) return;
     try {
       const own = JSON.stringify(this.owner);
+      const keepPt = preserveOpenPeriodic ? "true" : "false";
       await this.client.evaluate(
-        `(["__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own})x.destroy?.();}))`
+        `(["__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1"].forEach((k)=>{const x=window[k];if(!x||x.owner!==${own})return;if(${keepPt}&&k==="__agyPeriodicTableV1"&&x.status?.()?.open)return;x.destroy?.();}))`
       );
     } catch {}
   }
@@ -771,7 +772,7 @@ class HostController {
   async syncHostEpoch3Runtimes(current, settings, wantsEpoch3, prebuiltCfg = null) {
     if (!this.client || this.client.closed) return null;
     if (!wantsEpoch3) {
-      await this.destroyHostEpoch3Runtimes();
+      await this.destroyHostEpoch3Runtimes({ preserveOpenPeriodic: true });
       this.epoch3Signature = null;
       this.lastPwCtxSig = null;
       return { active: false };
@@ -930,7 +931,9 @@ class HostController {
     } else if (e3.pw) {
       scripts.push(`(window.__agyProWorkbenchV1?.owner===${own}?window.__agyProWorkbenchV1.destroy():null)`);
     }
-    if (wantPt) {
+    if (wantPt && e3.pt && e3.ptOpen) {
+      scripts.push(`(window.__agyPeriodicTableV1?.owner===${own}?window.__agyPeriodicTableV1.update({enabled:true}):null)`);
+    } else if (wantPt) {
       scripts.push(buildHostPeriodicTablePickerBootstrapScript({
         owner: this.owner,
         enabled: true,
@@ -1161,6 +1164,9 @@ class HostController {
         await this.client.evaluate(`window.__agyPeriodicTableV1?.close?.()`);
         const st = await this.client.evaluate(`window.__agyPeriodicTableV1?.status?.() || null`);
         return { ok: true, status: st };
+      }
+      if (typeof this.client.send === "function") {
+        try { await this.client.send("Page.bringToFront", {}); } catch {}
       }
       await this.client.evaluate(`window.__agyPeriodicTableV1?.open?.(6, { preview: true })`);
       const st = await this.client.evaluate(`window.__agyPeriodicTableV1?.status?.() || null`);

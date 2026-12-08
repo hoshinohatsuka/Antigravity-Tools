@@ -1819,9 +1819,14 @@
   }
   if ($('preset-quick-periodic-toggle')) {
     $('preset-quick-periodic-toggle').onchange = async (e) => {
-      const next = await api.saveSkin({ periodicTableModelPickerEnabled: e.target.checked });
+      const wanted = Boolean(e.target.checked);
+      const next = await api.saveSkin({ periodicTableModelPickerEnabled: wanted });
       if (next) applyState(next);
-      toast(e.target.checked ? '已开启 Gemini「元素周期表」长按模型选择器' : '已关闭元素周期表模型选择器');
+      if (Boolean(next?.skin?.periodicTableModelPickerEnabled) !== wanted) {
+        toast('保存元素周期表开关失败，请重试', 'err');
+        return;
+      }
+      toast(wanted ? '已开启 Gemini「元素周期表」选择器（长按 1.2s / Ctrl+Alt+M / 🧪）' : '已关闭元素周期表模型选择器');
     };
   }
   if ($('preset-open-enhance-btn')) {
@@ -2289,8 +2294,14 @@
   }
   if ($('enhance-periodic-model-picker')) {
     $('enhance-periodic-model-picker').onchange = async (e) => {
-      applyState(await api.saveSkin({ periodicTableModelPickerEnabled: e.target.checked }));
-      toast(e.target.checked ? '已开启「元素周期表」长按模型选择器（长按模型钮 1.2s）' : '已关闭元素周期表模型选择器');
+      const wanted = Boolean(e.target.checked);
+      const next = await api.saveSkin({ periodicTableModelPickerEnabled: wanted });
+      if (next) applyState(next);
+      if (Boolean(next?.skin?.periodicTableModelPickerEnabled) !== wanted) {
+        toast('保存元素周期表开关失败，请重试', 'err');
+        return;
+      }
+      toast(wanted ? '已开启「元素周期表」选择器（长按 1.2s / Ctrl+Alt+M / 🧪）' : '已关闭元素周期表模型选择器');
     };
   }
   async function openPeriodicPreview() {

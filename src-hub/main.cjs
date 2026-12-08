@@ -1398,34 +1398,11 @@ if (!app.requestSingleInstanceLock()) {
 
   ipcMain.handle('tools:skin-save', async (e, partial) => {
     if (!trustedHub(e)) return null;
-    const allowedKeys = [
-      'enabled', 'wallpaperEnabled', 'outputMode', 'fit', 'scrim', 'opacity',
-      'positionX', 'positionY', 'zoom', 'customWallpapers', 'activeWallpaper',
-      'includeBuiltinInRotation', 'rotationEnabled', 'rotationIntervalMinutes',
-      'rotationOrder', 'carouselVideoAdvance', 'videoMuted', 'videoVolume',
-      'videoPauseWhenHidden', 'wallpaperAtmosphere', 'uiColorCustomEnabled', 'uiPreset', 'uiPalettes',
-      'greetingsEnabled', 'greetingsOrder', 'greetingsList', 'welcomeCardsEnabled',
-      'fontEnabled', 'fontPreset', 'fontCustomFile', 'fontCustomName',
-      'fontScale', 'fontApplyToCode',
-      'translationEnabled', 'translationLang', 'translationTranslateAttrs', 'translationCustomGlossary',
-      'activeCssThemes', 'activeWorkspacePreset', 'widgetSlots', 'activeThemePackId',
-      'performanceGuardEnabled', 'catppuccinAccentEnabled', 'catppuccinFlavor', 'catppuccinAccent',
-      'willowColorEnabled', 'willowWorkspaceColor', 'willowHomeGlowEnabled', 'willowStreamRevealEnabled',
-      'willowMaxWidthEnabled', 'willowMaxWidthPx', 'willowTopAccentLine',
-      'willowSlimScrollbar', 'timelineRailEnabled', 'composerQuickBtnEnabled',
-      'composerDragEnabled', 'composerOffsetY',
-      'hiveRoleMode', 'hiveCharacterSkin', 'hiveCustomSkinDir', 'hiveDockSide',
-      'hiveDockLocked', 'hiveDockPosition', 'hiveVoiceVolume', 'hiveVoiceMuted',
-      'hiveSfxMuted', 'hiveEasterEggsEnabled', 'hiveUnlockedEggs', 'hiveAutoAvoidCatOverlap',
-      'hivePrivacyMode', 'hiveLightCrystalMode', 'hiveStartupEnabled', 'hiveStartupAudioEnabled',
-      'hiveHomeEmblemEnabled', 'hiveNightLampEnabled', 'hiveCodeFoldEnabled', 'willowShortModelPillEnabled',
-      'hiveStartupStyle', 'hiveStartupVideoPath',
-      'forkChatEnabled', 'forkChatWorktreeDefault', 'enhancedCompactEnabled',
-      'proStatuslineEnabled', 'commandPaletteEnabled', 'gitCheckpointAutoEnabled',
-      'hiveMemeEnabled', 'horizonOrbEnabled', 'horizonOrbPalette',
-      'horizonOrbAudioEnabled', 'horizonOrbByokEnabled', 'horizonOrbByokVoice',
-    ];
-    const clean = Object.fromEntries(Object.entries(partial || {}).filter(([k]) => allowedKeys.includes(k)));
+    const { filterSkinSavePatch } = require('./domains/skin-allowed-keys.cjs');
+    const clean = filterSkinSavePatch(partial, [
+      'performanceGuardEnabled', 'catppuccinAccentEnabled', 'catppuccinFlavor', 'catppuccinAccent', 'willowColorEnabled', 'willowWorkspaceColor', 'willowHomeGlowEnabled', 'willowStreamRevealEnabled',
+      'forkChatEnabled', 'forkChatWorktreeDefault', 'enhancedCompactEnabled', 'hiveMemeEnabled', 'horizonOrbEnabled', 'horizonOrbPalette', 'horizonOrbAudioEnabled', 'horizonOrbByokEnabled', 'horizonOrbByokVoice',
+    ]);
     if ('hiveCustomSkinDir' in clean && clean.hiveCustomSkinDir) {
       const check = validateCustomSkinDir(clean.hiveCustomSkinDir);
       clean.hiveCustomSkinDir = check.ok ? check.path : '';

@@ -26,6 +26,8 @@ const {
 const { characterPlacement, snapToEdges } = require("../Antigravity-Cat-Widget/src/domain/host-visibility.cjs");
 const { SettingsManager } = require("../Antigravity-Cat-Widget/src/domain/settings.cjs");
 const { captureHostProfile, mergeRestoredProfile } = require("../src-hub/migration.cjs");
+const { filterSkinSavePatch } = require("../src-hub/domains/skin-allowed-keys.cjs");
+const { HostController } = require("../Antigravity-Dream-Skin/src/domain/host-controller.cjs");
 
 function createV072Dom() {
   class MClassList {
@@ -699,6 +701,7 @@ test("V072-6: v0.7.2 redlines hold across new/modified files (zero forbidden API
     "src-hub/preload.cjs",
     "src-hub/main.cjs",
     "src-hub/migration.cjs",
+    "src-hub/domains/skin-allowed-keys.cjs",
     "test/v072-fixes-and-periodic-table.test.cjs",
   ]) {
     const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
@@ -711,4 +714,144 @@ test("V072-6: v0.7.2 redlines hold across new/modified files (zero forbidden API
   const preloadSrc = fs.readFileSync(path.join(ROOT, "src-hub", "preload.cjs"), "utf8");
   const reqs = [...preloadSrc.matchAll(/require\(['"]([^'"]+)['"]\)/g)].map((m) => m[1]);
   assert.deepEqual(reqs, ["electron"]);
+});
+
+test("V072-7: periodic table allowlist, open-preview preservation, Windows triggers, Radix pointerdown & hint pill", async () => {
+  const filtered = filterSkinSavePatch({
+    periodicTableModelPickerEnabled: true,
+    wallpaperId: "wp-1",
+    hostScanMode: "deep",
+    protectEditor: true,
+    protectTerminal: true,
+    filePreviewEnabled: true,
+    replyStickersEnabled: false,
+    __unknownMaliciousKey: 123,
+  });
+  assert.deepEqual(filtered, {
+    periodicTableModelPickerEnabled: true,
+    wallpaperId: "wp-1",
+    hostScanMode: "deep",
+    protectEditor: true,
+    protectTerminal: true,
+    filePreviewEnabled: true,
+    replyStickersEnabled: false,
+  });
+
+  // HostController preserves open periodic preview and calls Page.bringToFront
+  const evalCalls = [];
+  const sendCalls = [];
+  const fakeCtrl = {
+    owner: "test-owner",
+    settings: { periodicTableModelPickerEnabled: true },
+    client: {
+      closed: false,
+      async evaluate(expr) { evalCalls.push(expr); return null; },
+      async send(method, params) { sendCalls.push({ method, params }); return {}; },
+    },
+  };
+  await HostController.prototype.destroyHostEpoch3Runtimes.call(fakeCtrl, { preserveOpenPeriodic: true });
+  assert.ok(evalCalls.some((e) => e.includes('x.status?.()?.open')), "destroyHostEpoch3Runtimes respects preserveOpenPeriodic");
+
+  evalCalls.length = 0;
+  await HostController.prototype.syncHostEpoch3Runtimes.call(
+    fakeCtrl,
+    { epoch3: { pt: true, ptOpen: true } },
+    { periodicTableModelPickerEnabled: true },
+    true,
+    { periodicTableModelPickerEnabled: true }
+  );
+  assert.ok(evalCalls.some((e) => e.includes(".update({enabled:true})")), "updates open periodic table without destroying");
+  assert.equal(evalCalls.some((e) => e.includes("installPeriodicTablePicker")), false);
+
+  evalCalls.length = 0;
+  fakeCtrl.client.evaluate = async (expr) => {
+    evalCalls.push(expr);
+    if (expr.includes("Boolean(window.__agyPeriodicTableV1)")) return true;
+    if (expr.includes("status?.()")) return { open: true, installed: true };
+    return null;
+  };
+  const prevRes = await HostController.prototype.openHostPeriodicTablePicker.call(fakeCtrl, true);
+  assert.equal(prevRes.ok, true);
+  assert.ok(sendCalls.some((c) => c.method === "Page.bringToFront"));
+
+  // Runtime triggers: Auto vs explicit, elevated composer, Text-node unwrap, Ctrl+Alt+M, hint pill, pointercancel + mousemove abort, Radix pointerdown + poll
+  const { doc, MEl } = createV072Dom();
+  const comp = new MEl("div");
+  comp.setAttribute("data-testid", "agent-input-box");
+  comp.setRect({ left: 100, top: 120, width: 600, height: 140 }); // elevated above 0.45 * vh
+  const autoBtn = new MEl("button", "Auto");
+  autoBtn.setRect({ left: 110, top: 140, width: 70, height: 28 });
+  const kBtn = new MEl("button", "Krypton 极速 / Haiku / 闪电冲刺");
+  kBtn.setRect({ left: 190, top: 140, width: 140, height: 28 });
+  const textSpan = { nodeType: 3, parentElement: kBtn };
+  let pointerDownSeen = 0;
+  let expanded = false;
+  kBtn.addEventListener("pointerdown", () => {
+    pointerDownSeen += 1;
+    expanded = true;
+    kBtn.setAttribute("aria-expanded", "true");
+    setTimeout(() => {
+      if (!doc.getElementById("lazy-krypton-row")) {
+        const lazyRow = new MEl("div", "Gemini 2.5 Flash");
+        lazyRow.id = "lazy-krypton-row";
+        lazyRow.setAttribute("role", "menuitem");
+        lazyRow._clicked = 0;
+        lazyRow.click = () => { lazyRow._clicked += 1; };
+        doc.body.append(lazyRow);
+      }
+    }, 30);
+  });
+  comp.append(autoBtn, kBtn);
+  doc.body.append(comp);
+
+  const sent = [];
+  const win = makeHostWin(doc, sent);
+  win.PointerEvent = class PointerEvent { constructor(t, o) { this.type = t; Object.assign(this, o); } };
+  win.MouseEvent = class MouseEvent { constructor(t, o) { this.type = t; Object.assign(this, o); } };
+  const ctx = vm.createContext(win);
+  const st = vm.runInNewContext(buildHostPeriodicTablePickerBootstrapScript({
+    owner: "v072-pt-hardened",
+    enabled: true,
+  }), ctx);
+  assert.equal(st.installed, true);
+  assert.equal(st.hintMounted, true);
+  const hintBtn = doc.getElementById("agy-pt-hint-btn");
+  assert.ok(hintBtn, "🧪 hint button mounted next to native model trigger");
+
+  // Click hint button opens modal
+  hintBtn.click();
+  assert.ok(doc.getElementById("agy-periodic-modal-backdrop"), "hint button opens modal");
+  // Ctrl+Alt+M via code='KeyM' closes modal, then opens again
+  doc.dispatchEvent({ type: "keydown", ctrlKey: true, altKey: true, code: "KeyM", key: "μ" });
+  assert.equal(doc.getElementById("agy-periodic-modal-backdrop"), null, "Ctrl+Alt+M closes open modal");
+  doc.dispatchEvent({ type: "keydown", ctrlKey: true, altKey: true, code: "KeyM", key: "μ" });
+  assert.ok(doc.getElementById("agy-periodic-modal-backdrop"), "Ctrl+Alt+M opens modal");
+  doc.dispatchEvent({ type: "keydown", key: "Escape" });
+
+  // Synthetic pointercancel while button held, followed by mousemove buttons=0 aborts long-press cleanly
+  doc.dispatchEvent({
+    type: "pointerdown",
+    button: 0,
+    buttons: 1,
+    clientX: 200,
+    clientY: 150,
+    composedPath: () => [textSpan, kBtn, comp],
+  });
+  doc.dispatchEvent({ type: "pointercancel", buttons: 1 });
+  doc.dispatchEvent({ type: "mousemove", buttons: 0, clientX: 200, clientY: 150 });
+  await new Promise((r) => setTimeout(r, 1260));
+  assert.equal(doc.getElementById("agy-periodic-modal-backdrop"), null, "aborted press after mouseup/buttons=0 did not open modal");
+
+  // Trigger CTA polling + Radix pointerdown path
+  win.__agyPeriodicTableV1.open(1); // Hydrogen -> Flash
+  doc.getElementById("agy-pt-cta").click();
+  assert.ok(pointerDownSeen >= 1, "Radix PointerEvent pointerdown dispatched on native trigger");
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(doc.getElementById("lazy-krypton-row")._clicked, 1, "async polled menu row was clicked");
+  assert.ok(sent.some((m) => m.type === "periodic-model-switched" && m.z === 1));
+
+  // Disable hides hint button; destroy cleans up
+  win.__agyPeriodicTableV1.update({ enabled: false });
+  assert.equal(doc.getElementById("agy-pt-hint-btn"), null, "hint button removed when disabled");
+  win.__agyPeriodicTableV1.destroy();
 });
