@@ -287,7 +287,7 @@ function createCatWidgetService(options = {}) {
   };
 
   const foreground = new ForegroundMonitor();
-  const quotaAdapter = new HostQuotaAdapter({ storagePath: path.join(dataDir, "quota-cache.json") });
+  const quotaAdapter = new HostQuotaAdapter({ storagePath: path.join(dataDir, "quota-cache.json"), persistent: true });
   const contextMonitor = sharedContextMonitor || new ContextMonitor();
   const dialogue = require("../../assets/dialogue/zh-CN.json");
   const running = new Set();

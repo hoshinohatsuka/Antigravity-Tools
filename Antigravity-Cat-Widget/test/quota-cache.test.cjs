@@ -156,3 +156,44 @@ test('parseResetTime and formatResetCountdown handle boundary durations without 
  assert.equal(formatResetCountdown(now+(2*60+14)*60000,now),'2小时14分后重置');
  assert.equal(formatResetCountdown(now+(4*24*60+6*60)*60000,now),'4天6小时后重置');
 });
+
+test('storage writeJson creates .bak fallback on corrupt primary and persistent CDP quota debounces manual refreshes',async()=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const {readJson,writeJson}=require('../../shared/storage.cjs');
+ const tmpDir=fs.mkdtempSync(path.join(os.tmpdir(),'agy-d03-store-'));
+ const file=path.join(tmpDir,'state.json');
+ writeJson(file,{step:1});
+ writeJson(file,{step:2});
+ assert.equal(readJson(file,{fallback:true}).step,2);
+ // Corrupt primary JSON; .bak holds step:1
+ fs.writeFileSync(file,'{corrupt_json','utf8');
+ const recovered=readJson(file,{fallback:true});
+ assert.equal(recovered.step,1,'readJson falls back to valid .bak when primary is corrupted');
+
+ let constructs=0,evals=0,now=10000;
+ class PersistClient{
+  constructor(){constructs++;this.closed=false;}
+  async evaluate(){evals++;return {cacheAvailable:true,fiveHour:75,weekly:80};}
+  close(){this.closed=true;}
+ }
+ const qa=new HostQuotaAdapter({
+  discover:async()=>({target:{webSocketDebuggerUrl:'ws://127.0.0.1:1/p'}}),
+  Client:PersistClient,
+  persistent:true,
+  manualCooldownMs:400,
+  now:()=>now,
+  setTimer:()=>1,
+  clearTimer:()=>{}
+ });
+ qa.active=true;
+ await qa.openNativeQuota();
+ assert.equal(constructs,1);assert.equal(evals,1);
+ now+=100; // within 400ms cooldown -> debounced
+ await qa.openNativeQuota();
+ assert.equal(evals,1,'manual refresh within 400ms cooldown is debounced');
+ now+=500;
+ await qa.openNativeQuota();
+ assert.equal(constructs,1,'persistent client reused across ticks');
+ assert.equal(evals,2);
+ qa.stop();
+});

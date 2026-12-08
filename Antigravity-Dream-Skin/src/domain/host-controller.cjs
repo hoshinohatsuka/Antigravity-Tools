@@ -1,5 +1,14 @@
+// Ported in part from Monokumakuki/Antigravity-Star-Suite@90c27e9e (Antigravity-Dream-Skin/src/domain/host-controller.cjs) under MIT License.
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { discover, Cdp } = require("../../../shared/host.cjs");
+
+function defaultDevToolsDir() {
+  if (process.platform === "darwin") return path.join(os.homedir(), "Library/Application Support/Antigravity");
+  if (process.platform === "win32") return path.join(process.env.APPDATA || path.join(os.homedir(), "AppData/Roaming"), "Antigravity");
+  return path.join(os.homedir(), ".config/Antigravity");
+}
 const { installTheme } = require("../host/theme.cjs");
 const { buildHostCompanionBootstrapScript } = require("../host/companion-runtime.cjs");
 const { buildHostModelReasoningBootstrapScript } = require("../host/model-reasoning-runtime.cjs");
@@ -60,6 +69,9 @@ class HostController {
     this.mediaServer = options.mediaServer || null;
     this.rotationTickScaleMs = options.rotationTickScaleMs || 60000;
     this.client = null;
+    this.watchDir = !options.discover && !options.createClient ? (options.watchDir || defaultDevToolsDir()) : null;
+    this.watcher = null;
+    this.watchDebounce = null;
     this.settings = { enabled: false };
     this.status = { connected: false, applied: false, message: "等待连接 Antigravity", domDockActive: false, domDockRect: null };
     this.signature = null;
@@ -79,6 +91,28 @@ class HostController {
     this.chunkedMediaKeys = new Set();
     this.pushedFontKeys = new Set();
     this.revision = 0;
+  }
+
+  ensureWatcher() {
+    if (this.watcher || !this.watchDir || this.stopping) return;
+    try {
+      if (!fs.existsSync(this.watchDir)) return;
+      this.watcher = fs.watch(this.watchDir, { persistent: false }, (_event, filename) => {
+        if (this.stopping || this.status.applied) return;
+        if (filename && filename !== "DevToolsActivePort") return;
+        clearTimeout(this.watchDebounce);
+        this.watchDebounce = setTimeout(() => {
+          this.watchDebounce = null;
+          if (!this.stopping && !this.status.applied) void this.tick();
+        }, 20);
+        this.watchDebounce.unref?.();
+      });
+      this.watcher.on("error", () => {
+        try { this.watcher?.close(); } catch {}
+        this.watcher = null;
+      });
+      this.watcher.unref?.();
+    } catch {}
   }
 
   handleCdpEvent(method, params) {
@@ -462,7 +496,7 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,lp:!!window.__agyLinuxPetsV1?.status?.()?.installed,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed,pw:!!window.__agyProWorkbenchV1?.status?.()?.installed,pt:!!window.__agyPeriodicTableV1?.status?.()?.installed,ptOpen:!!window.__agyPeriodicTableV1?.status?.()?.open},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
+        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,hasRoot:!!((document.querySelector('#root,#app,#agy-app,main')?.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4||[...(document.body?.children||[])].some(el=>!String(el.id||'').startsWith('agy-dream')&&(el.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4)),companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,lp:!!window.__agyLinuxPetsV1?.status?.()?.installed,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed,pw:!!window.__agyProWorkbenchV1?.status?.()?.installed,pt:!!window.__agyPeriodicTableV1?.status?.()?.installed,ptOpen:!!window.__agyPeriodicTableV1?.status?.()?.open},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
@@ -544,6 +578,10 @@ class HostController {
 
       if (current.themed && current.owner !== this.owner) {
         this.report({ connected: true, applied: false, composerRect: current.composerRect || null, message: "已连接 · 皮肤由另一个运行实例管理" });
+        return;
+      }
+      if (!current.themed && current.hasRoot === false) {
+        this.report({ connected: true, applied: false, reason: "unsupported-root", message: "已连接 · 等待宿主界面布局就绪" });
         return;
       }
 
@@ -1239,6 +1277,7 @@ class HostController {
   start(settings) {
     clearInterval(this.timer);
     this.stopping = false;
+    this.ensureWatcher();
     this.update(settings);
     this.timer = setInterval(() => this.tick(), 3500);
   }
@@ -1264,6 +1303,10 @@ class HostController {
     this.stopping = true;
     clearInterval(this.timer);
     clearInterval(this.rotationTimer);
+    clearTimeout(this.watchDebounce);
+    this.watchDebounce = null;
+    try { this.watcher?.close(); } catch {}
+    this.watcher = null;
     this.rotationTimer = null;
     this.rotationConfigKey = null;
     try {

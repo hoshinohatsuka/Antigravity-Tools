@@ -473,15 +473,16 @@ test("V072-2: Catgirl Widget allows dragging all the way to top workArea edge an
   const snapped = snapToEdges(area, size, dim.height, 500, 0, 20);
   assert.equal(snapped.y, -340, "Top edge snap pins visual art to area.y");
 
-  const tmpDir = path.join(ROOT, ".tmp-cat-settings-" + Date.now() + ".json");
+  const tmpFile = path.join(require("node:os").tmpdir(), "agy-v072-cat-settings-" + Date.now() + ".json");
   try {
-    const mgr = new SettingsManager(tmpDir);
+    const mgr = new SettingsManager(tmpFile);
     const updated = mgr.update({ artShiftY: -340 });
     assert.equal(updated.artShiftY, -340);
     const clamped = mgr.update({ artShiftY: 50 });
     assert.equal(clamped.artShiftY, 0);
   } finally {
-    fs.rmSync(tmpDir, { force: true });
+    fs.rmSync(tmpFile, { force: true });
+    fs.rmSync(tmpFile + ".bak", { force: true });
   }
 });
 

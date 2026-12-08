@@ -309,3 +309,88 @@ test("CNB and GitHub sync configs enforce LF line endings and required settings"
   assert.match(texts.ghWorkflow, /muhestudio\/Antigravity-Tools/);
   assert.match(texts.ghWorkflow, /secrets\.CNB_TOKEN/);
 });
+
+test("D-03: parseReleaseBullets & tray menu show red-dot update summary without altering repo slug", async () => {
+  const {
+    FIXED_REPO_SLUG,
+    parseReleaseBullets,
+    createSelfUpdaterService,
+  } = require("../shared/self-updater.cjs");
+  const { buildTrayMenuTemplate } = require("../src-hub/domains/tray-menu.cjs");
+
+  assert.equal(FIXED_REPO_SLUG, "hoshinohatsuka/Antigravity-Tools");
+  const bullets = parseReleaseBullets([
+    "# Release v0.8.0",
+    "- **Perf**: faster widget [details](https://example.com)",
+    "- `Fix`: Windows cropper `toDataURL` guard",
+    "* New: Periodic Table `Ctrl+Alt+M` shortcut",
+    "- Fourth ignored bullet",
+  ].join("\n"), 3);
+  assert.deepEqual(bullets, [
+    "Perf: faster widget details",
+    "Fix: Windows cropper toDataURL guard",
+    "New: Periodic Table Ctrl+Alt+M shortcut",
+  ]);
+
+  const updater = createSelfUpdaterService({
+    repoRoot: PROJECT_ROOT,
+    currentVersion: "0.7.3",
+    metadataCandidates: [{ source: "mock", url: "https://api.github.com/repos/hoshinohatsuka/Antigravity-Tools/releases/latest" }],
+    fetchFn: async () => ({
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          tag_name: "v0.8.0",
+          html_url: "https://github.com/hoshinohatsuka/Antigravity-Tools/releases/tag/v0.8.0",
+          body: "- First fix\n- Second fix\n- Third fix\n- Fourth",
+        };
+      },
+    }),
+  });
+  const chk = await updater.checkForUpdates();
+  assert.equal(chk.hasUpdate, true);
+  assert.deepEqual(chk.status.releaseBullets, ["First fix", "Second fix", "Third fix"]);
+
+  const tpl = buildTrayMenuTemplate({
+    app: { quit() {} },
+    dialog: {},
+    shell: {},
+    paths: { hubSettingsPath: "" },
+    s: {},
+    catSnap: {},
+    hachimiState: {},
+    hs: {},
+    actLabel: "",
+    ctxLabel: "",
+    cssThemesList: [],
+    activeCssSet: new Set(),
+    promptList: [],
+    skinSettings: { update: () => ({}) },
+    loader: { listWallpapers: () => [] },
+    cyberLabs: { get: () => false, getState: () => ({}), update: () => {} },
+    stardustRpg: { getSnapshot: () => ({ balance: 42 }), getState: () => ({}), setState: () => {} },
+    mobileConnectManager: { getBridgeSnapshot: () => ({ active: false }) },
+    updater: chk.status,
+    getHubCfg: () => ({}),
+    setHubCfg: () => {},
+    getHostController: () => null,
+    getCatService: () => null,
+    getHachimiService: () => null,
+    openHub: () => {},
+    pushHubState: () => {},
+    rebuildTrayMenu: () => {},
+    toggleCssThemeById: () => {},
+    insertPromptTextOrCopy: () => {},
+    exportConversationWithDialog: () => {},
+    syncSpatialServices: () => {},
+    executePetStunt: () => {},
+    getRememberedHostProfile: () => null,
+    restoreHostFromMemory: async () => {},
+    persistBoundHostProfile: () => {},
+    launchStartupManager: () => false,
+    markQuitting: () => {},
+  });
+  assert.ok(tpl[0].label.startsWith("🔴 ") && tpl[0].label.includes("0.8.0"));
+  assert.equal(tpl[0].submenu.filter((x) => x.label && x.label.startsWith("• ")).length, 3);
+});

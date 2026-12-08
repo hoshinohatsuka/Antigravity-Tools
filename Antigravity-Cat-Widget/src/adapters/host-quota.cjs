@@ -91,8 +91,12 @@ class HostQuotaAdapter extends EventEmitter{
   this.storagePath=options.storagePath||null;
   this.lsFallback='lsFallback'in options?options.lsFallback:(options.discover?null:readLsGeminiQuota);
   this.snapshot={fiveHour:null,weekly:null,fiveHourResetAt:null,weeklyResetAt:null,fetchedAt:null,online:false};
+// Ported in part from Monokumakuki/Antigravity-Star-Suite@90c27e9e (Antigravity-Cat-Widget/src/adapters/host-quota.cjs) under MIT License.
   this.active=false;this.failures=0;this.generation=0;
   this.setTimer=options.setTimer||setTimeout;this.clearTimer=options.clearTimer||clearTimeout;
+  this.persistClient=options.persistent===true;
+  this.manualCooldownMs=Number.isFinite(options.manualCooldownMs)?options.manualCooldownMs:400;
+  this.persistentClient=null;this.pendingManual=false;this.lastManualRefresh=-Infinity;
   this.hydrateFromDisk();
  }
  hydrateFromDisk(){
@@ -132,22 +136,33 @@ class HostQuotaAdapter extends EventEmitter{
   return ready;
  }
  start(){if(this.active)return;this.active=true;this.generation++;this.failures=0;this.tick();}
- async tick(){if(this.busy||!this.active)return;this.busy=true;this.clearTimer(this.timer);const generation=this.generation;let c,ready=false;const current=()=>this.active&&generation===this.generation;
+ async tick(){if(this.busy||!this.active)return;this.busy=true;this.clearTimer(this.timer);const generation=this.generation;let c=null,reused=false,ready=false;const current=()=>this.active&&generation===this.generation;
   try{
-   const host=await this.discover();if(!current())return;
-   if(!host){
-    if(typeof this.lsFallback==='function'){
-     const lsSample=await this.lsFallback().catch(()=>null);
-     if(!current())return;
-     if(lsSample?.cacheAvailable){ready=this.applySample(lsSample,'ls');return;}
-    }
-    this.snapshot={...this.snapshot,status:'waiting-host'};throw new Error('offline');
+   const expr='('+queryHostQuota.toString()+')('+readHostQuota.toString()+')';
+   let sample=null;
+   if(this.persistClient&&this.persistentClient&&!this.persistentClient.closed&&this.hostIdentity){
+    reused=true;c=this.persistentClient;
+    this.snapshot={...this.snapshot,status:'querying'};
+    try{sample=await c.evaluate(expr);}
+    catch{c.close();if(this.persistentClient===c)this.persistentClient=null;reused=false;c=null;}
    }
-   if(this.hostIdentity&&this.hostIdentity!==host.target.webSocketDebuggerUrl){this.snapshot={fiveHour:null,weekly:null,fiveHourResetAt:null,weeklyResetAt:null,fetchedAt:null,online:false};this.sampleAt=null;}
-   this.hostIdentity=host.target.webSocketDebuggerUrl;
-   c=new this.Client(host.target.webSocketDebuggerUrl);this.client=c;
-   this.snapshot={...this.snapshot,status:'querying'};
-   let sample=await c.evaluate('('+queryHostQuota.toString()+')('+readHostQuota.toString()+')');
+   if(!reused){
+    const host=await this.discover();if(!current())return;
+    if(!host){
+     if(typeof this.lsFallback==='function'){
+      const lsSample=await this.lsFallback().catch(()=>null);
+      if(!current())return;
+      if(lsSample?.cacheAvailable){ready=this.applySample(lsSample,'ls');return;}
+     }
+     this.snapshot={...this.snapshot,status:'waiting-host'};throw new Error('offline');
+    }
+    if(this.hostIdentity&&this.hostIdentity!==host.target.webSocketDebuggerUrl){this.snapshot={fiveHour:null,weekly:null,fiveHourResetAt:null,weeklyResetAt:null,fetchedAt:null,online:false};this.sampleAt=null;}
+    this.hostIdentity=host.target.webSocketDebuggerUrl;
+    c=new this.Client(host.target.webSocketDebuggerUrl);
+    if(this.persistClient)this.persistentClient=c;else this.client=c;
+    this.snapshot={...this.snapshot,status:'querying'};
+    sample=await c.evaluate(expr);
+   }
    if(!current())return;
    let sourceName='cdp';
    if(!sample?.cacheAvailable&&typeof this.lsFallback==='function'){
@@ -170,11 +185,18 @@ class HostQuotaAdapter extends EventEmitter{
    }
    this.snapshot={...this.snapshot,status:this.snapshot.status==='waiting-host'?'waiting-host':'query-failed',online:false,cached:true,stale:true};
   }
-  finally{c?.close();this.client=null;this.busy=false;if(current()){this.failures=ready?0:Math.min(this.failures+1,5);this.emit('change',this.snapshot);if(current())this.timer=this.setTimer(()=>this.tick(),ready?30000:Math.min(30000,3000*2**(this.failures-1)));}else if(this.active)this.timer=this.setTimer(()=>this.tick(),0);}
+  finally{if(!this.persistClient||this.persistentClient!==c){c?.close();this.client=null;}this.busy=false;if(current()){this.failures=ready?0:Math.min(this.failures+1,5);this.emit('change',this.snapshot);if(this.pendingManual){this.pendingManual=false;this.timer=this.setTimer(()=>this.tick(),0);}else if(current())this.timer=this.setTimer(()=>this.tick(),ready?30000:Math.min(30000,3000*2**(this.failures-1)));}else if(this.active)this.timer=this.setTimer(()=>this.tick(),0);}
  }
- async openNativeQuota(){return this.tick();}
+ async openNativeQuota(){
+  if(!this.active)return;
+  const now=this.now();
+  if(now-(this.lastManualRefresh??-Infinity)<this.manualCooldownMs)return;
+  this.lastManualRefresh=now;
+  if(this.busy){this.pendingManual=true;return;}
+  return this.tick();
+ }
 
- stop(){this.active=false;this.generation++;this.clearTimer(this.timer);this.client?.close();}
+ stop(){this.active=false;this.generation++;this.pendingManual=false;this.clearTimer(this.timer);this.client?.close();this.persistentClient?.close();this.persistentClient=null;}
 }
 module.exports={HostQuotaAdapter,readHostQuota,queryHostQuota,parseResetTime,formatResetCountdown};
 

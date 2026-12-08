@@ -41,6 +41,7 @@ function buildTrayMenuTemplate(ctx) {
     cyberLabs,
     stardustRpg,
     mobileConnectManager,
+    updater,
     getHubCfg,
     setHubCfg,
     getHostController,
@@ -61,8 +62,23 @@ function buildTrayMenuTemplate(ctx) {
     markQuitting,
   } = ctx;
 
+  const hasUpdate = Boolean(updater?.hasUpdate && updater?.latestVersion);
+  const updateBullets = Array.isArray(updater?.releaseBullets) ? updater.releaseBullets.slice(0, 3) : [];
+
   return [
-    { label: '🛠 打开 Antigravity-tools 主控台', click: () => openHub() },
+    ...(hasUpdate
+      ? [{
+          label: `🔴 发现新版本 v${updater.latestVersion}`,
+          submenu: [
+            ...(updateBullets.length
+              ? updateBullets.map((line) => ({ label: `• ${line}`, enabled: false }))
+              : [{ label: '• 点击下方打开主控台查看更新日志', enabled: false }]),
+            { type: 'separator' },
+            { label: '⬆ 前往主控台升级 / 下载安装包', click: () => openHub('system') },
+          ],
+        }, { type: 'separator' }]
+      : []),
+    { label: `${hasUpdate ? '🔴 ' : ''}🛠 打开 Antigravity-tools 主控台`, click: () => openHub() },
     { type: 'separator' },
     {
       label: '🎨 界面改造与壁纸',

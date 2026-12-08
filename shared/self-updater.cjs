@@ -46,6 +46,31 @@ const PROTECTED_RELATIVE_PREFIXES = Object.freeze([
 ]);
 
 /**
+ * Parse top release note bullets from markdown body (ported from Monokumakuki/Antigravity-Star-Suite@90c27e9e Antigravity-Cat-Widget/src/domain/github-release.cjs under MIT License).
+ * @param {string} markdown
+ * @param {number} [limit]
+ * @returns {string[]}
+ */
+function parseReleaseBullets(markdown, limit = 3) {
+  return String(markdown || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^(#|>|`|\[!|\*\*Full Changelog)/i.test(line))
+    .slice(0, Math.max(1, Number(limit) || 3))
+    .map((line) =>
+      Array.from(
+        line
+          .replace(/^[-*+]\s+/, '')
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+          .replace(/[`*]/g, '')
+      )
+        .slice(0, 63)
+        .join('')
+    )
+    .filter(Boolean);
+}
+
+/**
  * Normalize semver string by stripping optional leading `v` and validating allowed semver syntax.
  * @param {string} raw
  * @returns {string}
@@ -414,6 +439,7 @@ function createSelfUpdaterService(options = {}) {
     hasUpdate: false,
     releaseUrl: '',
     releaseNotes: '',
+    releaseBullets: [],
     sourceLabel: '',
     message: '手动检查更新就绪（后台轮询默认关闭）',
     lastCheckedAt: 0,
@@ -482,12 +508,14 @@ function createSelfUpdaterService(options = {}) {
           ? json.html_url.trim()
           : `https://github.com/${FIXED_REPO_SLUG}/releases/tag/v${latestVersion}`;
         const releaseNotes = String(json?.body || '').replace(/\r\n/g, '\n').trim().slice(0, 600);
+        const releaseBullets = parseReleaseBullets(releaseNotes, 3);
         emit({
           state: hasUpdate ? 'update-available' : 'up-to-date',
           latestVersion,
           hasUpdate,
           releaseUrl,
           releaseNotes,
+          releaseBullets,
           sourceLabel,
           lastCheckedAt: nowFn(),
           lastError: '',
@@ -713,6 +741,7 @@ module.exports = {
   SELF_UPDATE_SYNC_DIRS,
   PROTECTED_RELATIVE_PREFIXES,
   normalizeReleaseVersion,
+  parseReleaseBullets,
   compareSemver,
   buildReleaseMetadataCandidates,
   buildReleaseArchiveCandidates,

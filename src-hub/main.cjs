@@ -1065,11 +1065,13 @@ if (!app.requestSingleInstanceLock()) {
       promptIds: promptList.map((p) => p.id + ':' + p.title),
       detached: Boolean(hubCfg.hostDetached && (() => { const p = getRememberedHostProfile(); return p && hasActiveHostFeatures(p); })()),
       mobileActive,
+      updater: Boolean(selfUpdater?.getStatus?.()?.hasUpdate) + ':' + (selfUpdater?.getStatus?.()?.latestVersion || ''),
     });
     if (!force && traySig === lastTraySig) return;
     lastTraySig = traySig;
 
     const menu = Menu.buildFromTemplate(buildTrayMenuTemplate({
+      updater: selfUpdater?.getStatus?.() || null,
       app,
       dialog,
       shell,
