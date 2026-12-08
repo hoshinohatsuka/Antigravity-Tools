@@ -21,6 +21,7 @@ const { buildHostHorizonOrbBootstrapScript } = require("../host/horizon-orb-runt
 const { buildHostMemeBootstrapScript } = require("../host/host-meme-runtime.cjs");
 const { buildHostProWorkbenchBootstrapScript, buildHostProWorkbenchUpdateScript } = require("../host/pro-workbench-runtime.cjs");
 const { buildHostPeriodicTablePickerBootstrapScript } = require("../host/periodic-table-picker-runtime.cjs");
+const { buildHostFileLinksBootstrapScript } = require("../host/file-links.cjs");
 const { buildHostLinuxPetsBootstrapScript } = require("../host/linux-host-pets-runtime.cjs");
 const { FORK_STRATEGIES, extractForkContext, buildForkSeedV2, createGitWorktreeForFork, buildEnhancedCompactPlan } = require("../../../shared/conversation-tools.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
@@ -59,6 +60,8 @@ class HostController {
     this.hint = options.hint || (() => null);
     this.onRotate = options.onRotate || null;
     this.onHostAction = options.onHostAction || null;
+    this.fileAction = options.fileAction || null;
+    this.optionsFileAction = Boolean(options.fileAction);
     this.getPromptCards = typeof options.getPromptCards === "function" ? options.getPromptCards : () => [];
     this.getForkTreeSummaryNodes = typeof options.getForkTreeSummaryNodes === "function" ? options.getForkTreeSummaryNodes : () => [];
     this.getProWorkbenchContext = typeof options.getProWorkbenchContext === "function" ? options.getProWorkbenchContext : () => ({});
@@ -121,8 +124,49 @@ class HostController {
     try {
       const msg = JSON.parse(params.payload);
       if (!msg || typeof msg !== "object" || msg.owner !== this.owner || typeof msg.type !== "string") return;
+      if (msg.type === "file-preview-action") {
+        this.handleFilePreviewAction(msg);
+        return;
+      }
       this.onHostAction?.(msg);
     } catch {}
+  }
+
+  getFileActions() {
+    if (this.fileAction) return this.fileAction;
+    try {
+      const { createFileActions } = require("../main/file-preview.cjs");
+      this.fileAction = createFileActions();
+    } catch {
+      this.fileAction = null;
+    }
+    return this.fileAction;
+  }
+
+  handleFilePreviewAction(msg) {
+    if (this.settings.filePreviewEnabled === false) return;
+    const action = msg?.action === "preview" || msg?.action === "reveal" ? msg.action : "";
+    const uri = typeof msg?.uri === "string" ? msg.uri : "";
+    if (!action || !uri) return;
+    const handler = this.getFileActions();
+    if (handler && typeof handler.handle === "function") {
+      Promise.resolve(handler.handle({ action, uri })).catch(() => {});
+    }
+  }
+
+  async syncHostFileLinks(current, settings) {
+    if (!this.client || this.client.closed) return;
+    const wantFl = settings?.filePreviewEnabled !== false;
+    const curOwner = current?.fl || null;
+    if (wantFl && curOwner === this.owner) return;
+    if (!wantFl && !curOwner) return;
+    if (!wantFl && curOwner !== this.owner) return;
+    await this.client.evaluate(
+      buildHostFileLinksBootstrapScript({
+        owner: this.owner,
+        enabled: wantFl,
+      })
+    );
   }
 
   async ensureBinding() {
@@ -496,7 +540,7 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,hasRoot:!!((document.querySelector('#root,#app,#agy-app,main')?.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4||[...(document.body?.children||[])].some(el=>!String(el.id||'').startsWith('agy-dream')&&(el.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4)),companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,lp:!!window.__agyLinuxPetsV1?.status?.()?.installed,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed,pw:!!window.__agyProWorkbenchV1?.status?.()?.installed,pt:!!window.__agyPeriodicTableV1?.status?.()?.installed,ptOpen:!!window.__agyPeriodicTableV1?.status?.()?.open},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
+        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,fl:window.__starSuiteFileLinks?.owner||null,hasRoot:!!((document.querySelector('#root,#app,#agy-app,main')?.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4||[...(document.body?.children||[])].some(el=>!String(el.id||'').startsWith('agy-dream')&&(el.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4)),companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,lp:!!window.__agyLinuxPetsV1?.status?.()?.installed,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed,pw:!!window.__agyProWorkbenchV1?.status?.()?.installed,pt:!!window.__agyPeriodicTableV1?.status?.()?.installed,ptOpen:!!window.__agyPeriodicTableV1?.status?.()?.open},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
@@ -541,6 +585,9 @@ class HostController {
       if (!hostModActive) {
         if (current.themed && current.owner === this.owner) {
           await this.client.evaluate("window.__agyDreamSkinV2?.destroy()");
+        }
+        if (!(current.themed && current.owner !== this.owner)) {
+          await this.syncHostFileLinks(current, settings).catch(() => {});
         }
         if (current.companion?.installed && current.companion.owner === this.owner) {
           await this.client.evaluate("window.__agyHiveCompanionV1?.destroy()");
@@ -687,6 +734,7 @@ class HostController {
         }
         const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, companionCfg);
         await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, epoch3Cfg);
+        await this.syncHostFileLinks(current, settings).catch(() => {});
         await this.syncLinuxHostPets(current, linuxPets);
         this.signature = signature;
         this.appliedWallpaperKey = result.applied ? nextKey : null;
@@ -706,6 +754,7 @@ class HostController {
       } else {
         const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, null);
         await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, null);
+        await this.syncHostFileLinks(current, settings).catch(() => {});
         await this.syncLinuxHostPets(current, linuxPets);
         const nextCompRect = compRes ? (compRes.domDockRect || null) : (current.companion?.domDockRect || null);
         const nextCompActive = compRes ? Boolean(compRes.domDockActive) : Boolean(current.companion?.domDockActive);
@@ -1316,10 +1365,12 @@ class HostController {
       if (this.client && !this.client.closed) {
         const own = JSON.stringify(this.owner);
         await this.client.evaluate(
-          `(["__agyHiveCompanionV1","__agyLinuxPetsV1","__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1","__agyDreamSkinV2"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own}&&x.destroy)x.destroy();}))`
+          `(["__agyHiveCompanionV1","__agyLinuxPetsV1","__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1","__agyDreamSkinV2","__starSuiteFileLinks"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own}&&x.destroy)x.destroy();}))`
         );
       }
     } catch {}
+    try { this.fileAction?.close?.(); } catch {}
+    if (!this.optionsFileAction) this.fileAction = null;
     this.client?.close();
   }
 }

@@ -750,6 +750,7 @@ const DEFAULT_SETTINGS = {
   hiveStartupVideoPath: "",
   protectEditor: true,
   protectTerminal: true,
+  filePreviewEnabled: true,
 };
 
 function sanitizeHex(val, fallback) {
@@ -978,6 +979,7 @@ class DreamSkinSettings {
         : "",
       protectEditor: true,
       protectTerminal: true,
+      filePreviewEnabled: v.filePreviewEnabled !== false,
     };
   }
 

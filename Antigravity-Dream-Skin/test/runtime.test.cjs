@@ -1633,3 +1633,134 @@ test("host theme supports workspace veil, atmosphere particle canvas (with hidde
  assert.equal(win.document.getElementById("agy-tools-fortune-toast"),null);
  assert.equal(win.document.getElementById("agy-dream-wallpaper-v2"),null);
 });
+
+test('file-preview sandbox rejects remote/UNC URLs, enforces same-dir allowlist, wires Hub setting, and installs/cleans file-links cleanly (D-05)',async()=>{
+ const vm=require('node:vm');
+ const {pathToFileURL}=require('node:url');
+ const {parseLocalFileUrl,createFileActions}=require('../src/main/file-preview.cjs');
+ const {installFileLinks,buildHostFileLinksBootstrapScript}=require('../src/host/file-links.cjs');
+ const {HostController}=require('../src/domain/host-controller.cjs');
+
+ // 1. Settings default + persistence
+ const settingsFile=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'dream-fl-')),'settings.json');
+ const ds=new DreamSkinSettings(settingsFile);
+ assert.equal(ds.get('filePreviewEnabled'),true);
+ ds.update({filePreviewEnabled:false});
+ assert.equal(new DreamSkinSettings(settingsFile).get('filePreviewEnabled'),false);
+
+ // 2. parseLocalFileUrl security boundary
+ assert.throws(()=>parseLocalFileUrl('https://evil.example/a.html'));
+ assert.throws(()=>parseLocalFileUrl('file://server/share/a.html'));
+ assert.throws(()=>parseLocalFileUrl('file://localhost/C:/demo/a.html'));
+ assert.throws(()=>parseLocalFileUrl('file://///server/share/a.html'));
+ assert.throws(()=>parseLocalFileUrl('file://user:pass@/C:/demo/a.html'));
+ const previewDir=fs.mkdtempSync(path.join(os.tmpdir(),'dream-preview-'));
+ const subDir=path.join(previewDir,'assets');fs.mkdirSync(subDir);
+ const htmlFile=path.join(previewDir,'index.html');
+ const subJs=path.join(subDir,'app.js');
+ const siblingSecret=path.join(os.tmpdir(),'secret-outside.txt');
+ fs.writeFileSync(htmlFile,'<h1>hello</h1>');
+ fs.writeFileSync(subJs,'console.log(1);');
+ fs.writeFileSync(siblingSecret,'nope');
+ assert.equal(path.normalize(parseLocalFileUrl(pathToFileURL(htmlFile).href)),path.normalize(htmlFile));
+
+ // 3. Sandboxed Electron BrowserWindow + webRequest allowlist
+ let reqHook=null,loadedPath=null,revealedPath=null,winPrefs=null;
+ const mockElectron={
+  screen:{getCursorScreenPoint:()=>({x:100,y:100}),getDisplayNearestPoint:()=>({workArea:{x:0,y:0,width:1440,height:900}})},
+  shell:{showItemInFolder:p=>{revealedPath=p;}},
+  dialog:{showMessageBox:async()=>{}},
+  session:{fromPartition:()=>({
+   setPermissionRequestHandler(){},
+   setPermissionCheckHandler(){},
+   on(){},
+   webRequest:{onBeforeRequest:fn=>{reqHook=fn;}},
+  })},
+  BrowserWindow:class{
+   constructor(opts){winPrefs=opts.webPreferences;this.webContents={setWindowOpenHandler(){},on(){}};}
+   on(){}
+   isDestroyed(){return false;}
+   async loadFile(f){loadedPath=f;}
+   setTitle(){}
+   show(){}
+   close(){}
+  }
+ };
+ const fa=createFileActions(mockElectron);
+ await fa.handle({action:'preview',uri:pathToFileURL(htmlFile).href});
+ assert.equal(path.normalize(loadedPath),path.normalize(fs.realpathSync(htmlFile)));
+ assert.deepEqual(
+  {sandbox:winPrefs.sandbox,nodeIntegration:winPrefs.nodeIntegration,contextIsolation:winPrefs.contextIsolation,webSecurity:winPrefs.webSecurity},
+  {sandbox:true,nodeIntegration:false,contextIsolation:true,webSecurity:true}
+ );
+ const checkReq=url=>{let res;reqHook({url},r=>{res=r;});return res;};
+ assert.equal(checkReq(pathToFileURL(htmlFile).href).cancel,false);
+ assert.equal(checkReq(pathToFileURL(subJs).href).cancel,false);
+ assert.equal(checkReq(pathToFileURL(siblingSecret).href).cancel,true,'must block parent/outside file:// requests');
+ assert.equal(checkReq('https://evil.example/track.js').cancel,true,'must block remote HTTP/HTTPS requests');
+ await fa.handle({action:'reveal',uri:pathToFileURL(htmlFile).href});
+ assert.equal(path.normalize(revealedPath),path.normalize(fs.realpathSync(htmlFile)));
+ fa.close();
+
+ // 4. Host file-links click + contextmenu + HostController CDP dispatch + cleanup
+ const listeners=new Map(),sent=[];
+ const bodyChildren=[];
+ const fakeBody={append:n=>bodyChildren.push(n)};
+ const doc={
+  body:fakeBody,
+  addEventListener:(t,fn,opts)=>{
+   if(!listeners.has(t))listeners.set(t,[]);
+   listeners.get(t).push(fn);
+   opts?.signal?.addEventListener?.('abort',()=>{
+    listeners.set(t,(listeners.get(t)||[]).filter(x=>x!==fn));
+   });
+  },
+ };
+ const win={
+  innerWidth:1280,innerHeight:800,
+  __agyToolsSend:raw=>sent.push(JSON.parse(raw)),
+ };
+ const sb={
+  window:win,document:doc,navigator:{clipboard:{writeText:async()=>{}}},
+  AbortController,innerWidth:1280,innerHeight:800,
+ };
+ const boot=buildHostFileLinksBootstrapScript({owner:'p1',enabled:true});
+ vm.runInNewContext(boot,sb);
+ const linkNode={
+  nodeType:1,
+  title:htmlFile,
+  getAttribute:k=>k==='href'?pathToFileURL(htmlFile).href:null,
+  closest:sel=>sel.includes('a[href')?linkNode:null,
+  getBoundingClientRect:()=>({left:20,bottom:60}),
+  click(){},
+ };
+ const textChild={nodeType:3,parentElement:linkNode};
+ for(const fn of listeners.get('click')||[])fn({isTrusted:true,button:0,target:textChild,preventDefault(){},stopImmediatePropagation(){}});
+ assert.equal(sent.length,1);
+ assert.equal(sent[0].type,'file-preview-action');
+ assert.equal(sent[0].action,'preview');
+ assert.equal(sent[0].owner,'p1');
+
+ const dispatched=[];
+ const hc=new HostController(new DreamSkinThemeLoader(),()=>{},{
+  fileAction:{handle:async p=>dispatched.push(p),close(){}},
+  discover:async()=>null,
+ });
+ hc.handleCdpEvent('Runtime.bindingCalled',{name:'__agyToolsSend',payload:JSON.stringify({...sent[0],owner:hc.owner})});
+ assert.equal(dispatched.length,1);
+ assert.equal(dispatched[0].action,'preview');
+ await hc.stop();
+
+ vm.runInNewContext(buildHostFileLinksBootstrapScript({owner:'p1',enabled:false}),sb);
+ assert.equal(win.__starSuiteFileLinks,undefined);
+ assert.equal((listeners.get('click')||[]).length,0);
+
+ // 5. Static redlines on new D-05 source files
+ const flSrc=fs.readFileSync(path.join(__dirname,'../src/host/file-links.cjs'),'utf8');
+ const fpSrc=fs.readFileSync(path.join(__dirname,'../src/main/file-preview.cjs'),'utf8');
+ for(const src of [flSrc,fpSrc]){
+  assert.equal(src.includes(':'+'has('),false);
+  assert.equal(src.includes('.inner'+'Text'),false);
+  assert.equal(src.includes('task'+'kill'),false);
+ }
+});

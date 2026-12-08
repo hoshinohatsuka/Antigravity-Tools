@@ -168,9 +168,21 @@
       });
     }
 
+    const filePreviewEl = $('enhance-file-preview');
+    if (filePreviewEl) {
+      filePreviewEl.onchange = async () => {
+        const res = await api.saveSkin({ filePreviewEnabled: Boolean(filePreviewEl.checked) });
+        if (res?.skin) applyState(res);
+        toast?.(filePreviewEl.checked ? '已开启宿主本地 HTML 文件沙盒预览' : '已关闭宿主本地 HTML 文件沙盒预览');
+      };
+    }
+
     function renderUpstreamControls(data) {
       if ($('pets-low-gpu-idle')) {
         $('pets-low-gpu-idle').checked = Boolean(data?.hub?.petsLowGpuIdle);
+      }
+      if ($('enhance-file-preview')) {
+        $('enhance-file-preview').checked = data?.skin?.settings?.filePreviewEnabled !== false;
       }
       if (cropActiveBtn) {
         const activeId = data?.skin?.activeResolvedId || data?.skin?.settings?.activeWallpaper || 'builtin';

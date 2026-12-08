@@ -567,6 +567,7 @@ class DreamSkinThemeLoader {
       commandPaletteEnabled: Boolean(settings.commandPaletteEnabled),
       gitCheckpointAutoEnabled: Boolean(settings.gitCheckpointAutoEnabled),
       periodicTableModelPickerEnabled: Boolean(settings.periodicTableModelPickerEnabled),
+      filePreviewEnabled: settings.filePreviewEnabled !== false,
       compiledPresetsCss,
       willowMaxWidthEnabled: Boolean(settings.willowMaxWidthEnabled),
       willowMaxWidthPx: Math.max(640, Math.min(1800, Math.round(Number(settings.willowMaxWidthPx || 920)))),
@@ -643,6 +644,7 @@ class DreamSkinThemeLoader {
           commandPaletteEnabled: Boolean(settings.commandPaletteEnabled),
           gitCheckpointAutoEnabled: Boolean(settings.gitCheckpointAutoEnabled),
           periodicTableModelPickerEnabled: Boolean(settings.periodicTableModelPickerEnabled),
+          filePreviewEnabled: settings.filePreviewEnabled !== false,
           horizonOrbPalette: typeof settings.horizonOrbPalette === "string" && /^[a-z0-9-]{2,32}$/.test(settings.horizonOrbPalette.trim())
             ? settings.horizonOrbPalette.trim()
             : "default",
