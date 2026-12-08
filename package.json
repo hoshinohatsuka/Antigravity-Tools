@@ -15,7 +15,10 @@
     "build:native": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-native.ps1",
     "build:installers": "node tools/build-installers.cjs",
     "verify:installers": "node tools/verify-installers.cjs",
-    "verify:connection": "node tools/verify-connection-port.cjs"
+    "verify:connection": "node tools/verify-connection-port.cjs",
+    "bench:dom": "node tools/bench-host-dom.cjs",
+    "bench:cdp": "node tools/bench-cdp-traffic.cjs",
+    "bench:gpu": "node tools/bench-gpu-bisect.cjs"
   },
   "devDependencies": {
     "electron": "45.1.0",
