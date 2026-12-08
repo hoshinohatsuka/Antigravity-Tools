@@ -4,6 +4,7 @@ runtime/
 /evidence/
 tools/local-integration/
 *.exe
+!tools/installer/bin/7zr.exe
 *.lnk
 *.log
 .env*
