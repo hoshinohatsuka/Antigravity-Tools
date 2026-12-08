@@ -19,6 +19,7 @@ const {
 const { DreamSkinSettings, DEFAULT_SETTINGS, UI_PRESETS, DEFAULT_GREETINGS } = require('../Antigravity-Dream-Skin/src/domain/settings.cjs');
 const { DreamSkinThemeLoader, detectMediaMime, detectImageMime } = require('../Antigravity-Dream-Skin/src/domain/theme-loader.cjs');
 const { registerWallpaperCropIpc } = require('./domains/wallpaper-crop-ipc.cjs');
+const { registerUpstreamFeaturesIpc } = require('./domains/upstream-features-ipc.cjs');
 const { createHostAssetBridge } = require('./domains/host-asset-bridge.cjs');
 const { CssThemeManager } = require('../Antigravity-Dream-Skin/src/domain/css-themes.cjs');
 const {
@@ -1514,6 +1515,7 @@ if (!app.requestSingleInstanceLock()) {
     detectImageMime,
     addWallpapers,
   });
+  registerUpstreamFeaturesIpc({ ipcMain, trustedHub, paths, updateHubConfig, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getCatService: () => catService, getHachimiService: () => hachimiService, getSkinSettings: () => skinSettings, getHostController: () => hostController, getLoader: () => loader, pushHubState, buildFullSnapshot, rebuildTrayMenu });
   ipcMain.handle('tools:skin-remove-wallpaper', async (e, id) => {
     if (!trustedHub(e)) return null;
     const cur = skinSettings.getAll();
@@ -2607,6 +2609,7 @@ if (!app.requestSingleInstanceLock()) {
       contextMonitor,
       initialCosmetics: stardustRpg.getSnapshot().equippedDetails,
       enabled: hubCfg.catPetEnabled && !process.argv.includes('--no-pets'),
+      lowGpuIdle: Boolean(hubCfg.petsLowGpuIdle),
       headlessOverlay: isLinuxWaylandOverlay,
       onOverlayEvent: (kind, payload) => {
         if (!isLinuxWaylandOverlay) return;
@@ -2635,6 +2638,7 @@ if (!app.requestSingleInstanceLock()) {
 
     hachimiService = createHachimiPetService({
       enabled: hubCfg.hachimiPetEnabled && !process.argv.includes('--no-pets'),
+      lowGpuIdle: Boolean(hubCfg.petsLowGpuIdle),
       shellMode: hubCfg.hachimiShellMode,
       headlessOverlay: isLinuxWaylandOverlay,
       onOverlayEvent: (kind, payload) => {

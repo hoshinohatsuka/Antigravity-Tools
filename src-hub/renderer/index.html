@@ -832,6 +832,7 @@
           <h2>双桌宠同屏共存总控</h2>
           <label class="toggle"><span>🐱 启用星语猫娘桌宠（默认左下）</span><input type="checkbox" id="pet-cat-enabled"></label>
           <label class="toggle"><span>🐳 启用哈基米桌宠（默认右下）</span><input type="checkbox" id="pet-hachimi-enabled"></label>
+          <label class="toggle compact" style="margin-top:6px"><span>🔋 低功耗待机省电模式（默认关闭；开启后闲置降频至温和省电）</span><input type="checkbox" id="pets-low-gpu-idle"></label>
           <p class="hint">两只桌宠已合并在同一主进程内默认同屏共存、零冲突，可自由分别开关与拖拽。</p>
         </div>
 
@@ -1406,6 +1407,7 @@ export function greet(user: string) {
   <script src="hub-atmosphere-and-theme.cjs"></script>
   <script src="hub-pro-panels.cjs"></script>
   <script src="hub-wallpaper-cropper.cjs"></script>
+  <script src="hub-upstream-controls.cjs"></script>
   <script src="renderer.cjs"></script>
 </body>
 </html>

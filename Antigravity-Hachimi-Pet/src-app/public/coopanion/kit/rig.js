@@ -103,6 +103,7 @@ function compileHostProgram(host) {
   host.shaders = shaders;
   host.prog = prog;
   host.loc = loc;
+  host.maxRenderbufferSize = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 2048, 2048);
 }
 
 function rebuildHostGL(host) {
@@ -512,7 +513,7 @@ export function createRig(canvas, model) {
     if (!prog || !loc) return;
     if (meshes.length === 0 && meshData.length > 0) _buildBuffers();
 
-    const maxDim = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 2048, 2048);
+    const maxDim = host.maxRenderbufferSize || (host.maxRenderbufferSize = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 2048, 2048));
     const targetW = Math.min(W, maxDim), targetH = Math.min(H, maxDim);
     if (glCanvas.width < targetW) glCanvas.width = targetW;
     if (glCanvas.height < targetH) glCanvas.height = targetH;

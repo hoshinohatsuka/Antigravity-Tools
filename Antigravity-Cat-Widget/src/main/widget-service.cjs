@@ -22,16 +22,28 @@ function resolveHiveRoleFromPack(pack) {
   }
   return null;
 }
+let cachedHiveAliases = { path: "", mtimeMs: -1, data: null };
+function getCachedHiveAliases(hiveRoot) {
+  const aliasPath = path.join(hiveRoot, "asset-aliases.json");
+  try {
+    const st = fs.statSync(aliasPath);
+    if (cachedHiveAliases.path === aliasPath && cachedHiveAliases.mtimeMs === st.mtimeMs) {
+      return cachedHiveAliases.data;
+    }
+    const parsed = JSON.parse(fs.readFileSync(aliasPath, "utf8"));
+    cachedHiveAliases = { path: aliasPath, mtimeMs: st.mtimeMs, data: parsed };
+    return parsed;
+  } catch {
+    cachedHiveAliases = { path: aliasPath, mtimeMs: -1, data: null };
+    return null;
+  }
+}
 function resolveHiveCharacterSpriteUrl(pack, state) {
   const role = resolveHiveRoleFromPack(pack);
   if (!role || !fs.existsSync(HIVE_SPRITES_DIR)) return null;
   const action = state === "thinking" ? "thinking" : state === "warning" ? "asking" : state === "pressed" || state === "happy" ? "editing" : "idle";
   const hiveRoot = path.dirname(HIVE_SPRITES_DIR);
-  let aliases = null;
-  try {
-    const aliasPath = path.join(hiveRoot, "asset-aliases.json");
-    if (fs.existsSync(aliasPath)) aliases = JSON.parse(fs.readFileSync(aliasPath, "utf8"));
-  } catch {}
+  const aliases = getCachedHiveAliases(hiveRoot);
   const stems = [`${role}-${action}`, `${role}-idle`, `${role}-thinking`];
   for (const stem of stems) {
     for (const ext of [".webp", ".png"]) {
@@ -95,7 +107,7 @@ function createCatWidgetService(options = {}) {
   const syncMouseIgnore = () => {
     if (!win || win.isDestroyed()) return;
     const isLinux = process.platform === "linux";
-    const lowGpuWin = process.platform === "win32" && settings.get("lowGpuIdle") !== false;
+    const lowGpuWin = process.platform === "win32" && settings.get("lowGpuIdle") === true;
     let ignore = true;
     let forward = false;
     if (drag) {
@@ -135,7 +147,7 @@ function createCatWidgetService(options = {}) {
     cursorProximityTimer = null;
     if (process.platform !== "win32") return;
     cursorProximityTimer = setInterval(() => {
-      if (!enabled || !win || win.isDestroyed() || !win.isVisible() || drag || settings.get("clickThrough") || settings.get("lowGpuIdle") === false) {
+      if (!enabled || !win || win.isDestroyed() || !win.isVisible() || drag || settings.get("clickThrough") || settings.get("lowGpuIdle") !== true) {
         if (cursorInsideBounds && settings.get("clickThrough")) {
           cursorInsideBounds = false;
           hoverInteractive = false;
@@ -186,6 +198,9 @@ function createCatWidgetService(options = {}) {
   const dialogue = require("../../assets/dialogue/zh-CN.json");
   const running = new Set();
   const settings = new SettingsManager(path.join(dataDir, "settings.json"));
+  if (typeof options.lowGpuIdle === "boolean" && settings.get("lowGpuIdle") !== options.lowGpuIdle) {
+    settings.update({ lowGpuIdle: options.lowGpuIdle });
+  }
   artShiftY = settings.get("artShiftY") || 0;
   const ledger = new UsageLedger({ storagePath: path.join(dataDir, "usage-v2.json") });
   const activity = new AgentActivityTracker({ storagePath: path.join(dataDir, "activity-today.json") });
@@ -236,16 +251,16 @@ function createCatWidgetService(options = {}) {
     clearTimeout(frameRateTimer);
     frameRateTimer = null;
     if (!win || win.isDestroyed() || typeof win.webContents?.setFrameRate !== "function") return;
-    if (settings.get("lowGpuIdle") === false) {
-      if (appliedFrameRate !== 30) {
-        appliedFrameRate = 30;
-        try { win.webContents.setFrameRate(30); } catch {}
+    if (settings.get("lowGpuIdle") !== true) {
+      if (appliedFrameRate !== 60) {
+        appliedFrameRate = 60;
+        try { win.webContents.setFrameRate(60); } catch {}
       }
       return;
     }
-    const transientBusyState = ["pressed", "dragged", "release", "petting", "success"].includes(sm.currentState);
-    const wantActive = Boolean(drag || hoverInteractive || now < activeWakeUntil || transientBusyState);
-    const targetFps = wantActive ? 24 : 2;
+    const transientBusyState = ["pressed", "dragged", "release", "petting", "success", "thinking", "warning", "error"].includes(sm.currentState);
+    const wantActive = Boolean(drag || hoverInteractive || now < activeWakeUntil || transientBusyState || (parkourEnabled && !isDockLocked()));
+    const targetFps = wantActive ? 48 : 12;
     if (appliedFrameRate !== targetFps) {
       appliedFrameRate = targetFps;
       try { win.webContents.setFrameRate(targetFps); } catch {}
@@ -534,6 +549,7 @@ function createCatWidgetService(options = {}) {
     facing = visualX + size / 2 < a.x + a.width / 2 ? "left" : "right";
     if (!hostArea) settings.update({ x: pl.bounds.x, y: pl.bounds.y, artShiftY });
     lastAutonomousMoveAt = Date.now();
+    syncFrameRate(3500);
     publish();
     scheduleRoam();
     return true;
@@ -604,6 +620,7 @@ function createCatWidgetService(options = {}) {
     } else if (settings.get("roamMinMinutes") !== oldMin || settings.get("roamMaxMinutes") !== oldMax) {
       scheduleRoam();
     }
+    syncFrameRate(partial && "lowGpuIdle" in partial ? 1200 : 0);
     publish();
     return snapshot();
   }
@@ -1051,6 +1068,7 @@ function createCatWidgetService(options = {}) {
     isEnabled: () => enabled,
     getSnapshot: snapshot,
     apply,
+    setLowGpuIdle: (on) => apply({ lowGpuIdle: Boolean(on) }),
     setOverlayPosition: (x, y) => {
       if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return snapshot();
       settings.update({
@@ -1103,6 +1121,7 @@ function createCatWidgetService(options = {}) {
           const res = computeShyDodgePosition(curBounds, cursor, wa);
           if (res.dodging) {
             if (!savedPreDodgeBounds) savedPreDodgeBounds = { ...curBounds };
+            syncFrameRate(1500);
             win.setBounds({ x: res.x, y: res.y, width: curBounds.width, height: curBounds.height });
           }
         } catch {}
@@ -1131,6 +1150,7 @@ function createCatWidgetService(options = {}) {
       const safe = computeShyDodgePosition({ x: tx, y: ty, width: cur.width, height: cur.height }, cursor, wa);
       win.setBounds({ x: safe.x, y: safe.y, width: cur.width, height: cur.height });
       lastAutonomousMoveAt = Date.now();
+      syncFrameRate(3500);
       return true;
     },
     getWindowBounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),

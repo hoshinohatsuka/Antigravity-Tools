@@ -37,7 +37,7 @@
    idleImg.src=animSrc;
   }
  }
- function wakeIdleRest(rearmMs=2000){
+ function wakeIdleRest(rearmMs=6000){
   clearTimeout(idleRestTimer);idleRestTimer=null;
   if(mascot.dataset.paused==="true"){
    delete mascot.dataset.paused;
@@ -45,17 +45,17 @@
   }
   if(rearmMs>0)scheduleIdleRest(rearmMs);
  }
- function scheduleIdleRest(delayMs=2000){
+ function scheduleIdleRest(delayMs=6000){
   clearTimeout(idleRestTimer);idleRestTimer=null;
-  if(!snapshot||snapshot.settings?.lowGpuIdle===false)return;
+  if(!snapshot||snapshot.settings?.lowGpuIdle!==true)return;
   const st=snapshot.state||"idle";
-  const canRest=closed&&!temporary&&!pointer&&!hit&&!mascot.dataset.expression&&(st==="idle"||st==="offline"||st==="thinking"||st==="warning");
+  const canRest=closed&&!temporary&&!pointer&&!hit&&!mascot.dataset.expression&&(st==="idle"||st==="offline");
   if(!canRest)return;
   idleRestTimer=setTimeout(()=>{
    idleRestTimer=null;
-   if(!snapshot||snapshot.settings?.lowGpuIdle===false)return;
+   if(!snapshot||snapshot.settings?.lowGpuIdle!==true)return;
    const curSt=snapshot.state||"idle";
-   if(closed&&!temporary&&!pointer&&!hit&&!mascot.dataset.expression&&(curSt==="idle"||curSt==="offline"||curSt==="thinking"||curSt==="warning")){
+   if(closed&&!temporary&&!pointer&&!hit&&!mascot.dataset.expression&&(curSt==="idle"||curSt==="offline")){
     mascot.dataset.paused="true";
     applyPausedSpriteSwap(true);
    }
@@ -180,7 +180,7 @@
  function render(){
   if(!snapshot)return;const s=snapshot.settings,l=snapshot.ledger,pages=getPages();
   if(!pages.includes(selected))selected="quota";
-  mascot.style.setProperty("--agy-width",(snapshot.displayScale||s.scale)+"px");mascot.style.setProperty("--agy-shift",(snapshot.artShift||0)+"px");mascot.style.setProperty("--agy-shift-y",(snapshot.artShiftY||0)+"px");mascot.dataset.bubblePos=snapshot.bubbleBelow?"below":"above";mascot.dataset.state=snapshot.state;mascot.dataset.dock=snapshot.dockSide||"";mascot.dataset.facing=snapshot.facing||"left";mascot.dataset.reducedMotion=String(s.reducedMotion);mascot.dataset.lowGpu=String(s.lowGpuIdle!==false);
+  mascot.style.setProperty("--agy-width",(snapshot.displayScale||s.scale)+"px");mascot.style.setProperty("--agy-shift",(snapshot.artShift||0)+"px");mascot.style.setProperty("--agy-shift-y",(snapshot.artShiftY||0)+"px");mascot.dataset.bubblePos=snapshot.bubbleBelow?"below":"above";mascot.dataset.state=snapshot.state;mascot.dataset.dock=snapshot.dockSide||"";mascot.dataset.facing=snapshot.facing||"left";mascot.dataset.reducedMotion=String(s.reducedMotion);mascot.dataset.lowGpu=String(s.lowGpuIdle===true);
   const idleImg=document.querySelector(".agy-frame--idle");
   if(idleImg){
    const hiveUrl=snapshot.hiveCharacterSprite;
@@ -266,11 +266,11 @@
    $("meta").textContent=r?"本机记录 · 费用 —（无价格来源）":"等待真实会话记录";
   }else{$("title").textContent="喵言喵语";$("value").hidden=false;$("value").classList.add("agy-phrase");if(talkState!==(snapshot.persistentState||snapshot.state)){talkState=snapshot.persistentState||snapshot.state;talkLine=personality.say(talkState==="offline"?"idle":talkState);}$("value").textContent=talkLine;$("meta").textContent="点点本喵，再聊一句";}
   if(selected!=="talk")$("value").classList.remove("agy-phrase");
-  const restableState=snapshot.state==="idle"||snapshot.state==="offline"||snapshot.state==="thinking"||snapshot.state==="warning";
-  if(!closed||temporary||pointer||hit||mascot.dataset.expression||!restableState||s.lowGpuIdle===false){
+  const restableState=snapshot.state==="idle"||snapshot.state==="offline";
+  if(!closed||temporary||pointer||hit||mascot.dataset.expression||!restableState||s.lowGpuIdle!==true){
    wakeIdleRest(0);
   }else if(mascot.dataset.paused!=="true"&&!idleRestTimer){
-   scheduleIdleRest(2000);
+   scheduleIdleRest(6000);
   }
  }
  function message(title,body,detail="",ms=4500,meta=""){clearTimeout(timeout);temporary={title,body,detail,meta};closed=false;render();if(ms>0)timeout=setTimeout(()=>{temporary=null;render();},ms);}
@@ -292,17 +292,29 @@
  function animatePress(pressed){motion.dataset.pressed=String(pressed);}
  function activate(){if(selected!=="talk"){showQuota();return;}if(temporary)return;closed=false;armBubble();talkState=snapshot.persistentState||snapshot.state;talkLine=personality.say(talkState==="offline"?"idle":talkState);render();}
  function showQuota(){clearTimeout(timeout);temporary=null;closed=false;armBubble();selected="quota";api.save({bubblePage:"quota",bubbleOn:true});render();}
- motion.addEventListener("pointerdown",e=>{if(e.button!==0)return;const r=motion.getBoundingClientRect();const relY=r.height>0?(e.clientY-r.top)/r.height:1;pointer={id:e.pointerId,x:e.screenX,y:e.screenY,moved:false,earHit:relY<=0.36};motion.setPointerCapture(e.pointerId);animatePress(true);api.pointer({action:"down",point:{x:e.screenX,y:e.screenY}});play("press");});
+ let moveRafId=0,pendingMovePoint=null;
+ function flushPendingMove(){
+  if(moveRafId&&typeof cancelAnimationFrame==="function"){cancelAnimationFrame(moveRafId);moveRafId=0;}
+  if(pendingMovePoint){const pt=pendingMovePoint;pendingMovePoint=null;api.pointer({action:"move",point:pt});}
+ }
+ motion.addEventListener("pointerdown",e=>{if(e.button!==0)return;wakeIdleRest(0);const r=motion.getBoundingClientRect();const relY=r.height>0?(e.clientY-r.top)/r.height:1;pointer={id:e.pointerId,x:e.screenX,y:e.screenY,moved:false,earHit:relY<=0.36};motion.setPointerCapture(e.pointerId);animatePress(true);api.pointer({action:"down",point:{x:e.screenX,y:e.screenY}});play("press");});
  motion.addEventListener("pointermove",e=>{
-  if(pointer){if(Math.hypot(e.screenX-pointer.x,e.screenY-pointer.y)>8)pointer.moved=true;api.pointer({action:"move",point:{x:e.screenX,y:e.screenY}});return;}
+  if(pointer){
+   if(Math.hypot(e.screenX-pointer.x,e.screenY-pointer.y)>8)pointer.moved=true;
+   pendingMovePoint={x:e.screenX,y:e.screenY};
+   if(!moveRafId&&typeof requestAnimationFrame==="function"){
+    moveRafId=requestAnimationFrame(()=>{moveRafId=0;if(pointer&&pendingMovePoint){const pt=pendingMovePoint;pendingMovePoint=null;api.pointer({action:"move",point:pt});}});
+   }else if(typeof requestAnimationFrame!=="function"){flushPendingMove();}
+   return;
+  }
   const now=Date.now();hoverCount=now-hoverTime<250?hoverCount+1:1;hoverTime=now;if(hoverCount>16&&now-petAt>12000){hoverCount=0;petAt=now;api.pointer("pet");}
  });
  const EAR_LINES=["呀…！别突然捏本喵耳朵呀，怪痒的喵~ 😳","耳朵是灵感雷达开关！再摸就要收费啦 (10✦) ✨","嘿嘿…被你发现耳朵最敏感的秘密了，今天 Bug 一定退散！","呜喵~ 轻轻揉一下就好，我帮你盯着上面的代码呢 🐾","触发猫耳幸运暴击！下一行代码一定一遍过 🍀"];
- async function release(cancel=false){if(!pointer)return;const earHit=Boolean(pointer.earHit);pointer=null;const result=await api.pointer(cancel?"cancel":"up");animatePress(false);if(!result?.moved&&!cancel){if(earHit&&snapshot?.settings?.headpatVoice&&snapshot?.settings?.sound){play("headpat");}else{play("release");}if(earHit&&snapshot?.settings?.easterEggs!==false){const line=EAR_LINES[Math.floor(Math.random()*EAR_LINES.length)];mascot.dataset.expression="proud";clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;render();},3200);message("🐾 猫耳彩蛋",line,"",4200,"轻戳猫耳触发隐藏互动");return;}activate();reaction(false,true);return;}play("release");}
+ async function release(cancel=false){if(!pointer)return;flushPendingMove();const earHit=Boolean(pointer.earHit);pointer=null;const result=await api.pointer(cancel?"cancel":"up");animatePress(false);if(!result?.moved&&!cancel){if(earHit&&snapshot?.settings?.headpatVoice&&snapshot?.settings?.sound){play("headpat");}else{play("release");}if(earHit&&snapshot?.settings?.easterEggs!==false){const line=EAR_LINES[Math.floor(Math.random()*EAR_LINES.length)];mascot.dataset.expression="proud";clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;render();},3200);message("🐾 猫耳彩蛋",line,"",4200,"轻戳猫耳触发隐藏互动");return;}activate();reaction(false,true);return;}play("release");}
  motion.addEventListener("pointerup",()=>release());motion.addEventListener("pointercancel",()=>release(true));motion.addEventListener("lostpointercapture",()=>release(true));window.addEventListener("blur",()=>release(true));
  motion.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();activate();reaction(false,true);}});
- window.addEventListener("mousemove",e=>{const active=!!e.target.closest(".interactive");if(hit!==active){hit=active;api.hit(active);if(active)wakeIdleRest(0);else scheduleIdleRest(1800);}});
- window.addEventListener("mouseleave",()=>{hit=false;api.hit(false);scheduleIdleRest(1800);});
+ window.addEventListener("mousemove",e=>{const active=!!e.target.closest(".interactive");if(hit!==active){hit=active;api.hit(active);if(active)wakeIdleRest(0);else scheduleIdleRest(6000);}});
+ window.addEventListener("mouseleave",()=>{hit=false;api.hit(false);scheduleIdleRest(6000);});
  api.subscribe(data=>{
   if(snapshot&&(!data.settings.sound||data.settings.soundSet!==snapshot.settings.soundSet||data.settings.volume!==snapshot.settings.volume))stopSound();
   snapshot=data;

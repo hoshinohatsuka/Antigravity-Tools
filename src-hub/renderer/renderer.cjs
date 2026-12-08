@@ -1691,6 +1691,7 @@
     renderForkTree(data);
     renderGitCheckpoints(data);
     renderOnboardingCard(data.onboarding);
+    renderUpstreamControls?.(data);
   }
 
   const {
@@ -1708,6 +1709,7 @@
     getApplyState: () => applyState,
     toast: (msg) => toast(msg),
   });
+  const { renderUpstreamControls } = window.AgyHubUpstreamControls?.createHubUpstreamControls?.({ api, $, getApplyState: () => applyState, toast: (msg) => toast(msg) }) || {};
 
   function saveSkinDebounced(patch) {
     clearTimeout(saveDebounce);

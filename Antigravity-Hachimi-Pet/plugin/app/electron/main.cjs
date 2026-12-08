@@ -355,7 +355,7 @@ function createOverlayWindow() {
     const rx = pt.x - wb.x;
     const ry = pt.y - wb.y;
 
-    if (rx !== lastX || ry !== lastY || now - lastSentAt > 15000) {
+    if (rx !== lastX || ry !== lastY || now - lastSentAt > 400) {
       lastX = rx;
       lastY = ry;
       lastSentAt = now;

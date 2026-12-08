@@ -45,6 +45,7 @@ namespace HachimiPetShell
             string targetUrl = string.Format("http://127.0.0.1:{0}/", port);
             string trayIconPath = null;
             int ownerPid = 0;
+            bool lowGpuIdle = false;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -67,6 +68,10 @@ namespace HachimiPetShell
                     int op;
                     if (int.TryParse(a.Substring("--owner-pid=".Length), out op) && op > 0) ownerPid = op;
                 }
+                else if (a == "--low-gpu-idle")
+                {
+                    lowGpuIdle = true;
+                }
             }
 
             bool createdNew;
@@ -79,7 +84,7 @@ namespace HachimiPetShell
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new OverlayForm(port, targetUrl, trayIconPath, ownerPid));
+                Application.Run(new OverlayForm(port, targetUrl, trayIconPath, ownerPid, lowGpuIdle));
             }
         }
     }
@@ -152,6 +157,7 @@ namespace HachimiPetShell
         private readonly string _targetUrl;
         private readonly string _trayIconPath;
         private readonly int _ownerPid;
+        private readonly bool _lowGpuIdle;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
 
         private WebView2 _webView;
@@ -180,12 +186,13 @@ namespace HachimiPetShell
         private bool _allowDualPets = false;
         private bool _suiteAvailable = false;
 
-        public OverlayForm(int port, string targetUrl, string trayIconPath, int ownerPid)
+        public OverlayForm(int port, string targetUrl, string trayIconPath, int ownerPid, bool lowGpuIdle)
         {
             _port = port;
             _targetUrl = targetUrl;
             _trayIconPath = trayIconPath;
             _ownerPid = ownerPid;
+            _lowGpuIdle = lowGpuIdle;
 
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -269,7 +276,7 @@ namespace HachimiPetShell
                 ex &= ~WS_EX_TRANSPARENT;
             }
             SetWindowLongPtr(Handle, GWL_EXSTYLE, new IntPtr(ex));
-            SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
             ReportHostStateAsync(shouldIgnore);
         }
@@ -342,7 +349,7 @@ namespace HachimiPetShell
                 _webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
                 _webView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
 
-                string preloadScript = BuildPreloadScript(_port);
+                string preloadScript = BuildPreloadScript(_port, _lowGpuIdle);
                 await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(preloadScript);
 
                 _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
@@ -404,10 +411,12 @@ namespace HachimiPetShell
             _cursorTimer.Start();
         }
 
-        private static string BuildPreloadScript(int port)
+        private static string BuildPreloadScript(int port, bool lowGpuIdle)
         {
+            string initFlag = lowGpuIdle ? "true" : "false";
             return @"(function() {
   if (window.petHost) return;
+  var _hachimiLowGpuIdle = " + initFlag + @";
   var cursorListeners = [];
   var commandListeners = [];
   if (window.chrome && window.chrome.webview) {
@@ -437,26 +446,43 @@ namespace HachimiPetShell
   function initHachimiGpuPacer() {
     if (window.__hachimiGpuPacerV1) return;
     window.__hachimiGpuPacerV1 = true;
-    try {
-      if (document.head) {
-        var st = document.createElement('style');
-        st.textContent =
-          '.dot-thinking,.dot-working,.dot-cmd,.dot-warn,.sub-status-dot{animation-timing-function:steps(3,end)!important}' +
-          '.status-pill,.telemetry-chip,.thinking-strip,.dynamic-thinking-island,.subagent-hud-pill,.mini-command-bar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
-          '.status-pill,.telemetry-chip,.speech-cloud,.dynamic-speech-cloud,.thinking-strip{contain:layout style}';
-        document.head.appendChild(st);
-      }
-    } catch (e) {}
+    var syncCss = function() {
+      try {
+        if (!document.head) return;
+        var baseSt = document.getElementById('__hachimi-contain-css');
+        if (!baseSt) {
+          baseSt = document.createElement('style');
+          baseSt.id = '__hachimi-contain-css';
+          baseSt.textContent = '.status-pill,.telemetry-chip,.speech-cloud,.dynamic-speech-cloud,.thinking-strip{contain:layout style}';
+          document.head.appendChild(baseSt);
+        }
+        var lowSt = document.getElementById('__hachimi-low-gpu-css');
+        if (_hachimiLowGpuIdle) {
+          if (!lowSt) { lowSt = document.createElement('style'); lowSt.id = '__hachimi-low-gpu-css'; document.head.appendChild(lowSt); }
+          lowSt.textContent = '.dot-thinking,.dot-working,.dot-cmd,.dot-warn,.sub-status-dot{animation-timing-function:steps(3,end)!important}.status-pill,.telemetry-chip,.thinking-strip,.dynamic-thinking-island,.subagent-hud-pill,.mini-command-bar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}';
+        } else if (lowSt) {
+          lowSt.remove();
+        }
+      } catch (e) {}
+    };
+    syncCss();
     var origRaf = window.requestAnimationFrame.bind(window);
     var origCancel = window.cancelAnimationFrame.bind(window);
     var activeUntil = performance.now() + 2200;
     var timerIds = new Map();
     var seq = 900000;
+    var flushTimers = function() {
+      if (!timerIds.size) return;
+      timerIds.forEach(function(item) { window.clearTimeout(item.tid); origRaf(item.cb); });
+      timerIds.clear();
+    };
     var wake = function(ms) {
       var t = performance.now() + (ms || 2600);
       if (t > activeUntil) activeUntil = t;
+      flushTimers();
     };
     window.addEventListener('pointerdown', function() { wake(4000); }, true);
+    window.addEventListener('pointermove', function(ev) { if (ev.buttons & 1) wake(2500); }, true);
     window.addEventListener('keydown', function() { wake(3000); }, true);
     var OrigWS = window.WebSocket;
     if (typeof OrigWS === 'function') {
@@ -471,28 +497,33 @@ namespace HachimiPetShell
     }
     window.requestAnimationFrame = function(cb) {
       var now = performance.now();
-      var hasOpenOverlay = Boolean(document.querySelector('.speech-cloud,.dynamic-speech-cloud,.stats-panel,.hud-settings-panel,.approval-popover'));
-      if (now < activeUntil || hasOpenOverlay) {
+      var hasOpenOverlay = Boolean(document.querySelector('.speech-cloud,.dynamic-speech-cloud,.dynamic-thinking-island,.stats-panel,.hud-settings-panel,.approval-popover'));
+      if (!_hachimiLowGpuIdle || now < activeUntil || hasOpenOverlay) {
         return origRaf(cb);
       }
       var id = ++seq;
       var tid = window.setTimeout(function() {
         timerIds.delete(id);
         origRaf(cb);
-      }, 480);
-      timerIds.set(id, tid);
+      }, 66);
+      timerIds.set(id, { tid: tid, cb: cb });
       return id;
     };
     window.cancelAnimationFrame = function(id) {
-      var tid = timerIds.get(id);
-      if (tid !== undefined) {
+      var ent = timerIds.get(id);
+      if (ent !== undefined) {
         timerIds.delete(id);
-        window.clearTimeout(tid);
+        window.clearTimeout(ent.tid);
         return;
       }
       return origCancel(id);
     };
     window.__hachimiWakeLoop = wake;
+    window.__hachimiSetLowGpuIdle = function(v) {
+      _hachimiLowGpuIdle = !!v;
+      syncCss();
+      if (!_hachimiLowGpuIdle) flushTimers();
+    };
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initHachimiGpuPacer, { once: true });
@@ -503,6 +534,9 @@ namespace HachimiPetShell
     bridgePort: " + port.ToString() + @",
     setMouseCapture: function(capture) {
       var next = !!capture;
+      if (next && window.__hachimiWakeLoop) {
+        window.__hachimiWakeLoop(3200);
+      }
       var now = Date.now();
       if (next === _lastCap && (now - _lastCapAt) < 650) return;
       _lastCap = next;

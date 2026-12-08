@@ -358,17 +358,9 @@ export const WhaleStage = forwardRef<WhaleControllerHandle, WhaleStageProps>(fun
         }
         const activeNow = isMainActive || hasActiveSub || Boolean(ctl.pressing);
         if (activeNow) lastActiveAt = now;
-        const idleAgeMs = now - lastActiveAt;
-        const minFrameMs = activeNow || idleAgeMs < 2400 ? 20 : (idleAgeMs < 6500 ? 120 : 320);
+        const minFrameMs = activeNow || (now - lastActiveAt) < 2400 ? 16 : 33;
         if (elapsedMs < minFrameMs) {
-          if (minFrameMs >= 100) {
-            idleTimerId = window.setTimeout(() => {
-              idleTimerId = 0;
-              if (!cancelled) rafId = requestAnimationFrame(loop);
-            }, Math.max(16, Math.round(minFrameMs - elapsedMs)));
-          } else {
-            rafId = requestAnimationFrame(loop);
-          }
+          rafId = requestAnimationFrame(loop);
           return;
         }
 

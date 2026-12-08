@@ -10,14 +10,14 @@ const ROOT = path.resolve(__dirname, '..');
 const { SettingsManager } = require(path.join(ROOT, 'Antigravity-Cat-Widget/src/domain/settings.cjs'));
 const { characterPlacement } = require(path.join(ROOT, 'Antigravity-Cat-Widget/src/domain/host-visibility.cjs'));
 
-test('P2-1: Cat-Widget SettingsManager defaults lowGpuIdle=true and supports rollback toggle', () => {
+test('P2-1: Cat-Widget SettingsManager defaults lowGpuIdle=false (smooth) and supports opt-in power-saver toggle', () => {
   const tmpFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'p2-cat-set-')), 'settings.json');
   const sm = new SettingsManager(tmpFile);
-  assert.equal(sm.get('lowGpuIdle'), true);
-  sm.update({ lowGpuIdle: false });
-  assert.equal(new SettingsManager(tmpFile).get('lowGpuIdle'), false);
+  assert.equal(sm.get('lowGpuIdle'), false);
   sm.update({ lowGpuIdle: true });
-  assert.equal(sm.get('lowGpuIdle'), true);
+  assert.equal(new SettingsManager(tmpFile).get('lowGpuIdle'), true);
+  sm.update({ lowGpuIdle: false });
+  assert.equal(sm.get('lowGpuIdle'), false);
 });
 
 test('P2-2: Cat-Widget V072-2 top-edge drag placement & bubbleBelow remain intact with P2 changes', () => {
@@ -159,34 +159,56 @@ test('P2-3: Cat-Widget renderer enters data-paused after undisturbed idle and wa
   vm.runInNewContext(rendererSrc, sandbox);
   await new Promise((r) => setImmediate(r));
 
+  // Smooth default (lowGpuIdle: false): never freezes even after long idle
   const mascot = elements.get('mascot');
-  assert.equal(mascot.dataset.lowGpu, 'true');
-  assert.equal(mascot.dataset.paused, undefined);
-
-  // Advance clock past 3200ms idle threshold -> mascot enters paused state
-  fakeNow += 3500;
+  const smoothSnap = { ...baseSnap, settings: { ...baseSnap.settings, lowGpuIdle: false } };
+  subCb(smoothSnap);
+  fakeNow += 10000;
   for (const t of [...scheduledTimeouts]) {
     if (!t.cleared && t.due <= fakeNow) { t.cleared = true; t.fn(); }
   }
-  assert.equal(mascot.dataset.paused, 'true', 'Mascot must pause animations after undisturbed idle window');
+  assert.equal(mascot.dataset.lowGpu, 'false');
+  assert.equal(mascot.dataset.paused, undefined);
+
+  // Opt-in power saver (lowGpuIdle: true): thinking MUST NOT freeze
+  subCb({ ...baseSnap, state: 'thinking', persistentState: 'thinking', settings: { ...baseSnap.settings, lowGpuIdle: true } });
+  fakeNow += 8000;
+  for (const t of [...scheduledTimeouts]) {
+    if (!t.cleared && t.due <= fakeNow) { t.cleared = true; t.fn(); }
+  }
+  assert.equal(mascot.dataset.lowGpu, 'true');
+  assert.equal(mascot.dataset.paused, undefined, 'Thinking state must stay active under power-saver mode');
+
+  // Opt-in power saver in undisturbed idle enters data-paused after 6000ms
+  subCb(baseSnap);
+  fakeNow += 6500;
+  for (const t of [...scheduledTimeouts]) {
+    if (!t.cleared && t.due <= fakeNow) { t.cleared = true; t.fn(); }
+  }
+  assert.equal(mascot.dataset.paused, 'true', 'Mascot must pause animations after 6s undisturbed idle when power-saver enabled');
 
   // Hovering .interactive wakes mascot immediately (< 1ms)
   winListeners.get('mousemove')({ target: elements.get('motion') });
   assert.equal(mascot.dataset.paused, undefined, 'Hovering mascot must wake animations immediately');
   assert.equal(hitCalls.at(-1), true);
 
-  // Opening bubble keeps mascot awake even after 5 seconds
+  // Pointerdown wakes immediately without waiting for hover
+  elements.get('motion')._listeners.get('pointerdown')({ button: 0, pointerId: 1, clientY: 100, screenX: 10, screenY: 10 });
+  assert.equal(mascot.dataset.paused, undefined);
+  await elements.get('motion')._listeners.get('pointercancel')();
+
+  // Opening bubble keeps mascot awake even after 8 seconds
   elements.get('toggle').onclick();
-  fakeNow += 5000;
+  fakeNow += 8000;
   for (const t of [...scheduledTimeouts]) {
     if (!t.cleared && t.due <= fakeNow) { t.cleared = true; t.fn(); }
   }
   assert.equal(mascot.dataset.paused, undefined, 'Open bubble must prevent idle pause');
 
-  // Subscribing with lowGpuIdle=false disables paused mode completely
+  // Reverting lowGpuIdle=false disables paused mode completely
   elements.get('close').onclick();
-  subCb({ ...baseSnap, settings: { ...baseSnap.settings, lowGpuIdle: false } });
-  fakeNow += 5000;
+  subCb(smoothSnap);
+  fakeNow += 8000;
   for (const t of [...scheduledTimeouts]) {
     if (!t.cleared && t.due <= fakeNow) { t.cleared = true; t.fn(); }
   }
@@ -194,12 +216,26 @@ test('P2-3: Cat-Widget renderer enters data-paused after undisturbed idle and wa
   assert.equal(mascot.dataset.paused, undefined);
 });
 
-test('P2-4: Hachimi-Pet src-app and plugin electron preload & pet-service remain byte-identical and obey redlines', () => {
-  for (const name of ['preload.cjs', 'pet-service.cjs']) {
+test('P2-4: Hachimi-Pet src-app and plugin electron + rig.js remain byte-identical, obey heartbeat <= 500ms, and drop 480ms lag', () => {
+  for (const name of ['preload.cjs', 'pet-service.cjs', 'main.cjs', 'webview2-host.cjs']) {
     const srcA = fs.readFileSync(path.join(ROOT, 'Antigravity-Hachimi-Pet/src-app/electron', name), 'utf8');
     const srcB = fs.readFileSync(path.join(ROOT, 'Antigravity-Hachimi-Pet/plugin/app/electron', name), 'utf8');
     assert.equal(srcA, srcB, `${name} must stay byte-identical between src-app and plugin/app`);
     assert.equal(new RegExp(':ha' + 's\\(').test(srcA), false);
     assert.equal(new RegExp('task' + 'kill', 'i').test(srcA), false);
+    if (name === 'pet-service.cjs' || name === 'main.cjs') {
+      assert.equal(srcA.includes('lastSentAt > 15000'), false, `${name} must not exceed 1600ms mouseCapture lease`);
+      assert.equal(srcA.includes('lastSentAt > 400'), true, `${name} must keep <= 500ms stationary cursor heartbeat`);
+    }
+    if (name === 'pet-service.cjs') {
+      assert.equal(srcA.includes('},480);'), false, 'pet-service must not throttle rAF at 480ms');
+      assert.equal(srcA.includes('let lowGpuIdle = options.lowGpuIdle === true;'), true);
+    }
   }
+  const rigA = fs.readFileSync(path.join(ROOT, 'Antigravity-Hachimi-Pet/src-app/public/coopanion/kit/rig.js'), 'utf8');
+  const rigB = fs.readFileSync(path.join(ROOT, 'Antigravity-Hachimi-Pet/plugin/app/dist/coopanion/kit/rig.js'), 'utf8');
+  assert.equal(rigA, rigB, 'rig.js must stay byte-identical between src-app and plugin/app');
+  const shellCs = fs.readFileSync(path.join(ROOT, 'Antigravity-Hachimi-Pet/src-app/shell-win32/HachimiPetShell.cs'), 'utf8');
+  assert.equal(shellCs.includes('}, 480);'), false, 'HachimiPetShell.cs must not contain 480ms throttle');
+  assert.equal(shellCs.includes('--low-gpu-idle'), true);
 });

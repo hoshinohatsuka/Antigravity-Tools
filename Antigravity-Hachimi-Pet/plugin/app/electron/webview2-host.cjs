@@ -68,6 +68,7 @@ async function main() {
     `--url=http://127.0.0.1:${DEFAULT_PORT}/`,
     `--owner-pid=${process.pid}`,
   ];
+  if (process.env.HACHIMI_LOW_GPU_IDLE === '1') shellArgs.push('--low-gpu-idle');
   const iconPath = resolveTrayIcon();
   if (iconPath) {
     shellArgs.push(`--icon=${iconPath}`);

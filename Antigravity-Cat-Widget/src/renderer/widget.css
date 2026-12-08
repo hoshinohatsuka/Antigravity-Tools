@@ -102,6 +102,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .agy-art[data-hive-pack="true"] .agy-expression{display:none!important}
 .agy-art[data-hive-pack="true"][data-expression] .agy-frame--idle{opacity:1!important}
 .agy-art[data-reduced-motion="true"] .agy-face{animation:none!important}
-.agy-art[data-low-gpu="true"] .agy-motion,.agy-art[data-low-gpu="true"] .agy-effect,.agy-art[data-low-gpu="true"] .pet-aura-slot,.agy-art[data-low-gpu="true"] .pet-furniture-slot,.agy-art[data-low-gpu="true"] .agy-quota__fill::after{animation-timing-function:steps(4,end)!important}
+.agy-art[data-low-gpu="true"][data-paused="true"] .agy-motion{animation-play-state:paused!important}
 .agy-art[data-paused="true"] .agy-effect--thinking{display:none!important}
 .agy-art[data-paused="true"],.agy-art[data-paused="true"] *,.agy-art[data-paused="true"] *::after,.agy-art[data-paused="true"] *::before{animation-play-state:paused!important}
