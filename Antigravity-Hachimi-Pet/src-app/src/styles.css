@@ -202,22 +202,22 @@ body,
 .dot-thinking {
   background: var(--accent);
   box-shadow: 0 0 10px var(--accent);
-  animation: pulseDot 1.2s infinite ease-in-out;
+  animation: pulseDot 1.4s steps(3, end) infinite;
 }
 .dot-working {
   background: var(--emerald);
   box-shadow: 0 0 10px var(--emerald);
-  animation: pulseDot 1.2s infinite ease-in-out;
+  animation: pulseDot 1.4s steps(3, end) infinite;
 }
 .dot-cmd {
   background: var(--amber);
   box-shadow: 0 0 10px var(--amber);
-  animation: pulseDot 1s infinite ease-in-out;
+  animation: pulseDot 1.2s steps(3, end) infinite;
 }
 .dot-warn {
   background: #f97316;
   box-shadow: 0 0 12px #f97316;
-  animation: pulseDot 0.8s infinite ease-in-out;
+  animation: pulseDot 1s steps(3, end) infinite;
 }
 .dot-ready {
   background: var(--violet);

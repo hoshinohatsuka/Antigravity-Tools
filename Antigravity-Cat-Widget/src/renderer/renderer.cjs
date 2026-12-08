@@ -1,7 +1,66 @@
 (async()=>{
  const api=window.widgetApi,$=id=>document.getElementById(id),mascot=$("mascot");
  let snapshot,selected="quota",closed=true,temporary=null,timeout,pointer=null,gesture=0,currentSound=null,petAt=0,hoverCount=0,hoverTime=0,hit=null;
- let personality,talkState,talkLine,eggTimer,autoHide,hideAnimation,lastBubbleOpen=null,lastCtxAlertKey="",lastSettingsBubblePage="",copyFeedbackTimer=null;
+ let personality,talkState,talkLine,eggTimer,autoHide,hideAnimation,lastBubbleOpen=null,lastCtxAlertKey="",lastSettingsBubblePage="",copyFeedbackTimer=null,idleRestTimer=null;
+ const staticSpriteCache=new Map();
+ function captureStaticFirstFrame(srcUrl,cb){
+  if(!srcUrl){cb("");return;}
+  if(staticSpriteCache.has(srcUrl)){cb(staticSpriteCache.get(srcUrl));return;}
+  try{
+   const im=new Image();
+   im.onload=()=>{
+    try{
+     const w=Math.max(1,im.naturalWidth||256),h=Math.max(1,im.naturalHeight||256);
+     const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+     const ctx=cv.getContext("2d");
+     if(!ctx){cb("");return;}
+     ctx.drawImage(im,0,0,w,h);
+     const dataUrl=cv.toDataURL("image/png");
+     staticSpriteCache.set(srcUrl,dataUrl);
+     cb(dataUrl);
+    }catch{cb("");}
+   };
+   im.onerror=()=>cb("");
+   im.src=srcUrl;
+  }catch{cb("");}
+ }
+ function applyPausedSpriteSwap(paused){
+  const idleImg=document.querySelector?.(".agy-frame--idle");
+  if(!idleImg||mascot.dataset.hivePack!=="true")return;
+  const animSrc=idleImg.getAttribute("data-anim-src")||"";
+  if(!animSrc)return;
+  if(paused){
+   const cached=staticSpriteCache.get(animSrc);
+   if(cached){if(idleImg.src!==cached)idleImg.src=cached;}
+   else captureStaticFirstFrame(animSrc,(dataUrl)=>{if(dataUrl&&mascot.dataset.paused==="true"&&idleImg.getAttribute("data-anim-src")===animSrc)idleImg.src=dataUrl;});
+  }else if(idleImg.src!==animSrc){
+   idleImg.src=animSrc;
+  }
+ }
+ function wakeIdleRest(rearmMs=2000){
+  clearTimeout(idleRestTimer);idleRestTimer=null;
+  if(mascot.dataset.paused==="true"){
+   delete mascot.dataset.paused;
+   applyPausedSpriteSwap(false);
+  }
+  if(rearmMs>0)scheduleIdleRest(rearmMs);
+ }
+ function scheduleIdleRest(delayMs=2000){
+  clearTimeout(idleRestTimer);idleRestTimer=null;
+  if(!snapshot||snapshot.settings?.lowGpuIdle===false)return;
+  const st=snapshot.state||"idle";
+  const canRest=closed&&!temporary&&!pointer&&!hit&&!mascot.dataset.expression&&(st==="idle"||st==="offline"||st==="thinking"||st==="warning");
+  if(!canRest)return;
+  idleRestTimer=setTimeout(()=>{
+   idleRestTimer=null;
+   if(!snapshot||snapshot.settings?.lowGpuIdle===false)return;
+   const curSt=snapshot.state||"idle";
+   if(closed&&!temporary&&!pointer&&!hit&&!mascot.dataset.expression&&(curSt==="idle"||curSt==="offline"||curSt==="thinking"||curSt==="warning")){
+    mascot.dataset.paused="true";
+    applyPausedSpriteSwap(true);
+   }
+  },delayMs);
+ }
  function armBubble(){clearTimeout(autoHide);if(!closed)autoHide=setTimeout(()=>{closed=true;render();},6500);}
  function bubbleVisibility(open){const bubble=$("bubble");if(lastBubbleOpen===open)return;lastBubbleOpen=open;clearTimeout(hideAnimation);bubble.inert=!open;bubble.setAttribute("aria-hidden",String(!open));if(open){bubble.hidden=false;void bubble.offsetWidth;requestAnimationFrame(()=>{if(lastBubbleOpen)bubble.dataset.open="true";});}else{bubble.dataset.open="false";hideAnimation=setTimeout(()=>{if(!lastBubbleOpen)bubble.hidden=true;},snapshot?.settings.reducedMotion?0:180);}}
  function stopReaction(){clearTimeout(eggTimer);if(mascot.dataset.expression){delete mascot.dataset.expression;talkState=null;}}
@@ -121,7 +180,7 @@
  function render(){
   if(!snapshot)return;const s=snapshot.settings,l=snapshot.ledger,pages=getPages();
   if(!pages.includes(selected))selected="quota";
-  mascot.style.setProperty("--agy-width",(snapshot.displayScale||s.scale)+"px");mascot.style.setProperty("--agy-shift",(snapshot.artShift||0)+"px");mascot.style.setProperty("--agy-shift-y",(snapshot.artShiftY||0)+"px");mascot.dataset.bubblePos=snapshot.bubbleBelow?"below":"above";mascot.dataset.state=snapshot.state;mascot.dataset.dock=snapshot.dockSide||"";mascot.dataset.facing=snapshot.facing||"left";mascot.dataset.reducedMotion=String(s.reducedMotion);
+  mascot.style.setProperty("--agy-width",(snapshot.displayScale||s.scale)+"px");mascot.style.setProperty("--agy-shift",(snapshot.artShift||0)+"px");mascot.style.setProperty("--agy-shift-y",(snapshot.artShiftY||0)+"px");mascot.dataset.bubblePos=snapshot.bubbleBelow?"below":"above";mascot.dataset.state=snapshot.state;mascot.dataset.dock=snapshot.dockSide||"";mascot.dataset.facing=snapshot.facing||"left";mascot.dataset.reducedMotion=String(s.reducedMotion);mascot.dataset.lowGpu=String(s.lowGpuIdle!==false);
   const idleImg=document.querySelector(".agy-frame--idle");
   if(idleImg){
    const hiveUrl=snapshot.hiveCharacterSprite;
@@ -133,12 +192,17 @@
      idleImg.dataset.fallback="0";
      idleImg.setAttribute("data-hive-src",hiveUrl);
      resolveBlobSprite(hiveUrl,(resolvedSrc)=>{
-      if(idleImg.getAttribute("data-hive-src")===hiveUrl)idleImg.src=resolvedSrc||hiveUrl;
+      const finalSrc=resolvedSrc||hiveUrl;
+      if(idleImg.getAttribute("data-hive-src")===hiveUrl){
+       idleImg.setAttribute("data-anim-src",finalSrc);
+       if(mascot.dataset.paused==="true")applyPausedSpriteSwap(true);
+       else idleImg.src=finalSrc;
+      }
      });
     }
    }else{
     mascot.dataset.hivePack="false";
-    if(idleImg.hasAttribute("data-hive-src")){idleImg.removeAttribute("data-hive-src");idleImg.src=defaultSrc;}
+    if(idleImg.hasAttribute("data-hive-src")){idleImg.removeAttribute("data-hive-src");idleImg.removeAttribute("data-anim-src");idleImg.src=defaultSrc;}
    }
   }
   renderCosmetics();
@@ -202,6 +266,12 @@
    $("meta").textContent=r?"本机记录 · 费用 —（无价格来源）":"等待真实会话记录";
   }else{$("title").textContent="喵言喵语";$("value").hidden=false;$("value").classList.add("agy-phrase");if(talkState!==(snapshot.persistentState||snapshot.state)){talkState=snapshot.persistentState||snapshot.state;talkLine=personality.say(talkState==="offline"?"idle":talkState);}$("value").textContent=talkLine;$("meta").textContent="点点本喵，再聊一句";}
   if(selected!=="talk")$("value").classList.remove("agy-phrase");
+  const restableState=snapshot.state==="idle"||snapshot.state==="offline"||snapshot.state==="thinking"||snapshot.state==="warning";
+  if(!closed||temporary||pointer||hit||mascot.dataset.expression||!restableState||s.lowGpuIdle===false){
+   wakeIdleRest(0);
+  }else if(mascot.dataset.paused!=="true"&&!idleRestTimer){
+   scheduleIdleRest(2000);
+  }
  }
  function message(title,body,detail="",ms=4500,meta=""){clearTimeout(timeout);temporary={title,body,detail,meta};closed=false;render();if(ms>0)timeout=setTimeout(()=>{temporary=null;render();},ms);}
  function select(delta){armBubble();clearTimeout(timeout);temporary=null;closed=false;const pages=getPages();if(!pages.includes(selected))selected="quota";selected=pages[(pages.indexOf(selected)+delta+pages.length)%pages.length];lastSettingsBubblePage=selected;api.save({bubblePage:selected});render();}
@@ -231,8 +301,8 @@
  async function release(cancel=false){if(!pointer)return;const earHit=Boolean(pointer.earHit);pointer=null;const result=await api.pointer(cancel?"cancel":"up");animatePress(false);if(!result?.moved&&!cancel){if(earHit&&snapshot?.settings?.headpatVoice&&snapshot?.settings?.sound){play("headpat");}else{play("release");}if(earHit&&snapshot?.settings?.easterEggs!==false){const line=EAR_LINES[Math.floor(Math.random()*EAR_LINES.length)];mascot.dataset.expression="proud";clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;render();},3200);message("🐾 猫耳彩蛋",line,"",4200,"轻戳猫耳触发隐藏互动");return;}activate();reaction(false,true);return;}play("release");}
  motion.addEventListener("pointerup",()=>release());motion.addEventListener("pointercancel",()=>release(true));motion.addEventListener("lostpointercapture",()=>release(true));window.addEventListener("blur",()=>release(true));
  motion.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();activate();reaction(false,true);}});
- window.addEventListener("mousemove",e=>{const active=!!e.target.closest(".interactive");if(hit!==active){hit=active;api.hit(active);}});
- window.addEventListener("mouseleave",()=>{hit=false;api.hit(false);});
+ window.addEventListener("mousemove",e=>{const active=!!e.target.closest(".interactive");if(hit!==active){hit=active;api.hit(active);if(active)wakeIdleRest(0);else scheduleIdleRest(1800);}});
+ window.addEventListener("mouseleave",()=>{hit=false;api.hit(false);scheduleIdleRest(1800);});
  api.subscribe(data=>{
   if(snapshot&&(!data.settings.sound||data.settings.soundSet!==snapshot.settings.soundSet||data.settings.volume!==snapshot.settings.volume))stopSound();
   snapshot=data;
@@ -262,5 +332,5 @@
  function reaction(manual=false,clicked=false){if(!snapshot||!personality)return;const kind=personality.reaction({enabled:snapshot.settings.easterEggs,hidden:document.hidden||closed||!snapshot.settings.bubbleOn,busy:!!temporary||!!pointer||(clicked&&!!mascot.dataset.expression),state:clicked?snapshot.persistentState:snapshot.state},manual,clicked);if(!kind)return;mascot.dataset.expression=kind;if(selected==="talk"){talkLine=personality.say(kind);render();}clearTimeout(eggTimer);eggTimer=setTimeout(()=>{delete mascot.dataset.expression;talkState=null;render();},3200);}
  api.onReaction(()=>reaction(true));const ambient=setInterval(()=>reaction(),30000),countdown=setInterval(()=>{if(!closed&&selected==="quota")render();},30000),liveTick=setInterval(()=>{if(!closed&&!document.hidden&&snapshot?.settings?.bubbleOn)updateLiveActivityDom();},1000);
  snapshot=await api.get();personality=new window.StarPersonality(snapshot.dialogue);lastSettingsBubblePage=snapshot.settings.bubblePage;selected=snapshot.settings.bubblePage;render();
- window.addEventListener("beforeunload",()=>{clearTimeout(timeout);clearTimeout(autoHide);clearTimeout(hideAnimation);clearTimeout(eggTimer);clearInterval(ambient);clearInterval(countdown);clearInterval(liveTick);stopSound();});
+ window.addEventListener("beforeunload",()=>{clearTimeout(timeout);clearTimeout(autoHide);clearTimeout(hideAnimation);clearTimeout(eggTimer);clearTimeout(idleRestTimer);clearInterval(ambient);clearInterval(countdown);clearInterval(liveTick);stopSound();staticSpriteCache.clear();});
 })();

@@ -26,7 +26,7 @@ if (!process.versions.electron) {
   process.exit(res.status ?? 1);
 }
 
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const ISOLATED_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-gpu-bench-'));
 const OUT_FILE = process.argv.find((a) => a.startsWith('--out='))?.slice(6) || '';
 const ASSERT_GATE = process.argv.includes('--assert-gate');
@@ -57,8 +57,8 @@ function sampleElectronProcessTree(rootPid) {
   return Array.isArray(parsed) ? parsed : [parsed];
 }
 
-async function sampleStage(label, durationMs = 6000) {
-  await new Promise((r) => setTimeout(r, 1500));
+async function sampleStage(label, durationMs = 6000, settleMs = 1500) {
+  await new Promise((r) => setTimeout(r, settleMs));
   const s1 = sampleElectronProcessTree(process.pid);
   const t1 = performance.now();
   await new Promise((r) => setTimeout(r, durationMs));
@@ -107,6 +107,7 @@ function createHubWindow(show = true) {
 app.whenReady().then(async () => {
   let exitCode = 0;
   try {
+    ipcMain.handle('tools:get', () => null);
     const stages = [];
     stages.push(await sampleStage('0_bare_idle', 4500));
 
@@ -122,6 +123,7 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 3; i++) {
       const w2 = await createHubWindow(false);
       hubWarmRecreateMs.push(w2.loadMs);
+      await new Promise((r) => setTimeout(r, 80));
       w2.win.destroy();
       await new Promise((r) => setTimeout(r, 200));
     }
@@ -132,6 +134,7 @@ app.whenReady().then(async () => {
       hostWindowOnly: false,
       alwaysOnTop: false,
       clickThrough: true,
+      contextAlertOn: false,
       x: 40,
       y: 40,
       scale: 220,
@@ -141,18 +144,18 @@ app.whenReady().then(async () => {
 
     const catSvc = createCatWidgetService({ dataDir: catDir, enabled: true });
     catSvc.start();
-    stages.push(await sampleStage('2a_cat_only_static', 6000));
+    stages.push(await sampleStage('2a_cat_only_static', 6000, 5200));
 
-    catSvc.updateSettings?.({ characterPack: 'hive-neon' });
-    stages.push(await sampleStage('2b_cat_only_apng', 6000));
+    catSvc.apply?.({ characterPack: 'hive-neon' });
+    stages.push(await sampleStage('2b_cat_only_apng', 6000, 5200));
 
     catSvc.setEnabled(false);
     const hachimiSvc = createHachimiPetService({ port: 27895, enabled: true, shellMode: 'electron' });
     await hachimiSvc.start();
-    stages.push(await sampleStage('3_hachimi_only_electron', 7000));
+    stages.push(await sampleStage('3_hachimi_only_electron', 7000, 5200));
 
     catSvc.setEnabled(true);
-    stages.push(await sampleStage('4_both_pets_idle', 7000));
+    stages.push(await sampleStage('4_both_pets_idle', 7000, 5500));
 
     catSvc.stop();
     hachimiSvc.stop();

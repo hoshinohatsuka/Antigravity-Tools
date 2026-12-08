@@ -59,8 +59,82 @@ function createCatWidgetService(options = {}) {
   let dragTimer = null;
   let visualChecking = false;
   let blankFrames = 0;
+  let healthyChecks = 0;
   let visualCheckInterval = 15000;
   let lastVisualCheck = 0;
+  let hoverInteractive = false;
+  let cursorInsideBounds = false;
+  let cursorProximityTimer = null;
+  let appliedIgnoreKey = "";
+  let activeWakeUntil = 0;
+  let frameRateTimer = null;
+  let appliedFrameRate = 0;
+  let lastObservedSmState = "";
+
+  const syncMouseIgnore = () => {
+    if (!win || win.isDestroyed()) return;
+    const lowGpuWin = process.platform === "win32" && settings.get("lowGpuIdle") !== false;
+    let ignore = true;
+    let forward = false;
+    if (drag) {
+      ignore = false;
+      forward = false;
+    } else if (settings.get("clickThrough")) {
+      ignore = true;
+      forward = !lowGpuWin;
+    } else if (!lowGpuWin) {
+      ignore = !hoverInteractive;
+      forward = ignore;
+    } else if (!cursorInsideBounds) {
+      hoverInteractive = false;
+      ignore = true;
+      forward = false;
+    } else if (hoverInteractive) {
+      ignore = false;
+      forward = false;
+    } else {
+      ignore = true;
+      forward = true;
+    }
+    const key = `${ignore ? 1 : 0}:${forward ? 1 : 0}`;
+    if (key === appliedIgnoreKey) return;
+    appliedIgnoreKey = key;
+    try {
+      if (ignore) {
+        win.setIgnoreMouseEvents(true, forward ? { forward: true } : undefined);
+      } else {
+        win.setIgnoreMouseEvents(false);
+      }
+    } catch {}
+  };
+
+  const ensureCursorProximityTimer = () => {
+    clearInterval(cursorProximityTimer);
+    cursorProximityTimer = null;
+    if (process.platform !== "win32") return;
+    cursorProximityTimer = setInterval(() => {
+      if (!enabled || !win || win.isDestroyed() || !win.isVisible() || drag || settings.get("clickThrough") || settings.get("lowGpuIdle") === false) {
+        if (cursorInsideBounds && settings.get("clickThrough")) {
+          cursorInsideBounds = false;
+          hoverInteractive = false;
+          syncMouseIgnore();
+        }
+        return;
+      }
+      try {
+        const pt = screen.getCursorScreenPoint();
+        const b = win.getBounds();
+        const inside = pt.x >= b.x - 16 && pt.x <= b.x + b.width + 16 && pt.y >= b.y - 16 && pt.y <= b.y + b.height + 16;
+        if (inside !== cursorInsideBounds) {
+          cursorInsideBounds = inside;
+          if (!inside) hoverInteractive = false;
+          syncMouseIgnore();
+          if (inside) syncFrameRate(2400);
+        }
+      } catch {}
+    }, 65);
+    cursorProximityTimer.unref?.();
+  };
   let drag = null;
   let displayScale = null;
   let hostArea = null;
@@ -134,7 +208,36 @@ function createCatWidgetService(options = {}) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data);
   };
 
+  const syncFrameRate = (wakeMs = 0) => {
+    const now = Date.now();
+    if (wakeMs > 0) activeWakeUntil = Math.max(activeWakeUntil, now + wakeMs);
+    clearTimeout(frameRateTimer);
+    frameRateTimer = null;
+    if (!win || win.isDestroyed() || typeof win.webContents?.setFrameRate !== "function") return;
+    if (settings.get("lowGpuIdle") === false) {
+      if (appliedFrameRate !== 30) {
+        appliedFrameRate = 30;
+        try { win.webContents.setFrameRate(30); } catch {}
+      }
+      return;
+    }
+    const transientBusyState = ["pressed", "dragged", "release", "petting", "success"].includes(sm.currentState);
+    const wantActive = Boolean(drag || hoverInteractive || now < activeWakeUntil || transientBusyState);
+    const targetFps = wantActive ? 24 : 2;
+    if (appliedFrameRate !== targetFps) {
+      appliedFrameRate = targetFps;
+      try { win.webContents.setFrameRate(targetFps); } catch {}
+    }
+    if (now < activeWakeUntil) {
+      frameRateTimer = setTimeout(() => syncFrameRate(0), Math.max(120, activeWakeUntil - now + 40));
+      frameRateTimer.unref?.();
+    }
+  };
+
   const publish = () => {
+    const stateChanged = sm.currentState !== lastObservedSmState;
+    lastObservedSmState = sm.currentState;
+    syncFrameRate(stateChanged && sm.currentState === "thinking" ? 2200 : 0);
     const snap = snapshot();
     send("widget:snapshot", snap);
     try {
@@ -331,6 +434,13 @@ function createCatWidgetService(options = {}) {
     });
     win.webContents.on("did-finish-load", () => {
       blankFrames = 0;
+      healthyChecks = 0;
+      lastVisualCheck = Date.now();
+      appliedFrameRate = 0;
+      appliedIgnoreKey = "";
+      syncMouseIgnore();
+      ensureCursorProximityTimer();
+      syncFrameRate(1800);
       publish();
     });
     let unresponsiveTimer;
@@ -352,12 +462,17 @@ function createCatWidgetService(options = {}) {
       return;
     }
     if (settings.get("hostWindowOnly")) foreground.start(win.getNativeWindowHandle());
-    if (!settings.get("hostWindowOnly") && !win.isVisible()) win.showInactive();
+    if (! settings.get("hostWindowOnly") && !win.isVisible()) win.showInactive();
     syncVisibility();
-    win.setIgnoreMouseEvents(settings.get("clickThrough"), { forward: true });
+    appliedIgnoreKey = "";
+    syncMouseIgnore();
+    ensureCursorProximityTimer();
   }
 
   function hideWindow() {
+    clearInterval(cursorProximityTimer);
+    cursorProximityTimer = null;
+    appliedIgnoreKey = "";
     clearTimeout(roamTimer);
     roamTimer = null;
     foreground.stop();
@@ -406,7 +521,7 @@ function createCatWidgetService(options = {}) {
 
   function apply(partial) {
     const allowed = [
-      "scale", "alwaysOnTop", "reducedMotion", "sound", "volume", "soundSet",
+      "scale", "alwaysOnTop", "reducedMotion", "lowGpuIdle", "sound", "volume", "soundSet",
       "bubbleOn", "turnCostOn", "turnCostDurationMs", "clickThrough", "snap",
       "bubblePage", "multiDayOn", "multiDayDays", "multiDayEndDate",
       "manualQuota", "manualPercent", "manualWeeklyPercent", "hostWindowOnly",
@@ -440,7 +555,9 @@ function createCatWidgetService(options = {}) {
         win.setBounds({ ...pos, ...dim });
       }
       win.setAlwaysOnTop(!settings.get("hostWindowOnly") && settings.get("alwaysOnTop"));
-      win.setIgnoreMouseEvents(settings.get("clickThrough"), { forward: true });
+      appliedIgnoreKey = "";
+      syncMouseIgnore();
+      ensureCursorProximityTimer();
       syncVisibility();
     }
     audio.setEnabled(settings.get("sound"));
@@ -613,7 +730,9 @@ function createCatWidgetService(options = {}) {
           : null;
       if (!trusted(e) || !win) return { moved: false };
       if (action === "down") {
+        syncFrameRate(4000);
         clearInterval(dragTimer);
+        appliedIgnoreKey = "";
         win.setIgnoreMouseEvents(false);
         const start = point || screen.getCursorScreenPoint();
         const sz = displayScale || settings.get("scale");
@@ -669,14 +788,23 @@ function createCatWidgetService(options = {}) {
           }
         }
         sm.handlePointerUp();
+        appliedIgnoreKey = "";
+        syncMouseIgnore();
+        syncFrameRate(2200);
         return { moved };
       } else if (action === "pet") {
+        syncFrameRate(3200);
         sm.handlePetting();
       }
       return { moved: !!drag?.moved };
     },
     hit: (e, interactive) => {
-      if (trusted(e) && win && !drag) win.setIgnoreMouseEvents(settings.get("clickThrough") || interactive !== true, { forward: true });
+      if (trusted(e) && win) {
+        hoverInteractive = interactive === true;
+        if (hoverInteractive) cursorInsideBounds = true;
+        syncFrameRate(hoverInteractive ? 2600 : 900);
+        if (!drag) syncMouseIgnore();
+      }
     },
     command: (e, command) => {
       if (!trusted(e)) return;
@@ -703,8 +831,11 @@ function createCatWidgetService(options = {}) {
     if (!enabled) return;
     drag = null;
     hostLayout = null;
+    healthyChecks = 0;
+    visualCheckInterval = 15000;
     foreground.stop();
     show();
+    syncFrameRate(3800);
     publish();
     if (win && !win.isDestroyed()) {
       win.webContents.send("widget:force-repaint");
@@ -830,6 +961,12 @@ function createCatWidgetService(options = {}) {
         let opaque = 0;
         for (let i = 3; i < pixels.length; i += 64) if (pixels[i] > 32) opaque++;
         blankFrames = opaque < 32 ? blankFrames + 1 : 0;
+        if (blankFrames === 0) {
+          healthyChecks++;
+          if (healthyChecks >= 2 && visualCheckInterval < 120000) visualCheckInterval = 120000;
+        } else {
+          healthyChecks = 0;
+        }
         if (blankFrames >= 2 && win === checked && !checked.isDestroyed()) {
           recoveryLog("blank-surface-recreate opaque=" + opaque);
           checked.destroy();
@@ -857,8 +994,12 @@ function createCatWidgetService(options = {}) {
     clearInterval(recoveryTimer);
     clearInterval(dragTimer);
     clearInterval(parkourTimer);
+    clearInterval(cursorProximityTimer);
+    cursorProximityTimer = null;
     clearTimeout(roamTimer);
     roamTimer = null;
+    clearTimeout(frameRateTimer);
+    frameRateTimer = null;
     clearTimeout(saveTimer);
     powerMonitor.removeListener("resume", onResume);
     powerMonitor.removeListener("unlock-screen", onResume);
@@ -893,6 +1034,7 @@ function createCatWidgetService(options = {}) {
     },
     showComicBubble: (bubble) => {
       if (!enabled || !bubble || !bubble.line) return false;
+      syncFrameRate(5000);
       send("widget:comic-bubble", {
         title: String(bubble.title || "🐾 喵喵播报"),
         line: String(bubble.line),
@@ -903,6 +1045,8 @@ function createCatWidgetService(options = {}) {
     setParkourMode: (on) => {
       parkourEnabled = Boolean(on);
       clearInterval(parkourTimer);
+    clearInterval(cursorProximityTimer);
+    cursorProximityTimer = null;
       parkourTimer = null;
       if (!parkourEnabled) {
         if (savedPreDodgeBounds && win && !win.isDestroyed()) {

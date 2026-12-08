@@ -49,6 +49,7 @@ function stopExistingBridge(port, timeoutMs = 800) {
 
 function createHachimiPetService(options = {}) {
   const port = Number(options.port || DEFAULT_PORT);
+  const lowGpuIdle = options.lowGpuIdle !== false;
   const onStateChange = options.onStateChange || (() => {});
   const onQuitRequested = options.onQuitRequested || (() => {});
   const shellExeResolver = typeof options.resolveShellExe === 'function' ? options.resolveShellExe : resolveShellExe;
@@ -66,6 +67,36 @@ function createHachimiPetService(options = {}) {
   let leaseExpiresAt = 0;
   let appliedIgnore = null;
   let overlayBounds = null;
+  let overlayWakeUntil = 0;
+  let overlayFpsTimer = null;
+  let appliedOverlayFps = 0;
+  let clientRequestedFps = 0;
+
+  function syncOverlayFrameRate(wakeMs = 0) {
+    const now = Date.now();
+    if (wakeMs > 0) overlayWakeUntil = Math.max(overlayWakeUntil, now + wakeMs);
+    clearTimeout(overlayFpsTimer);
+    overlayFpsTimer = null;
+    if (!mainWin || mainWin.isDestroyed() || typeof mainWin.webContents?.setFrameRate !== 'function') return;
+    if (!lowGpuIdle) {
+      if (appliedOverlayFps !== 48) {
+        appliedOverlayFps = 48;
+        try { mainWin.webContents.setFrameRate(48); } catch {}
+      }
+      return;
+    }
+    const interactiveActive = Boolean(!clickThroughLocked && wantedCapture && now < leaseExpiresAt);
+    const awake = interactiveActive || now < overlayWakeUntil;
+    const targetFps = awake ? 48 : (clientRequestedFps > 0 ? Math.max(2, Math.min(48, clientRequestedFps)) : 2);
+    if (appliedOverlayFps !== targetFps) {
+      appliedOverlayFps = targetFps;
+      try { mainWin.webContents.setFrameRate(targetFps); } catch {}
+    }
+    if (now < overlayWakeUntil) {
+      overlayFpsTimer = setTimeout(() => syncOverlayFrameRate(0), Math.max(120, overlayWakeUntil - now + 40));
+      overlayFpsTimer.unref?.();
+    }
+  }
 
   function notify() {
     try {
@@ -107,6 +138,7 @@ function createHachimiPetService(options = {}) {
   function sendCommand(cmd) {
     const payload = typeof cmd === 'string' ? { type: cmd } : cmd;
     if (!payload || typeof payload !== 'object') return;
+    syncOverlayFrameRate(3500);
     if (mainWin && !mainWin.isDestroyed()) {
       mainWin.webContents.send('petHost:command', payload);
     }
@@ -123,6 +155,7 @@ function createHachimiPetService(options = {}) {
 
   function previewNotify(payload = {}) {
     try {
+      syncOverlayFrameRate(4500);
       bridge?.notifyPet?.(payload);
       return true;
     } catch {
@@ -173,6 +206,60 @@ function createHachimiPetService(options = {}) {
     mainWin.loadURL(`http://127.0.0.1:${port}/`);
     mainWin.webContents.once('did-finish-load', () => {
       if (!mainWin || mainWin.isDestroyed()) return;
+      appliedOverlayFps = 0;
+      syncOverlayFrameRate(2200);
+      if (lowGpuIdle) {
+        try {
+          mainWin.webContents.insertCSS(
+            '.dot-thinking,.dot-working,.dot-cmd,.dot-warn,.sub-status-dot{animation-timing-function:steps(3,end)!important}' +
+            '.status-pill,.telemetry-chip,.thinking-strip,.dynamic-thinking-island{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
+            '.status-pill,.telemetry-chip,.speech-cloud,.dynamic-speech-cloud,.thinking-strip{contain:layout style}'
+          ).catch(() => {});
+          mainWin.webContents.executeJavaScript(`(()=>{
+            if(window.__hachimiGpuPacerV1)return;
+            window.__hachimiGpuPacerV1=true;
+            const origRaf=window.requestAnimationFrame.bind(window);
+            const origCancel=window.cancelAnimationFrame.bind(window);
+            let activeUntil=performance.now()+2200;
+            const timerIds=new Map();
+            let seq=900000;
+            const wake=(ms=2600)=>{const t=performance.now()+ms;if(t>activeUntil)activeUntil=t;};
+            window.addEventListener('pointerdown',()=>wake(4000),true);
+            window.addEventListener('keydown',()=>wake(3000),true);
+            const OrigWS=window.WebSocket;
+            if(typeof OrigWS==='function'){
+              const PatchedWS=function(...args){
+                const ws=new OrigWS(...args);
+                ws.addEventListener('message',()=>wake(2400));
+                return ws;
+              };
+              PatchedWS.prototype=OrigWS.prototype;
+              Object.assign(PatchedWS,OrigWS);
+              window.WebSocket=PatchedWS;
+            }
+            window.requestAnimationFrame=function(cb){
+              const now=performance.now();
+              const hasOpenOverlay=Boolean(document.querySelector('.speech-cloud,.dynamic-speech-cloud,.stats-panel,.hud-settings-panel,.approval-popover'));
+              if(now<activeUntil||hasOpenOverlay){
+                return origRaf(cb);
+              }
+              const id=++seq;
+              const tid=window.setTimeout(()=>{
+                timerIds.delete(id);
+                origRaf(cb);
+              },480);
+              timerIds.set(id,tid);
+              return id;
+            };
+            window.cancelAnimationFrame=function(id){
+              const tid=timerIds.get(id);
+              if(tid!==undefined){timerIds.delete(id);window.clearTimeout(tid);return;}
+              return origCancel(id);
+            };
+            window.__hachimiWakeLoop=wake;
+          })()`).catch(() => {});
+        } catch {}
+      }
       mainWin.show();
       mainWin.showInactive();
       mainWin.setAlwaysOnTop(true, 'screen-saver');
@@ -185,6 +272,7 @@ function createHachimiPetService(options = {}) {
 
     let lastX = -99999;
     let lastY = -99999;
+    let lastLocked = null;
     let lastSentAt = 0;
     let lastTopmostAt = 0;
     clearInterval(cursorTimer);
@@ -192,7 +280,7 @@ function createHachimiPetService(options = {}) {
       if (!mainWin || mainWin.isDestroyed()) return;
       const now = Date.now();
       applyMouseState();
-      if (now - lastTopmostAt > 6000) {
+      if (now - lastTopmostAt > 30000) {
         lastTopmostAt = now;
         mainWin.setAlwaysOnTop(true, 'screen-saver');
       }
@@ -200,9 +288,10 @@ function createHachimiPetService(options = {}) {
       const wb = overlayBounds || getOverlayBounds();
       const rx = pt.x - wb.x;
       const ry = pt.y - wb.y;
-      if (rx !== lastX || ry !== lastY || now - lastSentAt > 400) {
+      if (rx !== lastX || ry !== lastY || clickThroughLocked !== lastLocked || now - lastSentAt > 15000) {
         lastX = rx;
         lastY = ry;
+        lastLocked = clickThroughLocked;
         lastSentAt = now;
         mainWin.webContents.send('petHost:cursor', {
           x: rx,
@@ -211,7 +300,7 @@ function createHachimiPetService(options = {}) {
           locked: clickThroughLocked,
         });
       }
-    }, 33);
+    }, 45);
 
     mainWin.on('closed', () => {
       clearInterval(cursorTimer);
@@ -223,6 +312,9 @@ function createHachimiPetService(options = {}) {
   function destroyOverlayWindow() {
     clearInterval(cursorTimer);
     cursorTimer = null;
+    clearTimeout(overlayFpsTimer);
+    overlayFpsTimer = null;
+    appliedOverlayFps = 0;
     if (mainWin && !mainWin.isDestroyed()) {
       const w = mainWin;
       mainWin = null;
@@ -345,9 +437,20 @@ function createHachimiPetService(options = {}) {
     }
 
     ipcMain.on('petHost:mouseCapture', (_ev, capture) => {
-      wantedCapture = !!capture;
+      const nextCap = !!capture;
+      const woke = nextCap && !wantedCapture;
+      wantedCapture = nextCap;
       leaseExpiresAt = wantedCapture ? Date.now() + 1600 : 0;
       applyMouseState();
+      syncOverlayFrameRate(wantedCapture ? 2500 : 0);
+      if (woke && mainWin && !mainWin.isDestroyed()) {
+        try { mainWin.webContents.executeJavaScript('window.__hachimiWakeLoop?.(3200)').catch(() => {}); } catch {}
+      }
+    });
+    ipcMain.on('petHost:frameRate', (_ev, fps) => {
+      const n = Math.round(Number(fps) || 0);
+      clientRequestedFps = n > 0 ? Math.max(2, Math.min(60, n)) : 0;
+      syncOverlayFrameRate(0);
     });
     ipcMain.on('petHost:focusWindow', () => {
       if (!mainWin || mainWin.isDestroyed()) return;
@@ -355,6 +458,7 @@ function createHachimiPetService(options = {}) {
       leaseExpiresAt = Date.now() + 5000;
       appliedIgnore = null;
       applyMouseState();
+      syncOverlayFrameRate(5000);
       mainWin.focus();
     });
     ipcMain.on('petHost:blurWindow', () => {

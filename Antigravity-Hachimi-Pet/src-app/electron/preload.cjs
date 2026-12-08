@@ -1,9 +1,24 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+let lastCaptureVal = null;
+let lastCaptureAt = 0;
+let lastFpsVal = 0;
+
 contextBridge.exposeInMainWorld('petHost', {
   bridgePort: Number(process.env.HACHIMI_PET_PORT || process.env.AGY_WHALE_PORT || 17890),
   setMouseCapture(capture) {
-    ipcRenderer.send('petHost:mouseCapture', !!capture);
+    const want = !!capture;
+    const now = Date.now();
+    if (want === lastCaptureVal && (!want || now - lastCaptureAt < 650)) return;
+    lastCaptureVal = want;
+    lastCaptureAt = now;
+    ipcRenderer.send('petHost:mouseCapture', want);
+  },
+  setFrameRate(fps) {
+    const n = Math.max(1, Math.min(60, Math.round(Number(fps) || 24)));
+    if (n === lastFpsVal) return;
+    lastFpsVal = n;
+    ipcRenderer.send('petHost:frameRate', n);
   },
   focusWindow() {
     ipcRenderer.send('petHost:focusWindow');

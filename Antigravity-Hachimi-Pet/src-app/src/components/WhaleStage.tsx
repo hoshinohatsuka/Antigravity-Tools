@@ -236,6 +236,8 @@ export const WhaleStage = forwardRef<WhaleControllerHandle, WhaleStageProps>(fun
   useEffect(() => {
     let cancelled = false;
     let rafId = 0;
+    let idleTimerId = 0;
+    let lastActiveAt = performance.now();
     let ro: ResizeObserver | null = null;
 
     async function boot() {
@@ -354,9 +356,19 @@ export const WhaleStage = forwardRef<WhaleControllerHandle, WhaleStageProps>(fun
             break;
           }
         }
-        const minFrameMs = isMainActive || hasActiveSub ? 18 : 40;
+        const activeNow = isMainActive || hasActiveSub || Boolean(ctl.pressing);
+        if (activeNow) lastActiveAt = now;
+        const idleAgeMs = now - lastActiveAt;
+        const minFrameMs = activeNow || idleAgeMs < 2400 ? 20 : (idleAgeMs < 6500 ? 120 : 320);
         if (elapsedMs < minFrameMs) {
-          rafId = requestAnimationFrame(loop);
+          if (minFrameMs >= 100) {
+            idleTimerId = window.setTimeout(() => {
+              idleTimerId = 0;
+              if (!cancelled) rafId = requestAnimationFrame(loop);
+            }, Math.max(16, Math.round(minFrameMs - elapsedMs)));
+          } else {
+            rafId = requestAnimationFrame(loop);
+          }
           return;
         }
 
@@ -469,6 +481,7 @@ export const WhaleStage = forwardRef<WhaleControllerHandle, WhaleStageProps>(fun
     return () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
+      if (idleTimerId) window.clearTimeout(idleTimerId);
       ro?.disconnect();
       figRef.current?.dispose?.();
       ctlRef.current = null;
