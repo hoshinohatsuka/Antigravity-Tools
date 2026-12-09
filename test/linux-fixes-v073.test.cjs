@@ -729,9 +729,9 @@ test("LF-5: companion runtime CDP sprite/audio bridge, visibility guard & Linux 
   assert.ok(evals.some((c) => c.includes("try{") && c.includes("}catch(_e){}")));
 });
 
-test("LF-6: static redlines, IPC invariants, mirror parity & v0.7.3 version preserved", () => {
+test("LF-6: static redlines, IPC invariants, mirror parity & v0.7.4 version preserved", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.7.3");
+  assert.equal(pkg.version, "0.7.4");
 
   const ipcSrc = fs.readFileSync(path.join(ROOT, "src-hub", "domains", "ipc-enhance-mobile.cjs"), "utf8");
   assert.equal((ipcSrc.match(/ipcMain\.handle\(/g) || []).length, 45);

@@ -618,7 +618,7 @@ class LoopbackMediaServer {
     try {
       fs.mkdirSync(path.dirname(this.runtimeEndpointPath), { recursive: true });
       const data = {
-        version: '0.7.3',
+        version: '0.7.4',
         port: this.port,
         origin: `http://127.0.0.1:${this.port}`,
         token: this.token,

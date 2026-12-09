@@ -965,7 +965,7 @@ test("E8-7: Epoch 8 opt-in toggles default OFF, pass migration & main.cjs whitel
     assert.equal(merged.skinPatch.hiveMemeEnabled, true);
 
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-    assert.equal(pkg.version, "0.7.3");
+    assert.equal(pkg.version, "0.7.4");
 
     const mainSrc = fs.readFileSync(path.join(ROOT, "src-hub", "main.cjs"), "utf8");
     for (const k of [

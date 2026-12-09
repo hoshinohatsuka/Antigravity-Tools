@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.7.4 · 双桌宠流畅帧率恢复、壁纸裁切与元素周期表修复及 Upstream v0.2.26 增量同步 / 2026-12-09
+
+- **双桌宠流畅默认帧率与 Windows 专项修复**：将 `lowGpuIdle` 恢复为默认关闭（提供「🔋 低功耗待机省电模式」可选开关），恢复 400ms 哈基米光标租赁心跳并重编 `HachimiPetShell.exe`；修复 Windows `file://` 壁纸裁切画布污染问题并新增 `screen` / `3:2` / `9:16` 比例预设与拖拽裁切队列；修复 Gemini「元素周期表」模型选择器设置白名单持久化、3.5s 轮询保活、Radix `PointerEvent` 触发与 `Ctrl+Alt+M` / 🧪 快捷按钮，同步解决 `AR-9`、`E10-5`、`LF-5` Windows 单测兼容问题。
+- **Cat-Widget 动作表情、交互命中区与 15 日统计增强 (`D-01`–`D-04`)**：同步星语猫娘 `v0.2.26` 新表情（`bite-soft.png`、`hiss-soft.png`、`blink.png`）、20 张反应贴纸、6 张特效图、`CueRotation` 轮换与 18 条新台词；移植 `hit-regions.cjs` 主进程穿透门控、250ms 拖拽卡死恢复与 `ForegroundHost.cs --desktop-topmost`；增加 `storage.cjs` `.bak` 损坏自动恢复、CDP 配额 400ms 防抖、`fs.watch` 宿主发现、自更新摘要及 15 日 SVG 统计图与 `cache` 气泡页。
+- **沙盒网页预览、隔离 H5 壁纸包、哈基米回复表情包与可选读屏 (`D-05`–`D-07`)**：移植 `file:///` 本地 HTML 右键菜单与严格同目录沙盒预览窗口；物理隔离同步 5 套 `CC BY-NC 4.0` H5 交互壁纸（`<iframe sandbox="allow-scripts">` + Loopback CSP 隔离）与默认关闭的 64 张 `reply-stickers` WebP 表情；引入默认双关闭的可选星语读屏陪伴与 `agy-soul` 本地记忆（锁定官方 CLI `gemini-4-hydrogen` / `low` 推理）。
+
 ## 0.7.3 · 第一性原理深度性能优化、APNG→WebP 视觉瘦身、7zr.exe LZMA2 安装包与主控台模块化 / 2026-12-08
 
 - **宿主 DOM 增量扫描引擎 (`hostScanMode`)**：将 `Antigravity-Dream-Skin/src/host/theme.cjs` 全量遍历重构为基于变更回合根节点的增量 `scan()` 与 epoch 失活负向缓存（新增 `hostScanMode: "incremental" | "full"` 回退开关与 30s 周期校对），15k DOM 节点流式 `getBoundingClientRect` 从 `36,030` 次降至 `26` 次、`getComputedStyle` 从 `36,015` 次降至 `11` 次、最大主线程长任务从 `87 ms` 归零至 `0 ms`。

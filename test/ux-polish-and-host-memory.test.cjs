@@ -676,7 +676,7 @@ test('UX-4: normalizeHostKey is canonical across exe/asar/root and hub preserves
   assert.ok(countActiveHostFeatures(capA) >= 16);
 });
 
-test('UX-5: static redlines (zero forbidden selector, zero innerText, zero taskkill) & v0.7.3 lock hold', () => {
+test('UX-5: static redlines (zero forbidden selector, zero innerText, zero taskkill) & v0.7.4 lock hold', () => {
   const redlineHas = new RegExp(':ha' + 's\\(');
   const redlineInnerText = new RegExp('\\.inner' + 'Text\\b');
   const redlineKill = new RegExp('task' + 'kill', 'i');
@@ -698,5 +698,5 @@ test('UX-5: static redlines (zero forbidden selector, zero innerText, zero taskk
     }
   }
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.7.3');
+  assert.equal(pkg.version, '0.7.4');
 });

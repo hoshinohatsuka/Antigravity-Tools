@@ -1,6 +1,6 @@
 {
   "name": "antigravity-tools",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "private": true,
   "description": "Antigravity-tools: unified Antigravity UI customizer, GIF/video wallpaper engine, context monitor, and dual-pet companion hub",
   "scripts": {

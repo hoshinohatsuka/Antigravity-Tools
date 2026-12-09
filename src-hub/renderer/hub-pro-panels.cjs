@@ -358,7 +358,7 @@
           };
           $('updater-status-badge').textContent = badgeLabels[updater.state] || '手动触发';
         }
-        if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.7.3'}`;
+        if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.7.4'}`;
         if ($('updater-latest-ver')) $('updater-latest-ver').textContent = updater.latestVersion ? `v${updater.latestVersion}` : '待检查';
         if ($('updater-source-label')) $('updater-source-label').textContent = updater.sourceLabel || '—';
         if ($('updater-message')) $('updater-message').textContent = updater.message || '';
