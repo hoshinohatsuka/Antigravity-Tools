@@ -36,10 +36,13 @@ const SELF_UPDATE_SYNC_DIRS = Object.freeze([
   'Antigravity-Dream-Skin',
   'Antigravity-Cat-Widget',
   'Antigravity-Hachimi-Pet',
+  'Antigravity-Physics-Pet',
 ]);
 
 const PROTECTED_RELATIVE_PREFIXES = Object.freeze([
   'Antigravity-Dream-Skin/assets/gemineko-hive/',
+  'Antigravity-Physics-Pet/node_modules/',
+  'Antigravity-Physics-Pet/skins/',
   '.antigravity-tools/',
   '.git/',
   'node_modules/',

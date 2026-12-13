@@ -176,6 +176,23 @@ try {
       });
     }
   }
+
+  // Copy Physics-Pet runtime whitelist ONLY (`dist`, `electron`, `LICENSE`) - never raw PNG `skins/`, `src/`, or `node_modules/`
+  const physicsDest = path.join(app, 'Antigravity-Physics-Pet');
+  for (const rel of ['dist', 'electron', 'LICENSE']) {
+    const src = path.join(root, 'Antigravity-Physics-Pet', rel);
+    if (fs.existsSync(src)) {
+      fs.cpSync(src, path.join(physicsDest, rel), {
+        recursive: true,
+        filter: (f) => !['node_modules', '.git'].includes(path.basename(f)),
+      });
+    }
+  }
+  for (const forbidden of ['skins', 'src', 'node_modules', 'tests', 'scripts']) {
+    if (fs.existsSync(path.join(physicsDest, forbidden))) {
+      throw new Error(`Forbidden Physics-Pet build directory must not enter bundle: ${forbidden}`);
+    }
+  }
   deduplicateStagedHiveAssets(path.join(app, 'Antigravity-Dream-Skin', 'assets', 'gemineko-hive'));
 
   fs.writeFileSync(

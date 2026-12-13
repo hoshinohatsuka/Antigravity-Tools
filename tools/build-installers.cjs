@@ -106,6 +106,23 @@ try {
       });
     }
   }
+
+  // Copy Physics-Pet runtime whitelist ONLY (`dist`, `electron`, `LICENSE`) - never raw PNG `skins/`, `src/`, or `node_modules/`
+  const physicsDest = path.join(app, 'Antigravity-Physics-Pet');
+  for (const rel of ['dist', 'electron', 'LICENSE']) {
+    const src = path.join(root, 'Antigravity-Physics-Pet', rel);
+    if (fs.existsSync(src)) {
+      fs.cpSync(src, path.join(physicsDest, rel), {
+        recursive: true,
+        filter: (f) => !['node_modules', '.git'].includes(path.basename(f)),
+      });
+    }
+  }
+  for (const forbidden of ['skins', 'src', 'node_modules', 'tests', 'scripts']) {
+    if (fs.existsSync(path.join(physicsDest, forbidden))) {
+      throw new Error(`Forbidden Physics-Pet build directory must not enter installer: ${forbidden}`);
+    }
+  }
   deduplicateStagedHiveAssets(path.join(app, 'Antigravity-Dream-Skin/assets/gemineko-hive'));
 
   fs.writeFileSync(
@@ -122,6 +139,23 @@ try {
       '/optimize+',
       '/out:' + path.join(app, 'Antigravity-Cat-Widget/src/native/ForegroundHost.exe'),
       path.join(root, 'Antigravity-Cat-Widget/src/native/ForegroundHost.cs'),
+    ],
+    { stdio: 'inherit' }
+  );
+
+  // Compile PhysicsDesktopHost.exe for Physics-Pet native Win32 DPI & platform tracking
+  fs.mkdirSync(path.join(app, 'Antigravity-Physics-Pet/native'), { recursive: true });
+  execFileSync(
+    csc,
+    [
+      '/nologo',
+      '/target:exe',
+      '/optimize+',
+      '/r:System.Windows.Forms.dll',
+      '/r:System.Drawing.dll',
+      '/r:System.Web.Extensions.dll',
+      '/out:' + path.join(app, 'Antigravity-Physics-Pet/native/PhysicsDesktopHost.exe'),
+      path.join(root, 'Antigravity-Physics-Pet/native/PhysicsDesktopHost.cs'),
     ],
     { stdio: 'inherit' }
   );
