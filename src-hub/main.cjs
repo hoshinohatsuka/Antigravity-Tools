@@ -21,6 +21,7 @@ const { DreamSkinThemeLoader, detectMediaMime, detectImageMime } = require('../A
 const { registerWallpaperCropIpc } = require('./domains/wallpaper-crop-ipc.cjs');
 const { registerUpstreamFeaturesIpc } = require('./domains/upstream-features-ipc.cjs');
 const { createHostAssetBridge } = require('./domains/host-asset-bridge.cjs');
+const { createPhysicsPetRuntime } = require('./domains/physics-pet-ipc.cjs');
 const { CssThemeManager } = require('../Antigravity-Dream-Skin/src/domain/css-themes.cjs');
 const {
   WIDGET_SLOT_CATALOG,
@@ -262,6 +263,7 @@ if (!app.requestSingleInstanceLock()) {
   let hostController = null;
   let catService = null;
   let hachimiService = null;
+  let physicsPetRuntime = null;
   let pixelRtsService = null;
   let codeGalaxyService = null;
   let ballOverlayService = null;
@@ -836,6 +838,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       cat: catService ? catService.getSnapshot() : null,
       hachimi: hachimiService ? hachimiService.getState() : null,
+      physicsPet: physicsPetRuntime ? physicsPetRuntime.getState() : null,
       pluginStatus: checkHachimiPluginInstalled(),
       startupManagerAvailable: getCachedStartupManagerAvailable(),
       hostMemory: (() => {
@@ -1045,6 +1048,7 @@ if (!app.requestSingleInstanceLock()) {
       catEnabled: Boolean(catService?.isEnabled()),
       catSet: catSnap?.settings ? [catSnap.settings.characterPack, catSnap.settings.clickThrough, catSnap.settings.dockLock] : null,
       hachimiEnabled: Boolean(hachimiService?.isEnabled()),
+      physicsEnabled: Boolean(physicsPetRuntime?.isEnabled()), physicsSkin: physicsPetRuntime?.getState?.()?.skin || '',
       hs: [
         hs.scheme,
         hs.roam,
@@ -1094,7 +1098,7 @@ if (!app.requestSingleInstanceLock()) {
       setHubCfg: (next) => { hubCfg = next; },
       getHostController: () => hostController,
       getCatService: () => catService,
-      getHachimiService: () => hachimiService,
+      getHachimiService: () => hachimiService, getPhysicsPetService: () => physicsPetRuntime?.getService?.(),
       openHub,
       pushHubState,
       rebuildTrayMenu,
@@ -1363,6 +1367,7 @@ if (!app.requestSingleInstanceLock()) {
     );
     if (catService && hubPatch && 'catPetEnabled' in hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
     if (hachimiService && hubPatch && 'hachimiPetEnabled' in hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
+    if (hubPatch && 'physicsPetEnabled' in hubPatch) physicsPetRuntime?.syncEnabled(hubCfg.physicsPetEnabled);
     await syncSpatialServices();
     await hostController.update(nextSkin);
     getCachedCssThemes(true);
@@ -1427,6 +1432,7 @@ if (!app.requestSingleInstanceLock()) {
       hubCfg = updateHubConfig({ ...(hubPatch || {}), skinEnabled: true, hostDetached: false }, paths.hubSettingsPath);
       if (catService && hubPatch && 'catPetEnabled' in hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
       if (hachimiService && hubPatch && 'hachimiPetEnabled' in hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
+      if (hubPatch && 'physicsPetEnabled' in hubPatch) physicsPetRuntime?.syncEnabled(hubCfg.physicsPetEnabled);
       await hostController.update(next);
       persistBoundHostProfile({ forceSkinData: next });
       rebuildTrayMenu();
@@ -1497,7 +1503,8 @@ if (!app.requestSingleInstanceLock()) {
     hostController,
     buildFullSnapshot,
   });
-  registerUpstreamFeaturesIpc({ ipcMain, trustedHub, paths, updateHubConfig, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getCatService: () => catService, getHachimiService: () => hachimiService, getSkinSettings: () => skinSettings, getHostController: () => hostController, getLoader: () => loader, detectMediaMime, detectImageMime, pushHubState, buildFullSnapshot, rebuildTrayMenu });
+  physicsPetRuntime = createPhysicsPetRuntime({ ipcMain, paths, trustedHub, updateHubConfig, getHubWin: () => hubWin, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getHiveMonitor: () => hiveActivityMonitor, getContextMonitor: () => contextMonitor, persistBoundHostProfile, rebuildTrayMenu, pushHubState, buildFullSnapshot });
+  registerUpstreamFeaturesIpc({ ipcMain, trustedHub, paths, updateHubConfig, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getCatService: () => catService, getHachimiService: () => hachimiService, getPhysicsPetService: () => physicsPetRuntime?.getService?.(), getSkinSettings: () => skinSettings, getHostController: () => hostController, getLoader: () => loader, detectMediaMime, detectImageMime, pushHubState, buildFullSnapshot, rebuildTrayMenu });
   ipcMain.handle('tools:skin-remove-wallpaper', async (e, id) => {
     if (!trustedHub(e)) return null;
     const cur = skinSettings.getAll();
@@ -2221,7 +2228,7 @@ if (!app.requestSingleInstanceLock()) {
     createHubOnboardingController,
     getHostController: () => hostController,
     getCatService: () => catService,
-    getHachimiService: () => hachimiService,
+    getHachimiService: () => hachimiService, getPhysicsPetService: () => physicsPetRuntime?.getService?.(),
     getLiveToolWatcher: () => liveToolWatcher,
     getCachedEpoch4State: () => cachedEpoch4State,
     getCachedEpoch5State: () => cachedEpoch5State,
@@ -2636,6 +2643,7 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     await hachimiService.start();
+    await physicsPetRuntime?.start();
 
     liveToolWatcher = new LiveToolStreamWatcher({
       defaultWorkspace: ROOT,
@@ -2751,6 +2759,7 @@ if (!app.requestSingleInstanceLock()) {
     contextMonitor.stop();
     try { catService?.stop(); } catch {}
     try { hachimiService?.stop(); } catch {}
+    try { physicsPetRuntime?.stop(); } catch {}
     try { hostAssetBridge.dispose(); } catch {}
     try { liveToolWatcher?.stop(); } catch {}
     try { pixelRtsService?.stop(); } catch {}

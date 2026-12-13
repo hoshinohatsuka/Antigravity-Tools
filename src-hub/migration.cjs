@@ -30,6 +30,7 @@ const DEFAULT_HUB_CONFIG = {
   skinEnabled: false,
   catPetEnabled: true,
   hachimiPetEnabled: true,
+  physicsPetEnabled: false,
   hachimiShellMode: 'electron',
   petsLowGpuIdle: false,
   activeTab: 'wallpaper',
@@ -239,6 +240,7 @@ function sanitizeHostProfile(input) {
     };
     if (typeof rawHub.catPetEnabled === 'boolean') hub.catPetEnabled = rawHub.catPetEnabled;
     if (typeof rawHub.hachimiPetEnabled === 'boolean') hub.hachimiPetEnabled = rawHub.hachimiPetEnabled;
+    if (typeof rawHub.physicsPetEnabled === 'boolean') hub.physicsPetEnabled = rawHub.physicsPetEnabled;
   }
 
   let savedAt = null;
@@ -427,6 +429,7 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
     hubPatch.prePresetSnapshot = p.hub.prePresetSnapshot || null;
     if (typeof p.hub.catPetEnabled === 'boolean') hubPatch.catPetEnabled = p.hub.catPetEnabled;
     if (typeof p.hub.hachimiPetEnabled === 'boolean') hubPatch.hachimiPetEnabled = p.hub.hachimiPetEnabled;
+    if (typeof p.hub.physicsPetEnabled === 'boolean') hubPatch.physicsPetEnabled = p.hub.physicsPetEnabled;
   }
 
   return {
@@ -467,6 +470,7 @@ function sanitizeHubConfig(input = {}) {
     skinEnabled: bool(input.skinEnabled, DEFAULT_HUB_CONFIG.skinEnabled),
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),
     hachimiPetEnabled: bool(input.hachimiPetEnabled, DEFAULT_HUB_CONFIG.hachimiPetEnabled),
+    physicsPetEnabled: bool(input.physicsPetEnabled, DEFAULT_HUB_CONFIG.physicsPetEnabled),
     hachimiShellMode: input.hachimiShellMode === 'webview2' ? 'webview2' : 'electron',
     petsLowGpuIdle: bool(input.petsLowGpuIdle, DEFAULT_HUB_CONFIG.petsLowGpuIdle),
     activeTab: tabs.has(input.activeTab) ? input.activeTab : DEFAULT_HUB_CONFIG.activeTab,
@@ -535,6 +539,7 @@ function ensureToolsDataDir(options = {}) {
   const installedThemesDir = path.join(rootDir, 'installed-themes');
   const catDir = path.join(rootDir, 'cat-widget');
   const hachimiDir = path.join(rootDir, 'hachimi');
+  const physicsPetDir = path.join(rootDir, 'physics-pet');
   const runtimeDir = path.join(rootDir, 'runtime');
 
   const skinSettingsPath = path.join(skinDir, 'settings.json');
@@ -546,7 +551,7 @@ function ensureToolsDataDir(options = {}) {
   const hubSettingsPath = path.join(rootDir, 'hub.json');
   const markerPath = path.join(rootDir, 'migrated.json');
 
-  for (const dir of [rootDir, skinDir, themesDir, installedWidgetsDir, installedThemesDir, catDir, hachimiDir, runtimeDir]) {
+  for (const dir of [rootDir, skinDir, themesDir, installedWidgetsDir, installedThemesDir, catDir, hachimiDir, physicsPetDir, runtimeDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -607,6 +612,7 @@ function ensureToolsDataDir(options = {}) {
     installedThemesDir,
     catDir,
     hachimiDir,
+    physicsPetDir,
     runtimeDir,
     skinSettingsPath,
     catSettingsPath,

@@ -4,6 +4,7 @@
  */
 
 const { TRANSLATION_LANGS } = require('../../Antigravity-Dream-Skin/src/domain/i18n-catalog.cjs');
+const { DEFAULT_SKINS } = require('../../Antigravity-Physics-Pet/electron/tuning-meta.cjs');
 const {
   updateHubConfig,
   hasActiveHostFeatures,
@@ -47,6 +48,7 @@ function buildTrayMenuTemplate(ctx) {
     getHostController,
     getCatService,
     getHachimiService,
+    getPhysicsPetService,
     openHub,
     pushHubState,
     rebuildTrayMenu,
@@ -549,6 +551,53 @@ function buildTrayMenuTemplate(ctx) {
         { label: '🧹 清空当前子代理', click: () => getHachimiService()?.clearSubagents() },
       ],
     },
+    ...((() => {
+      const pSvc = getPhysicsPetService?.();
+      const pState = pSvc?.getState?.() || null;
+      const pSkins = Array.isArray(pState?.skins) && pState.skins.length ? pState.skins : DEFAULT_SKINS;
+      const pEnabled = Boolean(pSvc?.isEnabled?.());
+      const curSkin = pState?.skin || 'clawd';
+      return [{
+        label: '⚡ 物理桌宠',
+        submenu: [
+          {
+            label: '启用物理桌宠（Physics Clawd · 10套皮肤）',
+            type: 'checkbox',
+            checked: pEnabled,
+            click: () => {
+              if (!pSvc) return;
+              const nextVal = !pSvc.isEnabled();
+              const nextHub = updateHubConfig({ physicsPetEnabled: nextVal }, paths.hubSettingsPath);
+              setHubCfg(nextHub);
+              Promise.resolve(pSvc.setEnabled(nextVal)).then(() => {
+                persistBoundHostProfile?.({ forceHubData: nextHub });
+                rebuildTrayMenu?.();
+                pushHubState?.(true);
+              }).catch(() => {});
+            },
+          },
+          {
+            label: '🎨 切换皮肤',
+            submenu: pSkins.map((sk) => ({
+              label: sk.name || sk.id,
+              type: 'radio',
+              checked: curSkin === sk.id,
+              click: () => pSvc?.setSkin?.(sk.id),
+            })),
+          },
+          { label: '📏 放大一点', enabled: pEnabled, click: () => pSvc?.stepScale?.(1) },
+          { label: '📏 缩小一点', enabled: pEnabled, click: () => pSvc?.stepScale?.(-1) },
+          { label: '📍 把桌宠叫回来', enabled: pEnabled, click: () => pSvc?.sendDebugCmd?.('reset') },
+          { type: 'separator' },
+          { label: '🎛 打开 78 项调教面板', click: () => pSvc?.openDebugWindow?.() },
+          { label: '📅 打开小助手', click: () => pSvc?.openAssistantWindow?.() },
+          { label: '👥 召唤搭档', enabled: pEnabled, click: () => pSvc?.sendDebugCmd?.('act', 'squad-one') },
+          { label: '🧹 全部送回', enabled: pEnabled, click: () => pSvc?.sendDebugCmd?.('dismiss-extras') },
+          { type: 'separator' },
+          { label: '⚙ 在主控台管理', click: () => openHub?.('pets') },
+        ],
+      }];
+    })()),
     { type: 'separator' },
     ...((() => {
       const p = getRememberedHostProfile();

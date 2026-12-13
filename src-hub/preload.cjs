@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld('toolsApi', {
   restoreWorkspacePreset: () => ipcRenderer.invoke('tools:workspace-preset-restore'),
   chooseProfileMode: (mode, opts) => ipcRenderer.invoke('tools:choose-profile-mode', mode, opts),
   upstreamAction: (action, payload) => ipcRenderer.invoke('tools:upstream-action', action, payload),
+  physicsPetAction: (action, payload) => ipcRenderer.invoke('tools:physics-pet-action', action, payload),
   onPlayAudio: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('tools:play-audio', handler);

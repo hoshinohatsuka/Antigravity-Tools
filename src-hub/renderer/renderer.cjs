@@ -1302,6 +1302,7 @@
     $('quick-skin').checked = Boolean(s.enabled);
     $('quick-cat').checked = Boolean(data.hub.catPetEnabled);
     $('quick-hachimi').checked = Boolean(data.hub.hachimiPetEnabled);
+    if ($('quick-physics-pet')) $('quick-physics-pet').checked = Boolean(data.hub?.physicsPetEnabled);
     if ($('quick-glow')) $('quick-glow').checked = Boolean(data.labs?.composerGlowEnabled);
 
     // Tab 1: Wallpaper & Video
@@ -1612,6 +1613,7 @@
 
     // Tab 5: Hachimi
     $('pet-hachimi-enabled').checked = Boolean(data.hub.hachimiPetEnabled);
+    if ($('pet-physics-enabled')) $('pet-physics-enabled').checked = Boolean(data.hub?.physicsPetEnabled);
     renderHiveCompanionPanel(data);
     if (data.hachimi?.settings) {
       const hs = data.hachimi.settings;
@@ -1686,6 +1688,7 @@
     renderGitCheckpoints(data);
     renderOnboardingCard(data.onboarding);
     renderUpstreamControls?.(data);
+    physicsPetUi?.render?.(data);
   }
 
   const {
@@ -1712,6 +1715,7 @@
     getWallpaperCropper: () => wallpaperCropper,
     toast: (msg) => toast(msg),
   }) || {};
+  const physicsPetUi = window.AgyHubPhysicsPet?.createHubPhysicsPet?.({ api, applyState, toast }) || null;
 
   function saveSkinDebounced(patch) {
     clearTimeout(saveDebounce);
@@ -1866,6 +1870,7 @@
   $('quick-skin').onchange = (e) => handleMasterSkinToggle(e.target.checked);
   $('quick-cat').onchange = async (e) => applyState(await api.toggleCat(e.target.checked));
   $('quick-hachimi').onchange = async (e) => applyState(await api.toggleHachimi(e.target.checked));
+  if ($('quick-physics-pet')) $('quick-physics-pet').onchange = async (e) => applyState(await api.physicsPetAction('toggle', { enabled: e.target.checked }));
   if ($('quick-glow')) {
     $('quick-glow').onchange = async (e) => {
       applyState(await api.saveLabs({ composerGlowEnabled: e.target.checked }));
@@ -3031,6 +3036,7 @@
   // Tab 5: Pets
   $('pet-cat-enabled').onchange = async (e) => applyState(await api.toggleCat(e.target.checked));
   $('pet-hachimi-enabled').onchange = async (e) => applyState(await api.toggleHachimi(e.target.checked));
+  if ($('pet-physics-enabled')) $('pet-physics-enabled').onchange = async (e) => applyState(await api.physicsPetAction('toggle', { enabled: e.target.checked }));
   if ($('cat-character-pack')) $('cat-character-pack').onchange = async (e) => applyState(await api.saveCat({ characterPack: e.target.value }));
   if ($('cat-headpat-voice')) $('cat-headpat-voice').onchange = async (e) => applyState(await api.saveCat({ headpatVoice: e.target.checked }));
 

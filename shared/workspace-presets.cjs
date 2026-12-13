@@ -95,6 +95,7 @@ const WORKSPACE_PRESETS = Object.freeze([
     hubPatch: {
       catPetEnabled: false,
       hachimiPetEnabled: false,
+      physicsPetEnabled: false,
     },
   },
   {
@@ -203,6 +204,7 @@ function sanitizePrePresetSnapshot(raw) {
   const hub = {
     catPetEnabled: Boolean(rawHub.catPetEnabled),
     hachimiPetEnabled: Boolean(rawHub.hachimiPetEnabled),
+    physicsPetEnabled: Boolean(rawHub.physicsPetEnabled),
     hubProfileMode: rawHub.hubProfileMode === 'pro' ? 'pro' : 'dream',
   };
 
@@ -279,6 +281,7 @@ function computePresetApplication(presetId, { currentSkin = {}, currentLabs = {}
       hubPatch: {
         catPetEnabled: existingSnapshot.hub.catPetEnabled,
         hachimiPetEnabled: existingSnapshot.hub.hachimiPetEnabled,
+        physicsPetEnabled: existingSnapshot.hub.physicsPetEnabled,
         activeWorkspacePreset: 'starlight-dream',
         prePresetSnapshot: null,
         skinEnabled: true,
@@ -332,6 +335,7 @@ function computePresetRestore({ currentSkin = {}, currentLabs = {}, currentHub =
     hubPatch: {
       catPetEnabled: existingSnapshot.hub.catPetEnabled,
       hachimiPetEnabled: existingSnapshot.hub.hachimiPetEnabled,
+      physicsPetEnabled: existingSnapshot.hub.physicsPetEnabled,
       skinEnabled: Boolean(existingSnapshot.skin.enabled),
       activeWorkspacePreset: '',
       prePresetSnapshot: null,
