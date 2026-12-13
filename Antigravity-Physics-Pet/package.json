@@ -1,0 +1,29 @@
+{
+  "name": "antigravity-physics-pet",
+  "version": "0.7.4",
+  "description": "Electron-native physics desktop pet engine ported for Antigravity-Star-Suite (upstream physics-clawd-pet v2.7.1)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "icon": "node scripts/make-icon.mjs",
+    "skin:blue-whale": "node scripts/skins/blue-whale.mjs",
+    "skin:miss-claude": "node scripts/skins/miss-claude.mjs",
+    "skin:gemini": "node scripts/skins/gemini.mjs",
+    "skin:codex": "node scripts/skins/codex.mjs",
+    "skin:gemini-star": "node scripts/skins/gemini-star.mjs",
+    "skin:knotty": "node scripts/skins/knotty.mjs",
+    "skin:mini-whale": "node scripts/skins/mini-whale.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "sharp": "^0.35.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.3"
+  }
+}

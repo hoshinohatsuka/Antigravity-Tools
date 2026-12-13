@@ -56,3 +56,9 @@
 ### 可选本地记忆组件 (`agy-soul`) 与读屏陪伴提示词
 
 - `Antigravity-Cat-Widget/src/domain/agy-soul/`（含独立 `LICENSE`，`MIT License`, `Copyright (c) 2026 SparkBubble`）与 `screen-interaction-skill.md`：仅在用户主动打开 `screenChatEnabled` 时于 `~/.antigravity-cat-widget/agy-soul/` 本地持久化短句上下文，默认关闭且支持随时清空。
+
+## Physics Clawd Pet（`Antigravity-Physics-Pet/skins/`，10 套物理桌宠皮肤）
+
+- **来源与物理隔离目录**：`Antigravity-Physics-Pet/skins/` 完整保留来自 `Ramirez0291/physics-clawd-pet` (`de8786c`, `v2.7.1`) 的 10 套皮肤资源：`clawd`、`clawd-dsh`、`deepseek`、`blue-whale`、`miss-claude`、`gemini`、`codex`、`gemini-star`、`knotty`、`mini-whale`（含图集 PNG/WebP、动作 GIF、说明文档及生成提示词）。
+- **构建产物剥离策略**：开发与源码包完整保留 `skins/` 以便按需维护或二次生成；安装包仅打包由 Vite 构建器 `packSkinTextures` 编译压缩后的 `Antigravity-Physics-Pet/dist/`（约 7–8 MB 运行时 WebP/GIF 资源），绝不将原始大体积 PNG 与提示词文本编入 `.cjs` 代码或携带进 Windows/Linux 安装包。
+- **许可边界**：上述同人角色形象、徽标像素复刻、衍生图集及提示词不授予 MIT、CC0、CC BY 或 AGPL 商业再许可；Anthropic、OpenAI、DeepSeek、Google 及原设定作者各自保留对应品牌与角色权利。

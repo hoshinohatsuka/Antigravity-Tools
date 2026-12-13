@@ -1,6 +1,9 @@
 node_modules/
+Antigravity-Physics-Pet/node_modules/
+**/__pycache__/
 runtime/
 /dist/
+!Antigravity-Physics-Pet/dist/
 /evidence/
 tools/local-integration/
 *.exe
