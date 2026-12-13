@@ -18,6 +18,18 @@ export const name = 'clawd-pet';
 const PERMISSION_WAIT_MS = 595_000;
 /** 一个会话最多记多少个工具调用（批准请求要用它找命令） */
 const MAX_CALLS = 64;
+const MAX_LINE_BYTES = 64 * 1024;
+
+function parsePermissionBehavior(reply) {
+  if (typeof reply !== 'string' || !reply.trim()) return null;
+  try {
+    const parsed = JSON.parse(reply);
+    const behavior = parsed?.hookSpecificOutput?.decision?.behavior ?? parsed?.behavior;
+    return behavior === 'allow' || behavior === 'deny' ? behavior : null;
+  } catch {
+    return null;
+  }
+}
 
 const truncate = (s, max) => (s.length <= max ? s : `${s.slice(0, max - 1)}…`);
 
@@ -54,8 +66,10 @@ const assistantText = (message) =>
   (message?.content ?? []).filter((b) => b?.type === 'text').map((b) => b.text).join(' ').trim();
 
 export function apply(ctx, config) {
-  const port = config?.port ?? 47326;
-  const token = String(config?.token ?? '');
+  const rawPort = Number(config?.port);
+  const port = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 47326;
+  const rawToken = String(config?.token ?? '');
+  const token = rawToken.length <= 256 && !/[\r\n\0]/.test(rawToken) ? rawToken : '';
   const permission = config?.permission !== false;
   // 宠物靠进程 id 找"该跑过去敲的窗口"：DSH 宿主进程的父进程就是带窗口的 Electron 主进程
   const ancestors = [process.pid, process.ppid];
@@ -82,6 +96,7 @@ export function apply(ctx, config) {
       });
       sock.on('data', (d) => {
         buf += d.toString('utf8');
+        if (Buffer.byteLength(buf, 'utf8') > MAX_LINE_BYTES) return finish(null);
         const nl = buf.indexOf('\n');
         if (nl >= 0) finish(buf.slice(0, nl).trim());
       });
@@ -226,7 +241,7 @@ export function apply(ctx, config) {
         );
       void send({ ...base, event: 'PermissionRequest' }, { wait: true, signal: pet.signal }).then((reply) => {
         // 宠物回的是 Claude Code 的 PermissionRequest 输出；空行 = 交还 DSH 自己选
-        const behavior = /"behavior"\s*:\s*"(allow|deny)"/.exec(reply ?? '')?.[1];
+        const behavior = parsePermissionBehavior(reply);
         if (!behavior || settled) return;
         settle(behavior === 'allow' ? 'allowed-once' : 'rejected');
         ui.abort(new Error('answered from the Clawd desktop pet'));
