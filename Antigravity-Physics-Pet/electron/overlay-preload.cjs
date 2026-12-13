@@ -1,6 +1,6 @@
 /**
  * Strict sandbox preload for Antigravity Physics Pet Electron windows (`index.html`, `debug.html`, `assistant.html`).
- * Security invariant: ONLY `require('electron')` is permitted here; every command and bus event is strictly allowlisted.
+ * Security invariant: only Electron IPC primitives are imported here; every command and bus event is strictly allowlisted.
  */
 
 const { contextBridge, ipcRenderer } = require('electron');

@@ -121,12 +121,16 @@ function buildNodeCommand(provider, { nodeExec, clientPath, port, tokenFile, ext
   return `${quote(nodeExec)} ${quote(clientPath)} --provider ${provider} --port ${port} --token-file ${quote(tokenFile)}${extraArgs ? ` ${extraArgs}` : ''}`;
 }
 
+function matchesMarker(command, marker = HOOK_MARKER) {
+  return typeof command === 'string' && command.toLowerCase().includes(String(marker).toLowerCase());
+}
+
 function stripOwnedHookGroups(groups, marker = HOOK_MARKER) {
   if (!Array.isArray(groups)) return [];
   return groups.filter((group) => {
     const hooks = group?.hooks;
     if (!Array.isArray(hooks)) return true;
-    return !hooks.some((h) => typeof h?.command === 'string' && h.command.includes(marker));
+    return !hooks.some((h) => matchesMarker(h?.command, marker));
   });
 }
 
@@ -134,8 +138,8 @@ function hasOwnedHook(groups, commandPrefix = '', marker = HOOK_MARKER) {
   if (!Array.isArray(groups)) return false;
   for (const group of groups) {
     for (const h of group?.hooks || []) {
-      if (typeof h?.command === 'string' && h.command.includes(marker)) {
-        if (!commandPrefix || h.command.includes(commandPrefix)) return true;
+      if (matchesMarker(h?.command, marker)) {
+        if (!commandPrefix || String(h.command).includes(commandPrefix)) return true;
       }
     }
   }
