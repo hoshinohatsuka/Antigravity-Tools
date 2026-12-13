@@ -486,8 +486,9 @@ export class ParticleSystem {
   }
 
   step(dt: number) {
-    const out: Particle[] = [];
-    for (const p of this.list) {
+    let write = 0;
+    for (let i = 0; i < this.list.length; i++) {
+      const p = this.list[i];
       p.life -= dt;
       if (p.life <= 0) continue;
       const d = Math.max(0, 1 - p.drag * dt);
@@ -502,8 +503,8 @@ export class ParticleSystem {
         p.vx *= 0.82;
         if (Math.abs(p.vy) < 45) p.vy = 0;
       }
-      out.push(p);
+      this.list[write++] = p;
     }
-    this.list = out;
+    this.list.length = write;
   }
 }

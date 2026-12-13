@@ -202,7 +202,7 @@ function parseBitmap(def: SkinDef, p: SkinPartDef) {
   const w = Math.round(p.rect[2] * SUB);
   const h = Math.round(p.rect[3] * SUB);
   const decode = (rows: string[], what: string) => {
-    if (rows.length !== h || rows.some((r) => r.length !== w)) {
+    if (rows.length !== h || rows.some((r) => [...r].length !== w)) {
       throw new Error(`部件 ${p.id} 的${what}应该是 ${w}×${h}（rect 的 3 倍）`);
     }
     const data = new Uint32Array(w * h);
@@ -274,6 +274,9 @@ export function loadSkin(def: SkinDef): Skin {
   const byRole = new Map<PartRole, SkinPartDef[]>();
   for (const p of def.parts) {
     if (!PART_ROLES.includes(p.role)) throw new Error(`未知部件角色: ${p.role}`);
+    if (!Array.isArray(p.rect) || p.rect.length !== 4 || !p.rect.every(Number.isFinite) || p.rect[2] <= 0 || p.rect[3] <= 0) {
+      throw new Error(`部件 ${p.id} 的 rect 尺寸不对`);
+    }
     if (p.color === undefined ? !p.pixels && !p.image : !(p.color in def.palette)) throw new Error(`部件 ${p.id} 用了不存在的颜色 ${p.color}`);
     if (p.image) {
       if (render !== 'sprite' || p.pixels) throw new Error(`部件 ${p.id}：原画贴图需要 sprite 画风，不能混用 pixels`);

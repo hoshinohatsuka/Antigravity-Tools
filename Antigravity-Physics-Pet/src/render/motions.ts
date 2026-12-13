@@ -53,7 +53,10 @@ export function motionFrames(motion: SkinMotion): MotionFrame[] | null {
       if (data[(y * c.width + x) * 4 + 3] < 96) continue;
       x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     }
-    if (x1 < x0) throw new Error('动作裁片为空');
+    if (x1 < x0) {
+      console.warn('动作裁片为空，使用 1×1 安全占位盒');
+      return { image: c, box: { x: 0, y: 0, w: Math.min(1, c.width), h: Math.min(1, c.height) } };
+    }
     return { image: c, box: { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } };
   });
   ready.set(motion, frames);

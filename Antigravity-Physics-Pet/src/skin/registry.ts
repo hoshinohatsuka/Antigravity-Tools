@@ -40,9 +40,16 @@ function clipsIn(dir: string): Record<string, string> {
   return out;
 }
 
-/** 默认皮肤排第一，其余按名字排 */
+/** 默认皮肤排第一，其余按名字排（单套皮肤损坏时记录警告并跳过，不阻塞其余皮肤） */
 export const SKINS: Skin[] = Object.entries(defs)
-  .map(([path, def]) => ({ ...loadSkin(withImages(path, def)), clips: clipsIn(path.split('/').at(-2)!) }))
+  .flatMap(([path, def]) => {
+    try {
+      return [{ ...loadSkin(withImages(path, def)), clips: clipsIn(path.split('/').at(-2)!) }];
+    } catch (e) {
+      console.warn('跳过无效皮肤配置:', path, e);
+      return [];
+    }
+  })
   .sort((a, b) => Number(b.id === DEFAULT_SKIN) - Number(a.id === DEFAULT_SKIN) || a.name.localeCompare(b.name));
 
 /** 找不到（比如存的皮肤被删了）就退回默认皮肤 */

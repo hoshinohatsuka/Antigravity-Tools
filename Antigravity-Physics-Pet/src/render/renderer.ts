@@ -52,13 +52,18 @@ export type ExtraPet = Pet | { pet: Pet; skin: Skin; clips?: Map<string, Clip> }
 interface Target {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
+  imgData?: ImageData;
+  buf32?: Uint32Array;
+  shrinkStreak?: number;
+  lastInSig?: string;
+  lastFrame?: SpriteFrame;
 }
 
 function makeTarget(): Target {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
-  return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: false })! };
+  return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: false })!, shrinkStreak: 0 };
 }
 const STAR = '#f5c542';
 const INK = '#141413';
@@ -80,6 +85,7 @@ export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private sprite = document.createElement('canvas');
   private sctx: CanvasRenderingContext2D;
+  private mainTarget: Target;
   private dpr = 1;
   private dirty: Rect[] = [];
   private frame: SpriteFrame | null = null;
@@ -101,6 +107,7 @@ export class Renderer {
     this.sctx = this.sprite.getContext('2d', { willReadFrequently: false })!;
     this.sprite.width = 128;
     this.sprite.height = 128;
+    this.mainTarget = { canvas: this.sprite, ctx: this.sctx, shrinkStreak: 0 };
   }
 
   /** 还有残影在消散 */
@@ -111,6 +118,8 @@ export class Renderer {
   setSkin(skin: Skin) {
     this.skin = skin;
     this.lastSig = '';
+    this.mainTarget.lastInSig = '';
+    this.mainTarget.lastFrame = undefined;
     this.extras.clear();
     this.extraFrames.clear();
     this.clips.clear();
@@ -126,6 +135,8 @@ export class Renderer {
     this.canvas.height = Math.round(cssH * dpr);
     this.fullClear = true;
     this.lastSig = '';
+    this.mainTarget.lastInSig = '';
+    this.mainTarget.lastFrame = undefined;
   }
 
   /** 可点击区域 [x0, y0, x1, y1]（CSS 像素）：不透明像素包围盒 + 外扩 */
@@ -159,8 +170,7 @@ export class Renderer {
 
   /** extras：一起画的附加宠物（可自带独立皮肤，支持双宠/多宠同屏） */
   draw(pet: Pet, particles: ParticleSystem, T: Tuning, dt: number, extras: readonly ExtraPet[] = []) {
-    const main: Target = { canvas: this.sprite, ctx: this.sctx };
-    const frame = this.rasterize(pet, this.skin, T, main, this.clips);
+    const frame = this.rasterize(pet, this.skin, T, this.mainTarget, this.clips);
     this.frame = frame;
     const extraList = extras.map((e) =>
       'pet' in e ? e : { pet: e, skin: this.skin, clips: undefined },
@@ -172,7 +182,10 @@ export class Renderer {
     const fast = Math.hypot(pet.vel.x, pet.vel.y) > T.trailSpeed;
     if (T.trail && fast && (pet.mode === 'air' || pet.mode === 'roll')) this.pushGhost(frame);
     for (const g of this.ghosts) g.age += dt;
-    while (this.ghosts.length && this.ghosts[0].age > GHOST_LIFE) this.ghostPool.push(this.ghosts.shift()!.canvas);
+    while (this.ghosts.length && this.ghosts[0].age > GHOST_LIFE) {
+      const dead = this.ghosts.shift()!.canvas;
+      if (this.ghostPool.length < 8) this.ghostPool.push(dead);
+    }
 
     const showStars = pet.dizzy > 0.3 && pet.mode !== 'air' && pet.mode !== 'held';
     // Claude Code 在思考：头顶冒"……"
@@ -238,13 +251,25 @@ export class Renderer {
 
   private rasterize(pet: Pet, skin: Skin, T: Tuning, target: Target, clips?: Map<string, Clip>): SpriteFrame {
     const clip = pet.mode === 'clip' && pet.clip !== null ? clips?.get(pet.clip) : undefined;
-    if (clip) return this.drawClip(pet, skin, T, target, clip);
+    if (clip) {
+      target.lastInSig = '';
+      target.lastFrame = undefined;
+      return this.drawClip(pet, skin, T, target, clip);
+    }
     const pose = computePose(pet, skin);
     if (pose.motion) {
       const frame = this.drawMotion(pet, skin, T, target, pose);
-      if (frame) return frame;
+      if (frame) {
+        target.lastInSig = '';
+        target.lastFrame = undefined;
+        return frame;
+      }
     }
-    if (!skin.pixelArt) return this.drawSmooth(pet, skin, T, target, pose);
+    if (!skin.pixelArt) {
+      target.lastInSig = '';
+      target.lastFrame = undefined;
+      return this.drawSmooth(pet, skin, T, target, pose);
+    }
     const dpr = this.dpr;
     const up = spritePixel(T, dpr);
     const unitCss = cellSize(T, dpr);
@@ -353,13 +378,49 @@ export class Renderer {
     const W = Math.min(512, Math.max(1, Math.ceil((maxX - ox) / up)));
     const H = Math.min(512, Math.max(1, Math.ceil((maxY - oy) / up)));
 
+    const inv = invert(m);
+    let inH = 2166136261;
+    for (const v of [W, H, ox, oy, up, skin.parts.length, pose.clipFloor ? 1 : 0, tax, tay, t.dx, t.dy, t.sx, t.sy, t.rot, inv.a, inv.b, inv.c, inv.d, inv.e, inv.f]) {
+      inH = Math.imul(inH ^ Math.round(v * 256), 16777619);
+    }
+    for (let i = 0; i < n; i++) {
+      const b = i * 4;
+      inH = Math.imul(inH ^ colors[i] ^ torsoed[i] ^ (mirrored[i] << 1), 16777619);
+      inH = Math.imul(inH ^ (bitmaps[i] ? bitmaps[i]!.w ^ (bitmaps[i]!.data[0] ?? 0) : 0), 16777619);
+      for (let q = 0; q < 4; q++) inH = Math.imul(inH ^ Math.round(rects[b + q] * 64) ^ Math.round(joints[b + q] * 256), 16777619);
+    }
+    const inSig = `${skin.id}:${W}x${H}:${ox},${oy}:${n}:${pose.face}:${inH >>> 0}`;
+    if (target.lastFrame && target.lastInSig === inSig) {
+      return target.lastFrame;
+    }
+
+    if (target.canvas.width > Math.max(256, W * 2) || target.canvas.height > Math.max(256, H * 2)) {
+      target.shrinkStreak = (target.shrinkStreak ?? 0) + 1;
+      if (target.shrinkStreak > 180) {
+        target.canvas.width = Math.max(128, W);
+        target.canvas.height = Math.max(128, H);
+        target.imgData = undefined;
+        target.shrinkStreak = 0;
+      }
+    } else {
+      target.shrinkStreak = 0;
+    }
     if (target.canvas.width < W || target.canvas.height < H) {
       target.canvas.width = Math.max(target.canvas.width, W);
       target.canvas.height = Math.max(target.canvas.height, H);
+      target.imgData = undefined;
     }
-    const img = new ImageData(W, H);
-    const buf = new Uint32Array(img.data.buffer);
-    const inv = invert(m);
+    let img = target.imgData;
+    let buf: Uint32Array;
+    if (!img || img.width !== W || img.height !== H) {
+      img = new ImageData(W, H);
+      buf = new Uint32Array(img.data.buffer);
+      target.imgData = img;
+      target.buf32 = buf;
+    } else {
+      buf = target.buf32!;
+      buf.fill(0);
+    }
     let hash = 2166136261;
     let ox0 = Infinity;
     let oy0 = Infinity;
@@ -420,7 +481,10 @@ export class Renderer {
       ox1 >= ox0
         ? { x0: ox + ox0 * up, y0: oy + oy0 * up, x1: ox + (ox1 + 1) * up, y1: oy + (oy1 + 1) * up }
         : null;
-    return { ox, oy, up, w: W, h: H, m, opaque, hash: hash >>> 0, fx: up };
+    const result: SpriteFrame = { ox, oy, up, w: W, h: H, m, opaque, hash: hash >>> 0, fx: up };
+    target.lastInSig = inSig;
+    target.lastFrame = result;
+    return result;
   }
 
   /** 平滑画风：画进精灵画布，1 个精灵像素 = 1 个设备像素 */
@@ -518,11 +582,15 @@ export class Renderer {
       m.e += n.x * delta; m.f += n.y * delta;
       for (const p of corners) { p.x += n.x * delta; p.y += n.y * delta; }
     }
-    // 道具页角、笔尖也要计入脏矩形，保留绘制边距。
-    const minX = Math.min(...corners.map((p) => p.x)) - unit;
-    const minY = Math.min(...corners.map((p) => p.y)) - unit;
-    const maxX = Math.max(...corners.map((p) => p.x)) + unit;
-    const maxY = Math.max(...corners.map((p) => p.y)) + unit;
+    // 紧凑命中盒由变换后的非透明原画包围盒 corners 直接给出，脏区画布再外扩 unit 容纳道具页角
+    const hitMinX = Math.min(...corners.map((p) => p.x));
+    const hitMinY = Math.min(...corners.map((p) => p.y));
+    const hitMaxX = Math.max(...corners.map((p) => p.x));
+    const hitMaxY = Math.max(...corners.map((p) => p.y));
+    const minX = hitMinX - unit;
+    const minY = hitMinY - unit;
+    const maxX = hitMaxX + unit;
+    const maxY = hitMaxY + unit;
     const ox = Math.floor(minX), oy = Math.floor(minY);
     const W = Math.min(2048, Math.ceil(maxX) - ox + 1), H = Math.min(2048, Math.ceil(maxY) - oy + 1);
     if (target.canvas.width < W || target.canvas.height < H) {
@@ -541,7 +609,7 @@ export class Renderer {
     for (const n of [index, mirror ? 1 : 0, x0, y, w, h, m.a, m.b, m.c, m.d, m.e, m.f, spriteRevision(), ...props.flatMap((p) => [p.cx, p.cy, p.hw, p.hh, p.rgba])]) hash = Math.imul(hash ^ Math.round(n * 1000), 16777619);
     // 同一索引的不同动作不能复用上一动作的画面。
     for (const c of name) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
-    return { ox, oy, up: 1, w: W, h: H, m, opaque: { x0: minX, y0: minY, x1: maxX, y1: maxY }, hash: hash >>> 0, fx: spritePixel(T, this.dpr) };
+    return { ox, oy, up: 1, w: W, h: H, m, opaque: { x0: hitMinX, y0: hitMinY, x1: hitMaxX, y1: hitMaxY }, hash: hash >>> 0, fx: spritePixel(T, this.dpr) };
   }
 
   /**
@@ -581,7 +649,10 @@ export class Renderer {
     g.clearRect(0, 0, c.width, c.height);
     g.drawImage(this.sprite, 0, 0, f.w, f.h, 0, 0, f.w, f.h);
     this.ghosts.push({ canvas: c, ox: f.ox, oy: f.oy, w: f.w, h: f.h, up: f.up, age: 0 });
-    if (this.ghosts.length > 6) this.ghostPool.push(this.ghosts.shift()!.canvas);
+    if (this.ghosts.length > 6) {
+      const dead = this.ghosts.shift()!.canvas;
+      if (this.ghostPool.length < 8) this.ghostPool.push(dead);
+    }
   }
 
   // ---------- 特效 ----------
@@ -599,23 +670,39 @@ export class Renderer {
   }
 
   private drawParticles(ps: ParticleSystem, up: number) {
+    if (!ps.list.length) return;
     const d = this.dpr;
+    let dMinX = Infinity;
+    let dMinY = Infinity;
+    let dMaxX = -Infinity;
+    let dMaxY = -Infinity;
+    const expand = (x: number, y: number, w: number, h: number) => {
+      if (x < dMinX) dMinX = x;
+      if (y < dMinY) dMinY = y;
+      if (x + w > dMaxX) dMaxX = x + w;
+      if (y + h > dMaxY) dMaxY = y + h;
+    };
+    const drawPx = (x: number, y: number, s: number, color: string) => {
+      const X = Math.round(x - s / 2);
+      const Y = Math.round(y - s / 2);
+      this.ctx.fillStyle = color;
+      this.ctx.fillRect(X, Y, s, s);
+      expand(X, Y, s, s);
+    };
     for (const p of ps.list) {
       const k = p.life / p.maxLife;
       if (p.kind === 'shock') {
-        // 沿表面向两边扩散的冲击线
         const r = (p.radius ?? 80) * (1 - k * k) * d;
         const len = 3;
         for (const s of [-1, 1]) {
           for (let i = 0; i < len; i++) {
             const off = r + i * up;
-            this.px(p.x * d + (p.tx ?? 1) * off * s, p.y * d + (p.ty ?? 0) * off * s - up / 2, up, p.color);
+            drawPx(p.x * d + (p.tx ?? 1) * off * s, p.y * d + (p.ty ?? 0) * off * s - up / 2, up, p.color);
           }
         }
         continue;
       }
       if (p.kind === 'heart' || p.kind === 'note') {
-        // 像素小爱心/音符，快消失时缩小一号
         const art = p.kind === 'heart' ? HEART : NOTE;
         const u = Math.max(1, Math.round(up * (k > 0.35 ? 1.5 : 1)));
         const x0 = Math.round(p.x * d - 2.5 * u);
@@ -626,12 +713,14 @@ export class Renderer {
             if (art[j][i] === '#') this.ctx.fillRect(x0 + i * u, y0 + j * u, u, u);
           }
         }
-        this.markDirty(x0, y0, 5 * u, art.length * u);
+        expand(x0, y0, 5 * u, art.length * u);
         continue;
       }
-      // 像素风：不做透明渐隐，用"缩小一格一格"表现消散
       const cells = Math.max(1, Math.round(p.size * (0.4 + 0.6 * k)));
-      this.px(p.x * d, p.y * d, cells * up, p.color);
+      drawPx(p.x * d, p.y * d, cells * up, p.color);
+    }
+    if (dMaxX >= dMinX && dMaxY >= dMinY) {
+      this.markDirty(dMinX, dMinY, dMaxX - dMinX, dMaxY - dMinY);
     }
   }
 
@@ -725,14 +814,15 @@ export class Renderer {
       growBox(cx, cy, (k + 1) * u);
     };
 
-    // 光束：每层粗细沿着光束一鼓一鼓地往前涌
+    // 光束：沿步长分段合并绘制，显著降低 fillRect 次数同时保持像素台阶轮廓与脉动节奏
+    const beamStep = Math.max(1, Math.floor(n / 96));
     BEAM.forEach((color, layer) => {
       const base = BEAM_W[layer] * (layer === BEAM.length - 1 ? Math.min(1, fade * 2) : fade);
       if (base < 0.5) return;
       ctx.fillStyle = color;
-      for (let i = 0; i <= n; i++) {
+      for (let i = 0; i <= n; i += beamStep) {
         const surge = layer === BEAM.length - 1 ? 1 : 1 + 0.3 * Math.sin(i * 0.45 - pet.t * 50) + 0.1 * flick;
-        const s = Math.max(1, Math.round(base * surge)) * u;
+        const s = Math.max(1, Math.round(base * surge)) * u + (beamStep > 1 ? beamStep * u * 0.65 : 0);
         dot(a.x + ((bx - a.x) * i) / n, a.y + ((by - a.y) * i) / n, s);
       }
     });

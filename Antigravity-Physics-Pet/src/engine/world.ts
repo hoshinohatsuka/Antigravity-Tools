@@ -108,7 +108,7 @@ export function buildWorld(input: Bounds[]): World {
       const at = end === 'lo' ? s.a : s.b;
       let found: Link | null = null;
       for (const t of segs) {
-        if (horizontal(t.side) === horizontal(s.side) || Math.abs(t.c - at) > EPS) continue;
+        if (horizontal(t.side) === horizontal(s.side) || !(Math.abs(t.c - at) <= EPS)) continue;
         const touchesA = Math.abs(t.a - s.c) <= EPS;
         const touchesB = Math.abs(t.b - s.c) <= EPS;
         if (!touchesA && !touchesB) continue;
@@ -136,9 +136,9 @@ function isConvex(side: Side, end: 'lo' | 'hi', next: Side): boolean {
   }
 }
 
-/** 点所在的屏幕（含边上），不在任何屏幕里为 null */
+/** 点所在的屏幕（含浮点容差），不在任何屏幕里为 null */
 export function screenAt(w: World, x: number, y: number): Bounds | null {
-  return w.screens.find((s) => x >= s.left && x <= s.right && y >= s.top && y <= s.bottom) ?? null;
+  return w.screens.find((s) => x >= s.left - 1e-6 && x <= s.right + 1e-6 && y >= s.top - 1e-6 && y <= s.bottom + 1e-6) ?? null;
 }
 
 /** 离点最近的屏幕 */
@@ -166,8 +166,8 @@ export function nearestSeg(w: World, side: Side, x: number, y: number, from?: nu
   const ahead = side === 'floor' || side === 'right';
   let best: Seg | null = null;
   for (const s of w.segs) {
-    if (s.side !== side || along < s.a || along > s.b) continue;
-    if (ahead ? s.c < across : s.c > across) continue;
+    if (s.side !== side || along < s.a - 1e-6 || along > s.b + 1e-6) continue;
+    if (ahead ? s.c < across - 1e-6 : s.c > across + 1e-6) continue;
     if (!best || (ahead ? s.c < best.c : s.c > best.c)) best = s;
   }
   return best;

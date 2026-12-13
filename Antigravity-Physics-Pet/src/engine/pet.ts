@@ -533,7 +533,7 @@ export class Pet {
       return;
     }
     this.support = { ...match };
-    if (this.side === 'floor' && this.grounded) {
+    if (this.side === 'floor' && (this.grounded || this.mode === 'roll')) {
       this.pos.y = match.y - (this.mode === 'roll' ? this.rollRadius : this.halfH);
     }
   }
@@ -569,7 +569,7 @@ export class Pet {
       s.x0 += dx;
       s.x1 += dx;
       s.y += dy;
-      if (this.grounded) {
+      if (this.grounded || this.mode === 'roll') {
         this.pos.x += dx;
         this.pos.y += dy;
       }
@@ -615,6 +615,12 @@ export class Pet {
     this.bites = 0;
     this.setMode(m, duration);
     return true;
+  }
+
+  /** 由多宠协调器安全切换站立/行走状态，统一经过 setMode 清理定时器与状态 */
+  setSurfaceMode(m: 'idle' | 'walk', duration: number, dir?: 1 | -1) {
+    if (dir !== undefined) this.dir = dir;
+    this.setMode(m, duration);
   }
 
   /** 设置 Context 膨胀程度（0..1）；骤降时冒一团小烟庆祝瘦身 */
@@ -1039,6 +1045,7 @@ export class Pet {
 
   step(dt: number, cursor: Vec2 | null) {
     this.cursor = cursor;
+    if (!Number.isFinite(dt) || dt <= 0) return;
     if (this.hitstop > 0) {
       this.hitstop -= dt;
       return;
@@ -1055,9 +1062,18 @@ export class Pet {
     if (this.mode !== 'held' && this.dizzy > 0) this.dizzy = Math.max(0, this.dizzy - dt);
     this.bloat += (this.targetBloat - this.bloat) * approach(4, dt);
 
-    // 果冻弹簧（半隐式欧拉）
-    this.squashVel += (-T.squashStiffness * this.squash - T.squashDamping * this.squashVel) * dt;
-    this.squash += this.squashVel * dt;
+    // 果冻弹簧（高刚度自适应子步积分 + 限幅，防止高刚度/零阻尼发散）
+    const subSteps = Math.min(8, Math.max(1, Math.ceil(Math.sqrt(Math.max(1, T.squashStiffness)) * dt * 4)));
+    const subDt = dt / subSteps;
+    for (let si = 0; si < subSteps; si++) {
+      this.squashVel += (-T.squashStiffness * this.squash - T.squashDamping * this.squashVel) * subDt;
+      this.squash += this.squashVel * subDt;
+      if (Math.abs(this.squash) > 1.5) {
+        this.squash = clamp(this.squash, -1.5, 1.5);
+        this.squashVel *= 0.25;
+      }
+      this.squashVel = clamp(this.squashVel, -40, 40);
+    }
 
     const k = approach(T.snapSmoothing, dt);
     this.visOffset.x -= this.visOffset.x * k;
@@ -1231,6 +1247,7 @@ export class Pet {
       this.setMode('air');
       return;
     }
+    if (!Number.isFinite(dt) || dt <= 0) return;
     const T = this.tuning;
     // 鼠标速度 → 平滑 → 求加速度
     const a = approach(30, dt);

@@ -1,9 +1,45 @@
 // 原画贴图只解码一次；裁片使用同一张源图，静止时能按原坐标拼回完整角色。
-import type { PartImage, Polygon } from '../skin/types';
+import type { ImageRegion, PartImage, Polygon } from '../skin/types';
 
+const MAX_SOURCES = 48;
 const sources = new Map<string, HTMLImageElement>();
 let revision = 0;
 const pieces = new WeakMap<PartImage, HTMLCanvasElement>();
+const cutoutPartCache = new WeakMap<ImageRegion, Map<string, PartImage>>();
+
+function getSource(src: string): HTMLImageElement {
+  const existing = sources.get(src);
+  if (existing) {
+    sources.delete(src);
+    sources.set(src, existing);
+    return existing;
+  }
+  const source = new Image();
+  source.onload = () => { revision++; };
+  source.onerror = () => { console.warn('皮肤原画加载失败', src); };
+  source.src = src;
+  sources.set(src, source);
+  while (sources.size > MAX_SOURCES) {
+    const oldest = sources.keys().next().value;
+    if (oldest !== undefined) sources.delete(oldest);
+    else break;
+  }
+  return source;
+}
+
+function getCutoutPart(region: ImageRegion, src: string): PartImage {
+  let bySrc = cutoutPartCache.get(region);
+  if (!bySrc) {
+    bySrc = new Map();
+    cutoutPartCache.set(region, bySrc);
+  }
+  let part = bySrc.get(src);
+  if (!part) {
+    part = { ...region, src };
+    bySrc.set(src, part);
+  }
+  return part;
+}
 
 /** 图片异步载入后使渲染签名失效，即使宠物正暂停也能显示第一帧。 */
 export function spriteRevision() { return revision; }
@@ -37,14 +73,7 @@ function removePaperFringe(data: ImageData) {
 export function imagePiece(def: PartImage): HTMLCanvasElement | null {
   const cached = pieces.get(def);
   if (cached) return cached;
-  let source = sources.get(def.src);
-  if (!source) {
-    source = new Image();
-    source.onload = () => { revision++; };
-    source.onerror = () => { console.warn('皮肤原画加载失败', def.src); };
-    source.src = def.src;
-    sources.set(def.src, source);
-  }
+  const source = getSource(def.src);
   if (!source.complete || !source.naturalWidth) return null;
   const [x, y, w, h] = def.crop;
   const canvas = document.createElement('canvas');
@@ -145,7 +174,7 @@ export function imagePiece(def: PartImage): HTMLCanvasElement | null {
     g.fill();
   }
   for (const region of def.cutoutImages ?? []) {
-    const image = imagePiece({ ...region, src: def.src });
+    const image = imagePiece(getCutoutPart(region, def.src));
     if (!image) continue;
     g.globalCompositeOperation = 'destination-out';
     g.drawImage(image, region.crop[0] - x, region.crop[1] - y);

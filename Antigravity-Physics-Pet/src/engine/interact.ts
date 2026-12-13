@@ -35,7 +35,7 @@ export interface InteractionEvent {
 
 interface Goal {
   kind: 'spectate' | 'jealous' | 'delivery';
-  peerIdx: number;
+  peer: Pet;
   targetX: number;
   until: number;
 }
@@ -51,9 +51,9 @@ const FREE_MODES = new Set(['idle', 'walk']);
 export class DuoDirector {
   private t = 0;
   private cooldowns = new Map<string, number>();
-  private goals = new Map<number, Goal>();
-  private prevMode = new Map<Pet, string>();
-  private prevTaDa = new Map<Pet, number>();
+  private goals = new Map<Pet, Goal>();
+  private prevMode = new WeakMap<Pet, string>();
+  private prevTaDa = new WeakMap<Pet, number>();
   private scheduled: Scheduled[] = [];
   private events: InteractionEvent[] = [];
   /** 互动产生的额外粒子事件（交由 ParticleSystem 消费） */
@@ -65,8 +65,8 @@ export class DuoDirector {
     this.t = 0;
     this.cooldowns.clear();
     this.goals.clear();
-    this.prevMode.clear();
-    this.prevTaDa.clear();
+    this.prevMode = new WeakMap();
+    this.prevTaDa = new WeakMap();
     this.scheduled.length = 0;
     this.events.length = 0;
     this.fx.length = 0;
@@ -134,19 +134,22 @@ export class DuoDirector {
         const o = pets[j];
         if (enteredZap) this.onZap(i, j, p, o);
         if (enteredCelebrate) this.onCelebrate(i, j, p, o);
-        if (p.mode === 'petted' && o.side === 'floor' && FREE_MODES.has(o.mode) && !this.goals.has(j)) {
+        if (p.mode === 'petted' && o.side === 'floor' && FREE_MODES.has(o.mode) && !this.goals.has(o)) {
           this.maybeJealous(j, i, o, p);
         }
-        if (WORK_MODES.has(p.mode) && o.side === 'floor' && FREE_MODES.has(o.mode) && !this.goals.has(j)) {
+        if (WORK_MODES.has(p.mode) && o.side === 'floor' && FREE_MODES.has(o.mode) && !this.goals.has(o)) {
           this.maybeSpectate(j, i, o, p);
         }
       }
     }
 
     // 4. 驱动正在凑过去围观 / 争宠 / 送包裹的宠物
-    for (const [idx] of [...this.goals]) {
-      if (idx < pets.length) this.stepGoal(idx, pets, dt);
-      else this.goals.delete(idx);
+    const activeSet = new Set(pets);
+    const idxOf = new Map<Pet, number>();
+    pets.forEach((p, idx) => idxOf.set(p, idx));
+    for (const [mover] of [...this.goals]) {
+      if (activeSet.has(mover)) this.stepGoal(mover, idxOf, dt);
+      else this.goals.delete(mover);
     }
 
     for (const p of pets) {
@@ -206,8 +209,8 @@ export class DuoDirector {
     const launchVx = striker.vel.x * 0.72 + dirX * Math.max(260, speed * 0.35);
     const launchVy = Math.min(-360, striker.vel.y * 0.35 - 320);
 
-    this.goals.delete(ia);
-    this.goals.delete(ib);
+    this.goals.delete(a);
+    this.goals.delete(b);
 
     target.support = null;
     target.dizzy = Math.max(target.dizzy, 2.2);
@@ -246,7 +249,7 @@ export class DuoDirector {
   private checkEncounter(ia: number, ib: number, a: Pet, b: Pet) {
     if (a.side !== 'floor' || b.side !== 'floor') return;
     if (!FREE_MODES.has(a.mode) || !FREE_MODES.has(b.mode)) return;
-    if (this.goals.has(ia) || this.goals.has(ib)) return;
+    if (this.goals.has(a) || this.goals.has(b)) return;
 
     const sameSupport =
       (a.support === null && b.support === null) ||
@@ -277,10 +280,7 @@ export class DuoDirector {
       const pushDir: 1 | -1 = victim.pos.x >= bully.pos.x ? 1 : -1;
 
       if (!bully.social('shove', 0.68, pushDir)) {
-        bully.mode = 'idle';
-        bully.modeTime = 0;
-        bully.modeDuration = 1.2;
-        bully.dir = pushDir;
+        bully.setSurfaceMode('idle', 1.2, pushDir);
       }
       bully.taDa = 1.1;
       bully.squash = 0.22;
@@ -320,9 +320,7 @@ export class DuoDirector {
       p.squash = 0.26;
       p.squashVel = 0;
       p.emote = { kind: '!', t: 0 };
-      p.mode = 'walk';
-      p.modeTime = 0;
-      p.modeDuration = rand(1.2, 2.2, this.rng);
+      p.setSurfaceMode('walk', rand(1.2, 2.2, this.rng));
     }
     this.fx.push({ type: 'impact', tier: 'soft', x: mx, y: my, nx: 0, ny: -1, speed: 300 });
     this.events.push({ kind: 'bump', actor: ia, target: ib, x: mx, y: my });
@@ -356,10 +354,7 @@ export class DuoDirector {
         },
       });
     } else if (other.grounded && FREE_MODES.has(other.mode) && this.ready(`gawk-zap:${otherIdx}`, 3.0)) {
-      other.dir = zapped.pos.x >= other.pos.x ? 1 : -1;
-      other.mode = 'idle';
-      other.modeTime = 0;
-      other.modeDuration = 1.6;
+      other.setSurfaceMode('idle', 1.6, zapped.pos.x >= other.pos.x ? 1 : -1);
       other.emote = { kind: '!', t: 0 };
       this.events.push({ kind: 'gawk-zap', actor: otherIdx, target: zappedIdx, x: other.pos.x, y: other.pos.y });
     }
@@ -430,8 +425,8 @@ export class DuoDirector {
   }
 
   private startGoal(
-    moverIdx: number,
-    peerIdx: number,
+    _moverIdx: number,
+    _peerIdx: number,
     mover: Pet,
     target: Pet,
     kind: 'spectate' | 'jealous' | 'delivery',
@@ -443,25 +438,21 @@ export class DuoDirector {
     const hi = (mover.support ? mover.support.x1 : mover.screen.right) - mover.halfW;
     const targetX = clamp(desired, lo, hi);
     const dir: 1 | -1 = targetX >= mover.pos.x ? 1 : -1;
-    this.goals.set(moverIdx, { kind, peerIdx, targetX, until: this.t + 6.5 });
+    this.goals.set(mover, { kind, peer: target, targetX, until: this.t + 6.5 });
     if (kind === 'delivery') {
       mover.social('carry', 6.5, dir);
     } else {
-      mover.mode = 'walk';
-      mover.modeTime = 0;
-      mover.modeDuration = 6.5;
-      mover.dir = dir;
+      mover.setSurfaceMode('walk', 6.5, dir);
     }
   }
 
-  private stepGoal(idx: number, pets: readonly Pet[], dt: number) {
-    const g = this.goals.get(idx);
+  private stepGoal(mover: Pet, idxOf: ReadonlyMap<Pet, number>, dt: number) {
+    const g = this.goals.get(mover);
     if (!g) return;
-    const mover = pets[idx];
-    const other = pets[g.peerIdx];
+    const other = g.peer;
     const allowedModes = g.kind === 'delivery' ? new Set(['carry', 'walk', 'idle']) : FREE_MODES;
-    if (!mover || !other || this.t > g.until || mover.side !== 'floor' || !allowedModes.has(mover.mode)) {
-      this.goals.delete(idx);
+    if (!idxOf.has(other) || this.t > g.until || mover.side !== 'floor' || !allowedModes.has(mover.mode)) {
+      this.goals.delete(mover);
       return;
     }
 
@@ -482,31 +473,29 @@ export class DuoDirector {
       if (g.kind === 'delivery') {
         if (mover.mode !== 'carry') mover.social('carry', 6, mover.dir);
       } else {
-        mover.mode = 'walk';
+        if (mover.mode !== 'walk') mover.setSurfaceMode('walk', Math.max(0.5, g.until - this.t), mover.dir);
       }
       return;
     }
 
     // 到达目标位置！触发吃瓜指点、吃醋跺脚或交接包裹
-    this.goals.delete(idx);
+    this.goals.delete(mover);
     const faceDir: 1 | -1 = other.pos.x >= mover.pos.x ? 1 : -1;
     mover.dir = faceDir;
+    const idx = idxOf.get(mover) ?? 0;
+    const peerIdx = idxOf.get(other) ?? 0;
 
     if (g.kind === 'spectate') {
       if (!mover.social('gossip', 4.0, faceDir)) {
-        mover.mode = 'idle';
-        mover.modeTime = 0;
-        mover.modeDuration = 4.0;
+        mover.setSurfaceMode('idle', 4.0, faceDir);
       }
-      this.events.push({ kind: 'spectate', actor: idx, target: g.peerIdx, x: mover.pos.x, y: mover.pos.y });
+      this.events.push({ kind: 'spectate', actor: idx, target: peerIdx, x: mover.pos.x, y: mover.pos.y });
     } else if (g.kind === 'jealous') {
       mover.cue('knock');
       mover.dir = faceDir;
-      this.events.push({ kind: 'jealous', actor: idx, target: g.peerIdx, x: mover.pos.x, y: mover.pos.y });
+      this.events.push({ kind: 'jealous', actor: idx, target: peerIdx, x: mover.pos.x, y: mover.pos.y });
     } else {
-      mover.mode = 'idle';
-      mover.modeTime = 0;
-      mover.modeDuration = 1.4;
+      mover.setSurfaceMode('idle', 1.4, faceDir);
       mover.taDa = 0.85;
       if (FREE_MODES.has(other.mode)) {
         other.dir = (-faceDir) as 1 | -1;
@@ -517,7 +506,7 @@ export class DuoDirector {
       const my = Math.min(mover.pos.y, other.pos.y) - mover.halfH * 0.5;
       this.fx.push({ type: 'ding', x: mx, y: my, nx: 0, ny: -1 });
       this.fx.push({ type: 'poof', x: mx, y: my });
-      this.events.push({ kind: 'delivery', actor: idx, target: g.peerIdx, x: mx, y: my });
+      this.events.push({ kind: 'delivery', actor: idx, target: peerIdx, x: mx, y: my });
     }
   }
 }

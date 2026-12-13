@@ -281,12 +281,19 @@ export function cellSize(T: Pick<Tuning, 'petScale' | 'artRes'>, dpr: number, pi
   return (spritePixel(T, dpr) * Math.max(1, Math.round(T.artRes))) / dpr;
 }
 
+const PARAM_BOUNDS = new Map<TuningKey, readonly [number, number]>(
+  PARAM_DEFS.map((d) => [d.key, [d.min, d.max] as const]),
+);
+
 export function mergeTuning(base: Tuning, patch: Partial<Record<string, unknown>> | null | undefined): Tuning {
   const out = { ...base };
   if (!patch) return out;
   for (const key of Object.keys(base) as TuningKey[]) {
     const v = patch[key];
-    if (typeof v === 'number' && Number.isFinite(v)) out[key] = v;
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      const b = PARAM_BOUNDS.get(key);
+      out[key] = b ? Math.min(b[1], Math.max(b[0], v)) : v;
+    }
   }
   return out;
 }
