@@ -20,3 +20,10 @@ if ($LASTEXITCODE -ne 0) { throw 'HachimiPetShell compilation failed' }
 
 $pluginShellDest = Join-Path $PSScriptRoot '../Antigravity-Hachimi-Pet/plugin/app/shell-win32/HachimiPetShell.exe'
 Copy-Item -Force $shellOutput $pluginShellDest
+
+$physicsSource = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../Antigravity-Physics-Pet/native/PhysicsDesktopHost.cs')).Path
+$physicsOutput = [IO.Path]::ChangeExtension($physicsSource, '.exe')
+& $csc '/nologo' '/codepage:65001' '/platform:x64' '/target:exe' '/optimize+' `
+  '/r:System.Windows.Forms.dll' '/r:System.Drawing.dll' '/r:System.Web.Extensions.dll' `
+  ('/out:' + $physicsOutput) $physicsSource
+if ($LASTEXITCODE -ne 0) { throw 'PhysicsDesktopHost compilation failed' }
