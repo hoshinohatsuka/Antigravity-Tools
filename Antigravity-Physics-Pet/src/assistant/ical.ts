@@ -56,46 +56,73 @@ interface RawEvent {
 const WINDOWS_ZONES: Record<string, string> = {
   'China Standard Time': 'Asia/Shanghai',
   'Taipei Standard Time': 'Asia/Taipei',
+  'Hong Kong Standard Time': 'Asia/Hong_Kong',
   'Tokyo Standard Time': 'Asia/Tokyo',
   'Korea Standard Time': 'Asia/Seoul',
   'Singapore Standard Time': 'Asia/Singapore',
+  'SE Asia Standard Time': 'Asia/Bangkok',
   'India Standard Time': 'Asia/Kolkata',
   'AUS Eastern Standard Time': 'Australia/Sydney',
+  'E. Australia Standard Time': 'Australia/Brisbane',
+  'AUS Central Standard Time': 'Australia/Darwin',
+  'New Zealand Standard Time': 'Pacific/Auckland',
   'GMT Standard Time': 'Europe/London',
+  'Greenwich Standard Time': 'UTC',
   'W. Europe Standard Time': 'Europe/Berlin',
   'Romance Standard Time': 'Europe/Paris',
   'Central Europe Standard Time': 'Europe/Budapest',
   'Russian Standard Time': 'Europe/Moscow',
+  'Turkey Standard Time': 'Europe/Istanbul',
+  'Israel Standard Time': 'Asia/Jerusalem',
+  'Arabian Standard Time': 'Asia/Dubai',
+  'South Africa Standard Time': 'Africa/Johannesburg',
   'Eastern Standard Time': 'America/New_York',
+  'US Eastern Standard Time': 'America/Indiana/Indianapolis',
   'Central Standard Time': 'America/Chicago',
+  'Canada Central Standard Time': 'America/Regina',
   'Mountain Standard Time': 'America/Denver',
   'Pacific Standard Time': 'America/Los_Angeles',
+  'Alaskan Standard Time': 'America/Anchorage',
+  'Hawaiian Standard Time': 'Pacific/Honolulu',
+  'E. South America Standard Time': 'America/Sao_Paulo',
+  'SA Eastern Standard Time': 'America/Argentina/Buenos_Aires',
+  'Pacific SA Standard Time': 'America/Santiago',
   UTC: 'UTC',
   'Coordinated Universal Time': 'UTC',
 };
 
+const MAX_FORMATTERS = 64;
 const zoneFormatters = new Map<string, Intl.DateTimeFormat | null>();
 
 function formatterFor(zone: string): Intl.DateTimeFormat | null {
-  if (!zoneFormatters.has(zone)) {
-    let f: Intl.DateTimeFormat | null = null;
-    try {
-      f = new Intl.DateTimeFormat('en-US', {
-        timeZone: zone,
-        hourCycle: 'h23',
-        year: 'numeric',
-        month: 'numeric',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: 'numeric',
-        second: 'numeric',
-      });
-    } catch {
-      f = null;
-    }
-    zoneFormatters.set(zone, f);
+  if (zoneFormatters.has(zone)) {
+    const hit = zoneFormatters.get(zone)!;
+    zoneFormatters.delete(zone);
+    zoneFormatters.set(zone, hit);
+    return hit;
   }
-  return zoneFormatters.get(zone)!;
+  let f: Intl.DateTimeFormat | null = null;
+  try {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+  } catch {
+    f = null;
+  }
+  zoneFormatters.set(zone, f);
+  while (zoneFormatters.size > MAX_FORMATTERS) {
+    const oldest = zoneFormatters.keys().next().value;
+    if (oldest !== undefined) zoneFormatters.delete(oldest);
+    else break;
+  }
+  return f;
 }
 
 /**
@@ -104,10 +131,12 @@ function formatterFor(zone: string): Intl.DateTimeFormat | null {
  */
 const ZONE_LABELS: [RegExp, string][] = [
   [/東京|大阪|札幌|Tokyo|Osaka|Sapporo/i, 'Asia/Tokyo'],
-  [/ソウル|서울|Seoul/i, 'Asia/Seoul'],
-  [/北京|上海|Beijing|Shanghai/i, 'Asia/Shanghai'],
+  [/ソウル|서울|首尔|Seoul/i, 'Asia/Seoul'],
+  [/北京|上海|重庆|Beijing|Shanghai|Chongqing/i, 'Asia/Shanghai'],
+  [/香港|Hong\s*Kong/i, 'Asia/Hong_Kong'],
   [/台北|Taipei/i, 'Asia/Taipei'],
-  [/シンガポール|Singapore/i, 'Asia/Singapore'],
+  [/シンガポール|新加坡|Singapore/i, 'Asia/Singapore'],
+  [/バンコク|曼谷|Bangkok|Hanoi|Jakarta/i, 'Asia/Bangkok'],
   [/コルカタ|ムンバイ|Kolkata|Mumbai/i, 'Asia/Kolkata'],
   [/シドニー|Sydney/i, 'Australia/Sydney'],
   [/ロンドン|London/i, 'Europe/London'],
@@ -129,15 +158,23 @@ function labelledZone(z: string): string | null {
   const mi = +(m[3] ?? 0);
   if (h > 14 || mi > 59) return null;
   if (mi === 0) return h === 0 ? 'UTC' : `Etc/GMT${m[1] === '+' ? '-' : '+'}${h}`; // Etc/GMT 的符号是反的
-  return `${m[1]}${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`; // 如 +05:30（新版 JS 才认，不认就当本机）
+  return `${m[1]}${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
 }
 
-/** TZID → 认识的 IANA 名；认不出来返回 'local'（按本机时区算，总比不显示强） */
+/** TZID → 认识的 IANA 名；支持 3 段式（America/Argentina/Buenos_Aires）、/UTC 与 Etc/GMT±12 */
 export function resolveZone(tzid: string | undefined): string {
   if (!tzid) return 'local';
   let z = tzid.trim().replace(/^"|"$/g, '');
-  // 有的导出器会写成 /Asia/Shanghai 或 /citadel.org/.../Asia/Shanghai
-  if (z.startsWith('/')) z = z.split('/').slice(-2).join('/');
+  if (z.startsWith('/')) {
+    const segs = z.split('/').filter(Boolean);
+    const full = segs.join('/');
+    const last3 = segs.slice(-3).join('/');
+    const last2 = segs.slice(-2).join('/');
+    if (segs.length === 1) z = segs[0];
+    else if (segs.length >= 3 && formatterFor(last3)) z = last3;
+    else if (formatterFor(last2)) z = last2;
+    else z = full;
+  }
   z = WINDOWS_ZONES[z] ?? labelledZone(z) ?? z;
   if (z === 'UTC' || z === 'Etc/UTC' || z === 'GMT') return 'utc';
   return formatterFor(z) ? z : 'local';
@@ -223,11 +260,12 @@ function parseStamp(value: string, params: Record<string, string>): Stamp | null
   return { wall, zone, date };
 }
 
-/** ISO 8601 时长（P1DT2H、PT30M、-PT15M……）→ 毫秒 */
+/** ISO 8601 时长（P1DT2H、PT30M、-PT15M……）→ 毫秒；拒绝空壳 "P" / "PT" */
 export function parseDuration(v: string): number | null {
   const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(v.trim());
   if (!m) return null;
   const [, sign, w, d, h, mi, s] = m;
+  if (!w && !d && !h && !mi && !s) return null;
   const ms = ((+(w ?? 0) * 7 + +(d ?? 0)) * 86400 + +(h ?? 0) * 3600 + +(mi ?? 0) * 60 + +(s ?? 0)) * 1000;
   return sign === '-' ? -ms : ms;
 }
@@ -235,14 +273,15 @@ export function parseDuration(v: string): number | null {
 function parseRaw(text: string): RawEvent[] {
   const out: RawEvent[] = [];
   let ev: RawEvent | null = null;
-  // VEVENT 里可能嵌着 VALARM，里面的属性不能当成事件的
-  let depth = 0;
+  // VEVENT 里可能嵌着 VALARM 等子组件，用栈深度与组件名匹配来防御畸形输入
+  const nestedStack: string[] = [];
   for (const line of unfold(text)) {
     if (!line) continue;
     const p = parseLine(line);
     if (!p) continue;
     if (p.name === 'BEGIN') {
-      if (p.value.toUpperCase() === 'VEVENT' && !ev) {
+      const tag = p.value.trim().toUpperCase();
+      if (tag === 'VEVENT' && !ev) {
         ev = {
           uid: '',
           title: '',
@@ -255,18 +294,24 @@ function parseRaw(text: string): RawEvent[] {
           recurrenceId: null,
           cancelled: false,
         };
-        depth = 0;
-      } else if (ev) depth++;
+        nestedStack.length = 0;
+      } else if (ev) {
+        nestedStack.push(tag);
+      }
       continue;
     }
     if (p.name === 'END') {
-      if (ev && depth === 0 && p.value.toUpperCase() === 'VEVENT') {
+      const tag = p.value.trim().toUpperCase();
+      if (ev && nestedStack.length === 0 && tag === 'VEVENT') {
         out.push(ev);
         ev = null;
-      } else if (ev) depth--;
+      } else if (ev && nestedStack.length > 0) {
+        const idx = nestedStack.lastIndexOf(tag);
+        if (idx >= 0) nestedStack.length = idx;
+      }
       continue;
     }
-    if (!ev || depth > 0) continue;
+    if (!ev || nestedStack.length > 0) continue;
     switch (p.name) {
       case 'UID':
         ev.uid = p.value.trim();
@@ -318,6 +363,8 @@ const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const DAY = 86400000;
 /** 一个重复事件最多展开这么多个周期（每天一次的事件 ≈ 55 年） */
 const MAX_PERIODS = 20000;
+/** 单份日历全局最多展开/输出这么多条实例，防止恶意多条 RRULE 组合 DoS */
+const GLOBAL_MAX_OCCURRENCES = 20000;
 
 const daysIn = (y: number, mo: number) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
 const weekday = (y: number, mo: number, d: number) => new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
@@ -363,6 +410,16 @@ function monthDays(y: number, mo: number, byDay: { n: number; wd: number }[], by
   return days.sort((a, b) => a - b);
 }
 
+function applyBySetPos(list: Wall[], bySetPos: number[]): Wall[] {
+  if (!bySetPos.length || !list.length) return list;
+  const chosen = new Set<number>();
+  for (const pos of bySetPos) {
+    const idx = pos > 0 ? pos - 1 : list.length + pos;
+    if (idx >= 0 && idx < list.length) chosen.add(idx);
+  }
+  return list.filter((_, i) => chosen.has(i));
+}
+
 /**
  * 按 RRULE 生成每次开始的墙上时间（按时间顺序），直到 stop 返回 true。
  * 第一次总是 DTSTART 本身（RFC 规定它算第一次）。
@@ -373,13 +430,15 @@ function* expand(start: Stamp, rule: Record<string, string>): Generator<Wall> {
   const byDay = parseByDay(rule.BYDAY ?? '');
   const byMonthDay = numList(rule.BYMONTHDAY);
   const byMonth = numList(rule.BYMONTH);
+  const bySetPos = numList(rule.BYSETPOS);
+  const wkstIdx = WEEKDAYS.includes(rule.WKST ?? '') ? WEEKDAYS.indexOf(rule.WKST) : 1; // 默认周一 MO
   const s = start.wall;
   const startMs = wallMs(s);
   const keep = (w: Wall) => wallMs(w) >= startMs;
 
   yield s;
   const after = function* (list: Wall[]) {
-    for (const w of list) if (keep(w) && wallMs(w) !== startMs) yield w;
+    for (const w of applyBySetPos(list, bySetPos)) if (keep(w) && wallMs(w) !== startMs) yield w;
   };
 
   for (let period = 0, k = 0; period < MAX_PERIODS; period++, k += interval) {
@@ -388,14 +447,18 @@ function* expand(start: Stamp, rule: Record<string, string>): Generator<Wall> {
       const w = addDays(s, k);
       if (byMonth.length && !byMonth.includes(w.mo)) continue;
       if (byDay.length && !byDay.some((b) => b.wd === weekday(w.y, w.mo, w.d))) continue;
+      if (byMonthDay.length && !byMonthDay.some((md) => (md > 0 ? w.d === md : w.d === daysIn(w.y, w.mo) + md + 1))) continue;
       yield w;
     } else if (freq === 'WEEKLY') {
-      // 以 DTSTART 所在的那一周（周一开始）为第 0 周
-      const back = (weekday(s.y, s.mo, s.d) + 6) % 7;
-      const monday = addDays(s, -back + k * 7);
-      const days = byDay.length ? byDay.map((b) => (b.wd + 6) % 7) : [back];
-      const list = [...new Set(days)].sort((a, b) => a - b).map((i) => addDays(monday, i));
-      yield* after(list.filter((w) => !byMonth.length || byMonth.includes(w.mo)));
+      // 以 DTSTART 所在周的 WKST 起始日为第 0 周
+      const back = (weekday(s.y, s.mo, s.d) - wkstIdx + 7) % 7;
+      const weekStart = addDays(s, -back + k * 7);
+      const days = byDay.length ? byDay.map((b) => (b.wd - wkstIdx + 7) % 7) : [back];
+      const list = [...new Set(days)]
+        .sort((a, b) => a - b)
+        .map((i) => addDays(weekStart, i))
+        .filter((w) => !byMonth.length || byMonth.includes(w.mo));
+      yield* after(list);
     } else if (freq === 'MONTHLY') {
       const mIndex = s.mo - 1 + k;
       const y = s.y + Math.floor(mIndex / 12);
@@ -425,15 +488,16 @@ function* expand(start: Stamp, rule: Record<string, string>): Generator<Wall> {
  */
 export function parseCalendar(text: string, from: number, to: number): CalEvent[] {
   const raws = parseRaw(text).filter((r) => r.start);
-  // 改期/取消了某一次：RECURRENCE-ID 指向原来那次
+  // 改期/取消了某一次：RECURRENCE-ID 指向原来那次（先记录所有覆盖，再跳过已取消主事件展开）
   const overrides = new Map<string, RawEvent>();
   for (const r of raws) {
     if (r.recurrenceId) overrides.set(`${r.uid}@${stampEpoch(r.recurrenceId)}`, r);
   }
 
   const out: CalEvent[] = [];
+  let totalVisited = 0;
   const emit = (r: RawEvent, start: Stamp, length: number) => {
-    if (r.cancelled) return;
+    if (r.cancelled || out.length >= GLOBAL_MAX_OCCURRENCES) return;
     const s = stampEpoch(start);
     const e = s + Math.max(0, length);
     // 零时长的事件也要能被看到
@@ -443,6 +507,9 @@ export function parseCalendar(text: string, from: number, to: number): CalEvent[
   };
 
   for (const r of raws) {
+    if (out.length >= GLOBAL_MAX_OCCURRENCES || totalVisited >= GLOBAL_MAX_OCCURRENCES * 4) break;
+    // 在 RRULE 展开前尽早剪枝已取消的主事件，避免 STATUS:CANCELLED 事件消耗周期预算
+    if (r.cancelled) continue;
     if (r.recurrenceId) {
       emit(r, r.start!, lengthOf(r));
       continue;
@@ -454,15 +521,20 @@ export function parseCalendar(text: string, from: number, to: number): CalEvent[
     }
     const start = r.start!;
     const count = r.rrule.COUNT ? +r.rrule.COUNT : Infinity;
-    const until = r.rrule.UNTIL ? parseStamp(r.rrule.UNTIL, {}) : null;
-    // UNTIL 是全天日期时包含那一整天
     let untilMs = Infinity;
-    if (until) untilMs = until.date ? toEpoch(addDays(until.wall, 1), 'local') - 1 : stampEpoch(until);
+    if (r.rrule.UNTIL) {
+      const rawUntil = r.rrule.UNTIL.trim();
+      // 浮动 UNTIL 在 DTSTART 带时区时按同一时区解释
+      const untilParams: Record<string, string> =
+        rawUntil.endsWith('Z') || start.zone === 'utc' || start.zone === 'local' ? {} : { TZID: start.zone };
+      const until = parseStamp(rawUntil, untilParams);
+      if (until) untilMs = until.date ? toEpoch(addDays(until.wall, 1), 'local') - 1 : stampEpoch(until);
+    }
     const ex = new Set(r.exdates.map(stampEpoch));
     let n = 0;
     for (const wall of expand(start, r.rrule)) {
-      if (n >= count) break;
-      // 墙上时间当 UTC 看，和真实时刻最多差一天：离窗口很远的那些不用精确换算时区
+      if (n >= count || out.length >= GLOBAL_MAX_OCCURRENCES) break;
+      if (++totalVisited > GLOBAL_MAX_OCCURRENCES * 4) break;
       const naive = wallMs(wall);
       const far = naive + length + DAY < from;
       const occ: Stamp = { ...start, wall };

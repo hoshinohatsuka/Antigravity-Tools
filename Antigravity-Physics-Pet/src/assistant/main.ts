@@ -26,7 +26,7 @@ import {
   saveAssistant,
 } from '../platform/host';
 import { dayLabel, hhmm, pick } from './i18n';
-import { type AssistantData, type CalendarSource, type Todo, dueTime, newId, sanitizeAssistant } from './model';
+import { type AssistantData, type CalendarSource, type Todo, dueTime, maskCalendarUrl, newId, sanitizeAssistant } from './model';
 import { W } from './strings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -62,11 +62,23 @@ async function main() {
     clearTimeout(noteTimer);
     noteTimer = window.setTimeout(() => ($('note').textContent = ''), 2500);
   };
+  let saving = false;
+  let saveQueued = false;
   const save = async () => {
+    if (saving) {
+      saveQueued = true;
+      return;
+    }
+    saving = true;
     try {
-      await saveAssistant(data);
+      do {
+        saveQueued = false;
+        await saveAssistant(data);
+      } while (saveQueued);
     } catch (e) {
       note(W.saveFailed(String(e)));
+    } finally {
+      saving = false;
     }
   };
   /** 改数据、存盘、重画 */
@@ -244,7 +256,7 @@ async function main() {
     const del = el('button', { type: 'button', className: 'icon-btn', textContent: '×', title: W.delete });
     del.setAttribute('aria-label', W.delete);
     del.onclick = () => change((d) => (d.calendar.sources = d.calendar.sources.filter((x) => x.id !== s.id)));
-    const target = s.kind === 'file' ? `${W.file} · ${s.target}` : s.target.replace(/([?&](?:token|key|auth|private)[^=]*=)[^&]+/gi, '$1…');
+    const target = s.kind === 'file' ? `${W.file} · ${s.target}` : maskCalendarUrl(s.target);
     return el(
       'li',
       {},
@@ -575,8 +587,12 @@ async function main() {
     for (const f of fields) f();
   }
   render();
-  // 过期标红要跟着时间走
-  window.setInterval(renderTodos, 60000);
+  // 过期标红要跟着时间走（正在列表里编辑待办或日期时不打断焦点）
+  window.setInterval(() => {
+    const active = document.activeElement;
+    if (active && ($('todoList').contains(active) || $('doneList').contains(active))) return;
+    renderTodos();
+  }, 60000);
 }
 
 void main();

@@ -53,6 +53,9 @@ export class ClaudeLink {
     this.bus.on('cc-permission', (p: CcPermission) => this.onPermission(p));
     this.bus.on('cc-permission-gone', (m: { id: number }) => this.dropPermission(m.id));
     this.bus.on('cc-hello', () => this.publish());
+    this.bus.on('overlay-hidden', (hidden: boolean) => {
+      if (hidden) this.passAll();
+    });
     this.bus.on('cc-disconnect', (provider: AgentProvider) => {
       for (const [id, p] of this.perms) {
         if ((p.provider ?? 'claude') === provider) {
@@ -139,10 +142,11 @@ export class ClaudeLink {
         break;
       }
       case 'progress':
-        // 会话往前走了：挂着的权限请求、"在等你"的提示都过时了
+        // 会话往前走了：挂着的权限请求先交还终端，避免 CLI 等满 590s 超时
         for (const [id, p] of this.perms) {
           if (p.session_id !== r.session) continue;
           if (r.tool_name !== undefined && (p.tool_name !== r.tool_name || p.tool !== r.tool)) continue;
+          void ccDecide(id, 'pass');
           this.dropPermission(id);
         }
         this.bubbles.retract(`attn:${r.session}`);
@@ -174,6 +178,14 @@ export class ClaudeLink {
     });
     this.bubbles.retract(`attn:${p.session_id}`);
     this.publish();
+  }
+
+  /** 覆盖层隐藏或免打扰时立即将挂起审批交还终端 */
+  private passAll() {
+    for (const id of [...this.perms.keys()]) {
+      void ccDecide(id, 'pass');
+      this.dropPermission(id);
+    }
   }
 
   /** 权限请求已经在别处处理了（终端里选了、hook 超时了） */

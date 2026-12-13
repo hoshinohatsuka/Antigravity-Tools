@@ -148,14 +148,8 @@ function main() {
     petB.emote = null;
     petA.placeOnFloor(b.right * 0.34);
     petB.placeOnFloor(b.right * 0.66);
-    petA.dir = 1;
-    petB.dir = -1;
-    petA.mode = 'idle';
-    petB.mode = 'idle';
-    petA.modeTime = 0;
-    petB.modeTime = 0;
-    petA.modeDuration = 2.5;
-    petB.modeDuration = 2.5;
+    petA.setSurfaceMode('idle', 2.5, 1);
+    petB.setSurfaceMode('idle', 2.5, -1);
   };
   resetPositions();
 
@@ -220,10 +214,7 @@ function main() {
       director.reset();
       petB.support = null;
       petB.placeOnFloor(b.right * 0.66);
-      petB.dir = -1;
-      petB.mode = 'idle';
-      petB.modeTime = 0;
-      petB.modeDuration = 4;
+      petB.setSurfaceMode('idle', 4, -1);
 
       petA.support = null;
       const startX = b.right * 0.24;
@@ -255,14 +246,8 @@ function main() {
       petB.vel = { x: 0, y: 0 };
       petA.rot = 0;
       petB.rot = 0;
-      petA.dir = 1;
-      petB.dir = -1;
-      petA.mode = 'walk';
-      petB.mode = 'walk';
-      petA.modeTime = 0;
-      petB.modeTime = 0;
-      petA.modeDuration = 4;
-      petB.modeDuration = 4;
+      petA.setSurfaceMode('walk', 4, 1);
+      petB.setSurfaceMode('walk', 4, -1);
       report(`🪟 ${skinA.name} 和 ${skinB.name} 在窗口顶边迎面相遇……`);
       return;
     }
@@ -274,11 +259,8 @@ function main() {
       petA.placeOnFloor(b.right * 0.38);
       petB.placeOnFloor(b.right * 0.72);
       petA.dir = 1;
-      petB.dir = -1;
       petA.perform('laptop');
-      petB.mode = 'idle';
-      petB.modeTime = 0;
-      petB.modeDuration = 4;
+      petB.setSurfaceMode('idle', 4, -1);
       director.triggerSpectate(0, petA, petB);
       report(`💻 ${skinA.name} 开始敲代码，${skinB.name} 正凑过来围观……`);
       return;
@@ -290,10 +272,8 @@ function main() {
       petB.support = null;
       petA.placeOnFloor(b.right * 0.44);
       petB.placeOnFloor(b.right * 0.56);
-      petA.dir = 1;
-      petB.dir = -1;
-      petA.mode = 'idle';
-      petB.mode = 'idle';
+      petA.setSurfaceMode('idle', 2, 1);
+      petB.setSurfaceMode('idle', 2, -1);
       petA.cue('celebrate');
       report(`🎉 ${skinA.name} 完成任务起跳撒彩纸！`);
       return;
@@ -305,10 +285,8 @@ function main() {
       petB.support = null;
       petA.placeOnFloor(b.right * 0.45);
       petB.placeOnFloor(b.right * 0.55);
-      petA.dir = 1;
-      petB.dir = -1;
-      petA.mode = 'idle';
-      petB.mode = 'idle';
+      petA.setSurfaceMode('idle', 2, 1);
+      petB.setSurfaceMode('idle', 2, -1);
       petA.cue('zap');
       report(`⚡ ${skinA.name} 工具报错被电！小心漏电……`);
       return;
@@ -321,12 +299,9 @@ function main() {
       petA.placeOnFloor(b.right * 0.36);
       petB.placeOnFloor(b.right * 0.68);
       petA.dir = 1;
-      petB.dir = -1;
       petA.perform('petted');
       petA.modeDuration = 3.5;
-      petB.mode = 'idle';
-      petB.modeTime = 0;
-      petB.modeDuration = 3;
+      petB.setSurfaceMode('idle', 3, -1);
       director.triggerJealous(0, petA, petB);
       report(`❤️ ${skinA.name} 正在享受摸头，${skinB.name} 注意到了……`);
       return;
@@ -338,11 +313,8 @@ function main() {
       petB.support = null;
       petA.placeOnFloor(b.right * 0.34);
       petB.placeOnFloor(b.right * 0.72);
-      petA.dir = 1;
+      petA.setSurfaceMode('idle', 6, 1);
       petB.dir = -1;
-      petA.mode = 'idle';
-      petA.modeTime = 0;
-      petA.modeDuration = 6;
       director.triggerDelivery(1, 0, [petA, petB]);
       report(`📦 ${skinB.name} 抱起发光上下文卷轴，正在给 ${skinA.name} 送货……`);
       return;
@@ -404,7 +376,7 @@ function main() {
   };
 
   desktop.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || draggingPet || draggingWin) return;
     const p = toStage(e);
     const hit = pickPet(p.x, p.y);
     if (hit) {

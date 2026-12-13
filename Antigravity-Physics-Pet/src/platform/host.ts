@@ -344,6 +344,7 @@ export interface OverlayHost {
   ready(): void;
   setSkins(list: SkinInfo[], current: string): void;
   log(message: string): void;
+  reportViewport?(cssWidth: number, cssHeight: number, dpr: number): void;
 }
 
 export interface SkinInfo {
@@ -425,7 +426,9 @@ export async function createOverlayHost(): Promise<OverlayHost> {
     screensCbs.forEach((cb) => cb(msg));
   });
   bridge.listen<CarrierSample>('desk-carrier', (sample) => {
-    offset = Math.min(offset, performance.now() - sample.t);
+    const sampleOffset = performance.now() - sample.t;
+    if (!Number.isFinite(offset) || Math.abs(sampleOffset - offset) > 500) offset = sampleOffset;
+    else offset = sampleOffset < offset ? sampleOffset : offset * 0.9 + sampleOffset * 0.1;
     carrierCbs.forEach((cb) => cb(sample));
   });
   bridge.listen<{ hidden: boolean; reason: string }>('desk-dnd', (payload) =>
@@ -452,5 +455,7 @@ export async function createOverlayHost(): Promise<OverlayHost> {
     ready: () => void bridge.invoke('desk_ready'),
     setSkins: (list, current) => void bridge.invoke('tray_set_skins', { skins: list, current }),
     log: (message) => void bridge.invoke('desk_log', { message }).catch(() => {}),
+    reportViewport: (cssWidth, cssHeight, dpr) =>
+      void bridge.invoke('desk_viewport_metrics', { cssWidth, cssHeight, dpr }).catch(() => {}),
   };
 }

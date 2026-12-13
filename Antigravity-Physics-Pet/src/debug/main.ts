@@ -598,7 +598,11 @@ async function main() {
       note(on ? '全屏中：Clawd 应该已经躲起来了。按 Esc 退出' : '');
     };
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !actionDialog.open) void Promise.resolve(win.setFullscreen?.(false)).then(() => note(''));
+      const cfg = $<HTMLDetailsElement>('configMenu');
+      const importOpen = !$('importBox').hidden;
+      if (e.key === 'Escape' && !actionDialog.open && !cfg.open && !importOpen) {
+        void Promise.resolve(win.setFullscreen?.(false)).then(() => note(''));
+      }
     });
   } else {
     $('pinWrap').hidden = true;
@@ -610,7 +614,11 @@ async function main() {
     if (actionDialog.open || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const tag = (e.target as HTMLElement).tagName;
     if (e.key === 'Escape') {
-      $<HTMLDetailsElement>('configMenu').open = false;
+      const cfg = $<HTMLDetailsElement>('configMenu');
+      if (cfg.open) {
+        cfg.open = false;
+        e.preventDefault();
+      }
       return;
     }
     if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'SUMMARY'].includes(tag) || (e.target as HTMLElement).isContentEditable) return;

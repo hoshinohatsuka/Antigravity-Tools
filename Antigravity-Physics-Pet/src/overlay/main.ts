@@ -165,8 +165,10 @@ async function main() {
 
   // 屏幕范围由 onScreens 管，这里只管画布大小和像素比
   const resize = () => {
-    renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
-    pet.setPixelRatio(window.devicePixelRatio || 1);
+    const dpr = window.devicePixelRatio || 1;
+    renderer.resize(window.innerWidth, window.innerHeight, dpr);
+    pet.setPixelRatio(dpr);
+    host.reportViewport?.(window.innerWidth, window.innerHeight, dpr);
   };
   const watchDpr = () => {
     matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
@@ -302,9 +304,14 @@ async function main() {
   const carrierMoving = () => carrierLatest !== null && carrierSampler.idleMs(host.clock()) < 150;
 
   let dndHidden = false;
+  let lowGpuIdle = false;
+  bus.on('low-gpu-idle', (on: boolean) => {
+    lowGpuIdle = Boolean(on);
+  });
   host.onDnd((hidden) => {
     if (hidden === dndHidden) return;
     dndHidden = hidden;
+    bus.emit('overlay-hidden', hidden);
     if (!hidden) {
       // 全屏程序退出后：从天上掉回来
       const s = pet.screen;
@@ -595,12 +602,13 @@ async function main() {
   let hover = false;
   let hitSentAt = 0;
 
-  /** 没有任何东西在动：可以降帧省电 */
+  /** 没有任何东西在动：即使有平静伴飞搭档也允许降帧省电 */
   const calm = () =>
     !drag &&
     !carrierMoving() &&
     !minis.active &&
-    !squad.active &&
+    (!squad.active ||
+      squad.peers.every((p) => CALM_MODES.has(p.mode) && Math.abs(p.squash) < 0.01 && Math.hypot(p.vel.x, p.vel.y) < 1)) &&
     CALM_MODES.has(pet.mode) &&
     particles.list.length === 0 &&
     !renderer.animating &&
@@ -611,8 +619,9 @@ async function main() {
     Math.hypot(pet.visOffset.x, pet.visOffset.y) < 0.5;
 
   const schedule = () => {
-    if (calm() && tuning.idleFps < 100) {
-      setTimeout(() => frame(performance.now()), 1000 / Math.max(1, tuning.idleFps));
+    const idleCap = lowGpuIdle ? Math.min(tuning.idleFps, 15) : tuning.idleFps;
+    if (calm() && idleCap < 100) {
+      setTimeout(() => frame(performance.now()), 1000 / Math.max(1, idleCap));
     } else {
       requestAnimationFrame(frame);
     }

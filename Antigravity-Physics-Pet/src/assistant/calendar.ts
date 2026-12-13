@@ -23,6 +23,7 @@ export interface SourceStatus {
 
 interface Entry {
   key: string;
+  target: string;
   text: string | null;
   events: CalEvent[];
   status: SourceStatus;
@@ -30,7 +31,7 @@ interface Entry {
   loading: boolean;
 }
 
-const keyOf = (s: CalendarSource) => `${s.kind}:${s.target}`;
+const keyOf = (s: CalendarSource) => s.id;
 
 export class CalendarCache {
   private entries = new Map<string, Entry>();
@@ -73,9 +74,15 @@ export class CalendarCache {
   private async load(s: CalendarSource, now: number) {
     const key = keyOf(s);
     let e = this.entries.get(key);
+    if (e && e.target !== s.target) {
+      e.target = s.target;
+      e.text = null;
+      e.events = [];
+    }
     if (!e) {
       e = {
         key,
+        target: s.target,
         text: null,
         events: [],
         status: { ok: false, error: null, count: 0, fetchedAt: null },

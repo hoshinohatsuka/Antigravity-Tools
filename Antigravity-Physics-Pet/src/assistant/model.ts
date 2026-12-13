@@ -116,26 +116,28 @@ export function sanitizeAssistant(raw: unknown): AssistantData {
       refreshMin: num(cal.refreshMin, d.calendar.refreshMin, 5, 1440),
       allDayHour: num(cal.allDayHour, d.calendar.allDayHour, 0, 23),
       sources: sources
+        .slice(0, 64)
         .map(obj)
-        .filter((s) => typeof s.target === 'string' && s.target)
+        .filter((s) => typeof s.target === 'string' && s.target.trim().length > 0)
         .map((s) => ({
-          id: str(s.id) || newId(),
-          name: str(s.name),
+          id: str(s.id).slice(0, 64) || newId(),
+          name: str(s.name).slice(0, 120),
           kind: s.kind === 'file' ? 'file' : 'url',
-          target: str(s.target).trim(),
+          target: str(s.target).trim().slice(0, 2048),
           enabled: bool(s.enabled, true),
         })),
     },
     todos: todos
+      .slice(0, 500)
       .map(obj)
       .filter((t) => typeof t.text === 'string')
       .map((t) => ({
-        id: str(t.id) || newId(),
-        text: str(t.text),
+        id: str(t.id).slice(0, 64) || newId(),
+        text: str(t.text).slice(0, 500),
         done: bool(t.done, false),
         due: typeof t.due === 'string' && DUE_RE.test(t.due) ? t.due : null,
         reminded: bool(t.reminded, false),
-        created: typeof t.created === 'number' ? t.created : Date.now(),
+        created: typeof t.created === 'number' && Number.isFinite(t.created) ? t.created : Date.now(),
       })),
     claude: {
       celebrate: bool(cc.celebrate, d.claude.celebrate),
@@ -164,4 +166,12 @@ export function toDue(ms: number): string {
 /** webcal:// 就是 https:// */
 export function normalizeUrl(url: string): string {
   return url.trim().replace(/^webcals?:\/\//i, 'https://');
+}
+
+/** 隐藏订阅链接查询参数或路径中的私密 Token（如 Google Calendar /private-<secret>/ 或长随机串） */
+export function maskCalendarUrl(url: string): string {
+  return url
+    .replace(/([?&](?:token|key|auth|private|secret|sig|ticket|code)[^=]*=)[^&]+/gi, '$1…')
+    .replace(/(\/(?:private-|token-|key-))[^/?#]+/gi, '$1…')
+    .replace(/(\/[a-zA-Z0-9_-]{24,})(?=\/|\.ics|[?#]|$)/g, '/…');
 }
