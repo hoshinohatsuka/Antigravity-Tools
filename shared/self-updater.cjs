@@ -37,10 +37,16 @@ const SELF_UPDATE_SYNC_DIRS = Object.freeze([
   'Antigravity-Cat-Widget',
   'Antigravity-Hachimi-Pet',
   'Antigravity-Physics-Pet',
+  'Antigravity-Hakimi3D-Pet',
+  'Antigravity-HakimiLoop-Pet',
+  'Antigravity-MischiefCat-Pet',
 ]);
 
 const PROTECTED_RELATIVE_PREFIXES = Object.freeze([
   'Antigravity-Dream-Skin/assets/gemineko-hive/',
+  'Antigravity-Dream-Skin/assets/hakimi-theme/',
+  'Antigravity-HakimiLoop-Pet/assets/',
+  'Antigravity-MischiefCat-Pet/assets/',
   'Antigravity-Physics-Pet/node_modules/',
   'Antigravity-Physics-Pet/skins/',
   '.antigravity-tools/',
@@ -422,7 +428,7 @@ function syncAppFilesWithRollback(sourceRoot, targetRoot, backupDir, options = {
  */
 function createSelfUpdaterService(options = {}) {
   const repoRoot = path.resolve(options.repoRoot || process.cwd());
-  const currentVersion = normalizeReleaseVersion(options.currentVersion) || String(options.currentVersion || '0.7.4');
+  const currentVersion = normalizeReleaseVersion(options.currentVersion) || String(options.currentVersion || '0.7.8');
   const fetchFn = typeof options.fetchFn === 'function'
     ? options.fetchFn
     : (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
@@ -454,6 +460,8 @@ function createSelfUpdaterService(options = {}) {
     protectedPaths: Object.freeze([
       '~/.antigravity-tools/',
       'Antigravity-Dream-Skin/assets/gemineko-hive/',
+      'Antigravity-Dream-Skin/assets/hakimi-theme/',
+      'Antigravity-HakimiLoop-Pet/assets/',
     ]),
   };
 

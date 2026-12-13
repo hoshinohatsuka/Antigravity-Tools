@@ -28,6 +28,13 @@ const SKIN_SAVE_ALLOWED_KEYS = Object.freeze([
   'protectEditor', 'protectTerminal', 'filePreviewEnabled', 'replyStickersEnabled',
   'hiveMemeEnabled', 'horizonOrbEnabled', 'horizonOrbPalette',
   'horizonOrbAudioEnabled', 'horizonOrbByokEnabled', 'horizonOrbByokVoice',
+  'communityThemeId', 'communityEdgerunnersVariant', 'communityThemeFxEnabled',
+  'communityDialEnabled', 'communityMuseEnabled', 'communityClawdEnabled',
+  'communityCodexQuoteEnabled', 'communityModelPickerEnabled',
+  'communityPulseRingEnabled', 'communityPulseDrawerEnabled',
+  'communityPulseCapMode', 'communityFileOpenExtEnabled',
+  'hakimiThemePreset', 'hakimiTextureEnabled', 'hakimiSpecularEnabled',
+  'hakimiVeilEnabled', 'hakimiMonolithEnabled', 'hakimiSnowfallEnabled', 'hakimiRailCatEnabled',
 ]);
 
 const SKIN_SAVE_ALLOWED_SET = new Set(SKIN_SAVE_ALLOWED_KEYS);

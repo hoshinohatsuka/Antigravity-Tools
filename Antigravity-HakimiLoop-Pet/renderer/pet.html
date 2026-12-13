@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN" data-gh-preset="crystal" data-gh-texture="1" data-gh-specular="1">
+<head>
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'none';"
+  />
+  <title>Antigravity Hakimi Loop Pet</title>
+  <link rel="stylesheet" href="./pet.css" />
+</head>
+<body>
+  <button id="restore-orb" type="button" title="显示哈基米">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+  </button>
+
+  <div id="quick-panel">
+    <div class="qp-head">
+      <span class="qp-head-left">
+        <svg id="qp-emblem" width="13" height="13" viewBox="0 0 16 16" fill="none" title="双子星徽章">
+          <rect x="3.5" y="3.5" width="9" height="9" transform="rotate(45 8 8)" stroke="rgba(164,202,255,0.75)" stroke-width="0.9"/>
+          <circle cx="8" cy="8" r="1.5" fill="rgba(244,222,174,0.94)"/>
+          <path d="M8 1V3.2M8 12.8V15M1 8H3.2M12.8 8H15" stroke="rgba(246,168,220,0.65)" stroke-width="0.85"/>
+        </svg>
+        <span id="qp-name">哈基米</span>
+        <span id="qp-rank" class="qp-rank-tag">Lv.1</span>
+        <span id="qp-aff-pill" class="qp-meta" title="亲密度（连点三下有惊喜♪）">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#f5a6d8" stroke-width="1.9"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span id="qp-aff">0</span>
+        </span>
+      </span>
+      <button id="qp-close" class="gh-btn gh-btn-sm" type="button" title="关闭">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="qp-tabs-wrap">
+      <div class="qp-tabs">
+        <button class="qp-tab active" data-tab="care" type="button">养成</button>
+        <button class="qp-tab" data-tab="play" type="button">互动</button>
+        <button class="qp-tab" data-tab="eggs" type="button">彩蛋</button>
+        <button class="qp-tab" data-tab="wallpaper" type="button">主题</button>
+        <button class="qp-tab" data-tab="shortcuts" type="button">快捷</button>
+        <button class="qp-tab" data-tab="settings" type="button">设置</button>
+      </div>
+    </div>
+    <div id="qp-body" class="qp-body"></div>
+  </div>
+
+  <div id="pet-stage" title="分部位点击互动 · 头顶顺毛撸猫 · 右键/双击打开面板 · 拖拽探索屏幕边缘">
+    <div id="pet-bubble" aria-live="polite"><span class="b-dot"></span><span id="bubble-text"></span></div>
+    <div id="canvas-box">
+      <canvas id="bg-fx-canvas"></canvas>
+      <canvas id="pet-canvas"></canvas>
+      <canvas id="fx-canvas"></canvas>
+    </div>
+    <button id="pomo-pill" type="button" title="点击停止番茄钟"><span class="p-dot"></span><span id="pomo-txt">25:00</span></button>
+    <button id="quota-pill" type="button" title="点击刷新或同步 Token 套餐剩余额度">
+      <span class="q-row"><span class="q-dot"></span><span id="quota-head">Token 套餐额度</span></span>
+      <span class="q-sub" id="quota-sub"></span>
+      <span class="q-bar"><span class="q-bar-fill" id="quota-bar-fill"></span></span>
+    </button>
+    <div id="pet-controls">
+      <button id="btn-menu" class="gh-btn" type="button" title="打开控制面板">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+      </button>
+      <button id="btn-quota" class="gh-btn" type="button" title="拍一拍查看 Token 套餐剩余额度">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </button>
+      <button id="btn-feed" class="gh-btn" type="button" title="抛掷星光零食">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+      </button>
+      <button id="btn-wand" class="gh-btn" type="button" title="逗猫星光棒（开启/关闭）">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8L19 13M17.8 6.2L19 5M3 21l9-9M12.2 6.2L11 5"/></svg>
+      </button>
+      <button id="btn-dock" class="gh-btn" type="button" title="贴回桌面角落">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      </button>
+      <button id="btn-close" class="gh-btn" type="button" title="隐藏桌宠">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <script src="../src/i18n.cjs"></script>
+  <script src="../src/dialogue-bank.cjs"></script>
+  <script src="./pet-quick-panel.js"></script>
+  <script src="./pet-renderer.js"></script>
+</body>
+</html>

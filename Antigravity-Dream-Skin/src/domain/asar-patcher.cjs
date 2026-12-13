@@ -11,6 +11,7 @@
  */
 
 const { execFileSync } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -32,13 +33,36 @@ const rawFs = resolveRawFs();
 
 const HOST_ASAR_MARK_START = "'__AGY_TOOLS_LOADER_START__';";
 const HOST_ASAR_MARK_END = "'__AGY_TOOLS_LOADER_END__';";
-const HOST_ASAR_VERSION = '0.7.4';
+const HOST_ASAR_VERSION = '0.7.8';
 const ELECTRON_FUSE_SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
 
 function stripAsarMarkedBlock(text, startMark, endMark) {
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`(?:\\r?\\n)?[ \\t]*${esc(startMark)}[\\s\\S]*?${esc(endMark)}[ \\t]*`, 'g');
   return String(text || '').replace(re, '');
+}
+
+const ASAR_INTEGRITY_BLOCK_SIZE = 4 * 1024 * 1024;
+
+function computeAsarIntegrity(buf, blockSize = ASAR_INTEGRITY_BLOCK_SIZE) {
+  const bytes = Buffer.isBuffer(buf) ? buf : Buffer.from(String(buf ?? ''), 'utf8');
+  const effectiveBlockSize = Number.isInteger(blockSize) && blockSize > 0 ? blockSize : ASAR_INTEGRITY_BLOCK_SIZE;
+  const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+  const blocks = [];
+  if (bytes.length === 0) {
+    blocks.push(hash);
+  } else {
+    for (let off = 0; off < bytes.length; off += effectiveBlockSize) {
+      const slice = bytes.subarray(off, Math.min(bytes.length, off + effectiveBlockSize));
+      blocks.push(crypto.createHash('sha256').update(slice).digest('hex'));
+    }
+  }
+  return {
+    algorithm: 'SHA256',
+    hash,
+    blockSize: effectiveBlockSize,
+    blocks,
+  };
 }
 
 class AsarArchive {
@@ -195,7 +219,7 @@ class AsarArchive {
           const patchBuf = Buffer.isBuffer(patch) ? patch : Buffer.from(patch, 'utf8');
           item.patchBuffer = patchBuf;
           item.entry.size = patchBuf.length;
-          if ('integrity' in item.entry) delete item.entry.integrity;
+          item.entry.integrity = computeAsarIntegrity(patchBuf);
         }
       }
 
@@ -211,7 +235,11 @@ class AsarArchive {
         }
         const fileName = parts[parts.length - 1];
         const patchBuf = Buffer.isBuffer(patch) ? patch : Buffer.from(patch, 'utf8');
-        const newEntry = { size: patchBuf.length, offset: '0' };
+        const newEntry = {
+          size: patchBuf.length,
+          offset: '0',
+          integrity: computeAsarIntegrity(patchBuf),
+        };
         dir[fileName] = newEntry;
         existing.add(cleanPath);
         packed.push({ path: cleanPath, entry: newEntry, oldOffset: 0, oldSize: 0, patchBuffer: patchBuf });
@@ -724,6 +752,8 @@ module.exports = {
   HOST_ASAR_MARK_END,
   HOST_ASAR_VERSION,
   ELECTRON_FUSE_SENTINEL,
+  ASAR_INTEGRITY_BLOCK_SIZE,
+  computeAsarIntegrity,
   rawFs,
   stripAsarMarkedBlock,
   AsarArchive,

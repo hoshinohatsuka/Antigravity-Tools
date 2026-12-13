@@ -1,0 +1,22 @@
+{
+  "name": "antigravity-hakimi-loop-pet",
+  "version": "1.0.0",
+  "upstreamVersion": "10.74",
+  "upstreamRepo": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme",
+  "upstreamCommit": "b2f0e8252e22377636225bfe58cc847a4e252cb7",
+  "assetsSpec": {
+    "sheetsLayout": "wide-3x2-v2",
+    "clips": 16,
+    "sheets": 32,
+    "frameWidth": 600,
+    "frameHeight": 400,
+    "sheetWidth": 4800,
+    "sheetHeight": 2400,
+    "staticPoses": ["rest.png", "drowsy.png", "sleep.png"],
+    "sounds": 7
+  },
+  "isolationPolicy": {
+    "noBase64InCode": true,
+    "gracefulFallbackOnMissingAssets": true
+  }
+}

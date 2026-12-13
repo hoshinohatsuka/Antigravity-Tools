@@ -1,6 +1,6 @@
 {
   "name": "antigravity-physics-pet",
-  "version": "0.7.4",
+  "version": "0.7.8",
   "description": "Electron-native physics desktop pet engine ported for Antigravity-Star-Suite (upstream physics-clawd-pet v2.7.1)",
   "license": "MIT",
   "private": true,

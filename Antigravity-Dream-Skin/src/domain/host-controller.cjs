@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { discover, Cdp } = require("../../../shared/host.cjs");
 
 function defaultDevToolsDir() {
@@ -24,8 +25,66 @@ const { buildHostPeriodicTablePickerBootstrapScript } = require("../host/periodi
 const { buildHostFileLinksBootstrapScript } = require("../host/file-links.cjs");
 const { buildHostReplyStickersBootstrapScript } = require("../host/reply-stickers.cjs");
 const { buildHostLinuxPetsBootstrapScript } = require("../host/linux-host-pets-runtime.cjs");
+const { buildCommunityThemesBootstrapScript } = require("../host/community-kit/community-themes-runtime.cjs");
+const { buildCommunityFxBootstrapScript } = require("../host/community-kit/community-fx-runtime.cjs");
+const { buildCommunityDialBootstrapScript } = require("../host/community-kit/community-dial-runtime.cjs");
+const { buildCommunityMuseClawdBootstrapScript } = require("../host/community-kit/community-muse-clawd-runtime.cjs");
+const { buildCommunityPulseWidgetBootstrapScript } = require("../host/community-kit/community-pulse-widget-runtime.cjs");
+const { buildCommunityCodexQuoteBootstrapScript } = require("../host/community-kit/community-codex-quote-runtime.cjs");
+const { buildCommunityModelPickerBootstrapScript } = require("../host/community-kit/community-model-picker-runtime.cjs");
+const { buildHostHakimiThemeBootstrapScript } = require("../host/hakimi-theme/hakimi-theme-css.cjs");
+const { buildHostHakimiMonolithBootstrapScript } = require("../host/hakimi-theme/hakimi-sidebar-monolith-runtime.cjs");
+const { buildHostHakimiRailCatBootstrapScript } = require("../host/hakimi-theme/hakimi-composer-rail-runtime.cjs");
 const { FORK_STRATEGIES, extractForkContext, buildForkSeedV2, createGitWorktreeForFork, buildEnhancedCompactPlan } = require("../../../shared/conversation-tools.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
+
+let cachedCommunityAssets = null;
+function loadCommunityKitAssets() {
+  if (cachedCommunityAssets) return cachedCommunityAssets;
+  const dir = path.resolve(__dirname, "../../assets/community-kit");
+  let themeCss = "";
+  let themeCssHash = "";
+  let scenesMap = {};
+  try {
+    const cssPath = path.join(dir, "community-theme.css");
+    if (fs.existsSync(cssPath)) {
+      themeCss = fs.readFileSync(cssPath, "utf8");
+      themeCssHash = crypto.createHash("sha256").update(themeCss).digest("hex").slice(0, 16);
+    }
+  } catch {}
+  try {
+    const scPath = path.join(dir, "art-scenes.json");
+    if (fs.existsSync(scPath)) {
+      scenesMap = JSON.parse(fs.readFileSync(scPath, "utf8"));
+    }
+  } catch {}
+  cachedCommunityAssets = { themeCss, themeCssHash, scenesMap };
+  return cachedCommunityAssets;
+}
+
+function hasActiveCommunityKit(settings) {
+  return Boolean(
+    (settings?.communityThemeId && settings.communityThemeId !== "off") ||
+    settings?.communityThemeFxEnabled ||
+    settings?.communityDialEnabled ||
+    settings?.communityMuseEnabled ||
+    settings?.communityClawdEnabled ||
+    settings?.communityCodexQuoteEnabled ||
+    settings?.communityModelPickerEnabled ||
+    settings?.communityPulseRingEnabled ||
+    settings?.communityPulseDrawerEnabled
+  );
+}
+
+function hasActiveHakimiTheme(settings) {
+  return Boolean(
+    (settings?.hakimiThemePreset && settings.hakimiThemePreset !== "off") ||
+    settings?.hakimiVeilEnabled ||
+    settings?.hakimiMonolithEnabled ||
+    settings?.hakimiSnowfallEnabled ||
+    settings?.hakimiRailCatEnabled
+  );
+}
 
 const COMPANION_ACTIVE_SLOTS = ["composer-dock", "inline-cat", "corner-watermark", "home-stage", "ask-stage", "voice-pack"];
 const EPOCH3_ACTIVE_SLOTS = ["model-selector", "reasoning-control", "turn-navigator", "thinking-card", "home-emblem", "chrome-controls", "telemetry-deck", "startup-stage"];
@@ -82,6 +141,9 @@ class HostController {
     this.companionSignature = null;
     this.epoch3Signature = null;
     this.linuxPetsSignature = null;
+    this.communityKitState = null;
+    this.hakimiThemeState = null;
+    this.appliedFileLinksExt = false;
     this.lastPwCtxSig = null;
     this.lastActivitySig = null;
     this.appliedWallpaperKey = null;
@@ -146,29 +208,47 @@ class HostController {
   }
 
   handleFilePreviewAction(msg) {
-    if (this.settings.filePreviewEnabled === false) return;
-    const action = msg?.action === "preview" || msg?.action === "reveal" ? msg.action : "";
+    const action = typeof msg?.action === "string" ? msg.action : "";
+    const isExtAction = action === "open" || action === "open-with" || action === "resolve-artifact";
+    const isCoreAction = action === "preview" || action === "reveal";
+    if (!isExtAction && !isCoreAction) return;
+    if (isCoreAction && this.settings.filePreviewEnabled === false) return;
+    if (isExtAction && !this.settings?.communityFileOpenExtEnabled) return;
     const uri = typeof msg?.uri === "string" ? msg.uri : "";
-    if (!action || !uri) return;
+    if (!isExtAction && !uri) return;
     const handler = this.getFileActions();
     if (handler && typeof handler.handle === "function") {
-      Promise.resolve(handler.handle({ action, uri })).catch(() => {});
+      Promise.resolve(handler.handle({
+        action,
+        uri,
+        title: typeof msg?.title === "string" ? msg.title : "",
+        convId: typeof msg?.convId === "string" ? msg.convId : "",
+      })).then((res) => {
+        if (action === "resolve-artifact" && typeof msg?.requestId === "string" && this.client && !this.client.closed) {
+          this.client.evaluate(
+            `window.__agyFileResolveCallback?.(${JSON.stringify(msg.requestId)},${JSON.stringify(res)})`
+          ).catch(() => {});
+        }
+      }).catch(() => {});
     }
   }
 
   async syncHostFileLinks(current, settings) {
     if (!this.client || this.client.closed) return;
     const wantFl = settings?.filePreviewEnabled !== false;
+    const wantExt = Boolean(settings?.communityFileOpenExtEnabled);
     const curOwner = current?.fl || null;
-    if (wantFl && curOwner === this.owner) return;
+    if (wantFl && curOwner === this.owner && Boolean(this.appliedFileLinksExt) === wantExt) return;
     if (!wantFl && !curOwner) return;
     if (!wantFl && curOwner !== this.owner) return;
     await this.client.evaluate(
       buildHostFileLinksBootstrapScript({
         owner: this.owner,
         enabled: wantFl,
+        communityFileOpenExtEnabled: wantExt,
       })
     );
+    this.appliedFileLinksExt = wantFl ? wantExt : false;
   }
 
   async syncHostReplyStickers(current, settings) {
@@ -570,6 +650,8 @@ class HostController {
         this.appliedReplyStickersOrigin = null;
         this.bindingRegistered = false;
         this.linuxPetsSignature = null;
+        this.communityKitState = null;
+        this.appliedFileLinksExt = false;
         this.lastVideoEndedSeq = 0;
         this.chunkedMediaKeys.clear();
         this.pushedFontKeys.clear();
@@ -618,6 +700,9 @@ class HostController {
         settings.commandPaletteEnabled ||
         settings.periodicTableModelPickerEnabled ||
         settings.replyStickersEnabled ||
+        hasActiveCommunityKit(settings) ||
+        hasActiveHakimiTheme(settings) ||
+        settings.communityFileOpenExtEnabled ||
         Number(settings.composerOffsetY || 0) > 0
       );
       if (!hostModActive) {
@@ -628,6 +713,8 @@ class HostController {
           await this.syncHostFileLinks(current, settings).catch(() => {});
           await this.syncHostReplyStickers(current, settings).catch(() => {});
         }
+        await this.syncHostCommunityKitRuntimes(current, settings).catch(() => {});
+        await this.syncHostHakimiThemeRuntimes(current, settings, false).catch(() => {});
         if (current.companion?.installed && current.companion.owner === this.owner) {
           await this.client.evaluate("window.__agyHiveCompanionV1?.destroy()");
         }
@@ -775,6 +862,8 @@ class HostController {
         await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, epoch3Cfg);
         await this.syncHostFileLinks(current, settings).catch(() => {});
         await this.syncHostReplyStickers(current, settings).catch(() => {});
+        await this.syncHostCommunityKitRuntimes(current, settings).catch(() => {});
+        await this.syncHostHakimiThemeRuntimes(current, settings, wantsCompanion).catch(() => {});
         await this.syncLinuxHostPets(current, linuxPets);
         this.signature = signature;
         this.appliedWallpaperKey = result.applied ? nextKey : null;
@@ -796,6 +885,8 @@ class HostController {
         await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, null);
         await this.syncHostFileLinks(current, settings).catch(() => {});
         await this.syncHostReplyStickers(current, settings).catch(() => {});
+        await this.syncHostCommunityKitRuntimes(current, settings).catch(() => {});
+        await this.syncHostHakimiThemeRuntimes(current, settings, wantsCompanion).catch(() => {});
         await this.syncLinuxHostPets(current, linuxPets);
         const nextCompRect = compRes ? (compRes.domDockRect || null) : (current.companion?.domDockRect || null);
         const nextCompActive = compRes ? Boolean(compRes.domDockActive) : Boolean(current.companion?.domDockActive);
@@ -818,6 +909,9 @@ class HostController {
       this.companionSignature = null;
       this.epoch3Signature = null;
       this.linuxPetsSignature = null;
+      this.communityKitState = null;
+      this.hakimiThemeState = null;
+      this.appliedFileLinksExt = false;
       this.lastPwCtxSig = null;
       this.lastActivitySig = null;
       this.appliedWallpaperKey = null;
@@ -895,6 +989,157 @@ class HostController {
         `(["__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1"].forEach((k)=>{const x=window[k];if(!x||x.owner!==${own})return;if(${keepPt}&&k==="__agyPeriodicTableV1"&&x.status?.()?.open)return;x.destroy?.();}))`
       );
     } catch {}
+  }
+
+  async syncHostCommunityKitRuntimes(current, settings) {
+    if (!this.client || this.client.closed) return;
+    const wantAny = hasActiveCommunityKit(settings);
+    const prev = this.communityKitState || null;
+    if (!wantAny && !prev && !current?.communityKit) return;
+
+    const mediaOrigin = this.mediaServer?.port ? `http://127.0.0.1:${this.mediaServer.port}` : "";
+    const mediaToken = this.mediaServer?.token || "";
+    const perf = Boolean(settings?.performanceGuardEnabled);
+    const themeId = typeof settings?.communityThemeId === "string" ? settings.communityThemeId : "off";
+    const variant = settings?.communityEdgerunnersVariant === "nighttime" ? "nighttime" : "daybreak";
+
+    const nextSigs = {
+      themes: themeId !== "off" ? JSON.stringify({ themeId, variant, mediaOrigin, mediaToken, perf }) : "",
+      fx: (themeId !== "off" && settings?.communityThemeFxEnabled) ? JSON.stringify({ themeId, perf }) : "",
+      dial: settings?.communityDialEnabled ? JSON.stringify({ themeId, variant }) : "",
+      muse: (settings?.communityMuseEnabled || settings?.communityClawdEnabled)
+        ? JSON.stringify({ m: Boolean(settings.communityMuseEnabled), c: Boolean(settings.communityClawdEnabled), themeId, mediaOrigin, mediaToken, perf })
+        : "",
+      pulse: (settings?.communityPulseRingEnabled || settings?.communityPulseDrawerEnabled)
+        ? JSON.stringify({ r: Boolean(settings.communityPulseRingEnabled), d: Boolean(settings.communityPulseDrawerEnabled), cap: settings?.communityPulseCapMode || "compact", themeId, mediaOrigin, mediaToken })
+        : "",
+      cq: settings?.communityCodexQuoteEnabled ? "1" : "",
+      mp: settings?.communityModelPickerEnabled ? "1" : "",
+    };
+
+    const prevSigs = prev || { themes: "", fx: "", dial: "", muse: "", pulse: "", cq: "", mp: "" };
+    const assets = (nextSigs.themes && nextSigs.themes !== prevSigs.themes) ? loadCommunityKitAssets() : null;
+
+    if (nextSigs.themes !== prevSigs.themes) {
+      await this.client.evaluate(buildCommunityThemesBootstrapScript({
+        owner: this.owner,
+        enabled: Boolean(nextSigs.themes),
+        themeId,
+        edgerunnersVariant: variant,
+        mediaOrigin,
+        mediaToken,
+        themeCss: assets?.themeCss || "",
+        themeCssHash: assets?.themeCssHash || "",
+        scenesMap: assets?.scenesMap || null,
+        performanceGuardEnabled: perf,
+      }));
+    }
+    if (nextSigs.fx !== prevSigs.fx) {
+      await this.client.evaluate(buildCommunityFxBootstrapScript({
+        owner: this.owner,
+        enabled: Boolean(nextSigs.fx),
+        themeId,
+        performanceGuardEnabled: perf,
+      }));
+    }
+    if (nextSigs.dial !== prevSigs.dial) {
+      await this.client.evaluate(buildCommunityDialBootstrapScript({
+        owner: this.owner,
+        enabled: Boolean(nextSigs.dial),
+        themeId,
+        edgerunnersVariant: variant,
+      }));
+    }
+    if (nextSigs.muse !== prevSigs.muse) {
+      await this.client.evaluate(buildCommunityMuseClawdBootstrapScript({
+        owner: this.owner,
+        museEnabled: Boolean(settings?.communityMuseEnabled),
+        clawdEnabled: Boolean(settings?.communityClawdEnabled),
+        themeId,
+        mediaOrigin,
+        mediaToken,
+        performanceGuardEnabled: perf,
+      }));
+    }
+    if (nextSigs.pulse !== prevSigs.pulse) {
+      await this.client.evaluate(buildCommunityPulseWidgetBootstrapScript({
+        owner: this.owner,
+        ringEnabled: Boolean(settings?.communityPulseRingEnabled),
+        drawerEnabled: Boolean(settings?.communityPulseDrawerEnabled),
+        capMode: settings?.communityPulseCapMode || "compact",
+        themeId,
+        mediaOrigin,
+        mediaToken,
+      }));
+    }
+    if (nextSigs.cq !== prevSigs.cq) {
+      await this.client.evaluate(buildCommunityCodexQuoteBootstrapScript({
+        owner: this.owner,
+        enabled: Boolean(nextSigs.cq),
+      }));
+    }
+    if (nextSigs.mp !== prevSigs.mp) {
+      await this.client.evaluate(buildCommunityModelPickerBootstrapScript({
+        owner: this.owner,
+        enabled: Boolean(nextSigs.mp),
+      }));
+    }
+
+    this.communityKitState = wantAny ? nextSigs : null;
+  }
+
+  async syncHostHakimiThemeRuntimes(_current, settings, wantsCompanion = false) {
+    if (!this.client || this.client.closed) return;
+    const wantAny = hasActiveHakimiTheme(settings);
+    const prev = this.hakimiThemeState || null;
+    if (!wantAny && !prev) return;
+
+    const mediaOrigin = this.mediaServer?.port ? `http://127.0.0.1:${this.mediaServer.port}` : "";
+    const mediaToken = this.mediaServer?.token || "";
+    const preset = ["crystal", "velvet", "aurora"].includes(settings?.hakimiThemePreset) ? settings.hakimiThemePreset : "off";
+    const autoYieldBlocked = Boolean(wantsCompanion || settings?.communityMuseEnabled);
+
+    const nextSigs = {
+      theme: preset !== "off"
+        ? JSON.stringify({ preset, tex: settings?.hakimiTextureEnabled !== false, spec: settings?.hakimiSpecularEnabled !== false, veil: Boolean(settings?.hakimiVeilEnabled), mediaOrigin, mediaToken })
+        : "",
+      monolith: (settings?.hakimiMonolithEnabled || settings?.hakimiSnowfallEnabled)
+        ? JSON.stringify({ m: Boolean(settings?.hakimiMonolithEnabled), s: Boolean(settings?.hakimiSnowfallEnabled) })
+        : "",
+      rail: settings?.hakimiRailCatEnabled
+        ? JSON.stringify({ e: true, b: autoYieldBlocked, mediaOrigin, mediaToken })
+        : "",
+    };
+    const prevSigs = prev || { theme: "", monolith: "", rail: "" };
+
+    if (nextSigs.theme !== prevSigs.theme) {
+      await this.client.evaluate(buildHostHakimiThemeBootstrapScript({
+        owner: this.owner,
+        preset,
+        textureEnabled: settings?.hakimiTextureEnabled !== false,
+        specularEnabled: settings?.hakimiSpecularEnabled !== false,
+        veilEnabled: Boolean(settings?.hakimiVeilEnabled),
+        mediaOrigin,
+        mediaToken,
+      }));
+    }
+    if (nextSigs.monolith !== prevSigs.monolith) {
+      await this.client.evaluate(buildHostHakimiMonolithBootstrapScript({
+        owner: this.owner,
+        monolithEnabled: Boolean(settings?.hakimiMonolithEnabled),
+        snowfallEnabled: Boolean(settings?.hakimiSnowfallEnabled),
+      }));
+    }
+    if (nextSigs.rail !== prevSigs.rail) {
+      await this.client.evaluate(buildHostHakimiRailCatBootstrapScript({
+        owner: this.owner,
+        enabled: Boolean(settings?.hakimiRailCatEnabled),
+        autoYieldBlocked,
+        mediaOrigin,
+        mediaToken,
+      }));
+    }
+    this.hakimiThemeState = wantAny ? nextSigs : null;
   }
 
   async syncHostEpoch3Runtimes(current, settings, wantsEpoch3, prebuiltCfg = null) {
@@ -1406,7 +1651,7 @@ class HostController {
       if (this.client && !this.client.closed) {
         const own = JSON.stringify(this.owner);
         await this.client.evaluate(
-          `(["__agyHiveCompanionV1","__agyLinuxPetsV1","__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1","__agyDreamSkinV2","__starSuiteFileLinks","__starSuiteReplyStickers"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own}&&x.destroy)x.destroy();}))`
+          `(["__agyHiveCompanionV1","__agyLinuxPetsV1","__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1","__agyCommunityThemesV1","__agyCommunityFxV1","__agyCommunityDialV1","__agyCommunityMuseClawdV1","__agyCommunityPulseWidgetV1","__agyCommunityCodexQuoteV1","__agyCommunityModelPickerV1","__agyDreamSkinV2","__starSuiteFileLinks","__starSuiteReplyStickers"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own}&&x.destroy)x.destroy();}))`
         );
       }
     } catch {}

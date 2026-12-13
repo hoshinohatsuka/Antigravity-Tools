@@ -66,11 +66,13 @@
         <label class="quick-switch"><span>星语猫娘桌宠</span><input type="checkbox" id="quick-cat"></label>
         <label class="quick-switch"><span>哈基米桌宠</span><input type="checkbox" id="quick-hachimi"></label>
         <label class="quick-switch"><span>物理桌宠</span><input type="checkbox" id="quick-physics-pet"></label>
+        <label class="quick-switch"><span>哈基米 2D 精灵宠</span><input type="checkbox" id="quick-hakimi-loop-pet"></label>
+        <label class="quick-switch"><span>星海捣蛋小橘猫</span><input type="checkbox" id="quick-mischief-cat-pet"></label>
         <label class="quick-switch"><span>输入框流光光晕</span><input type="checkbox" id="quick-glow"></label>
       </div>
 
       <div class="rail-footer">
-        <span id="version-badge">v0.7.4</span>
+        <span id="version-badge">v0.7.8</span>
         <span id="saved-toast" role="status"></span>
       </div>
     </nav>
@@ -265,6 +267,8 @@
             <button id="colors-jump-bg" type="button" class="btn-primary">打开 ✨ BetterGravity 增强面板</button>
           </div>
         </div>
+
+        <div class="card" id="community-themes-hub-card"></div>
       </div>
 
       <!-- TAB 2.5: BetterGravity 生态增强中心 -->
@@ -468,6 +472,8 @@
             <button id="clear-glossary" class="btn">清空自定义词条</button>
           </div>
         </div>
+
+        <div class="card" id="community-i18n-hub-card"></div>
       </div>
 
       <!-- TAB 6: 会话增强 -->
@@ -608,6 +614,8 @@
           </div>
           <div id="prompt-card-list" class="prompt-list" style="margin-top:10px" role="list"></div>
         </div>
+
+        <div class="card" id="community-enhance-hub-card"></div>
       </div>
 
       <!-- TAB 7: 次元实验室 (Cyber Labs) -->
@@ -724,6 +732,7 @@
             <option value="starlight-sketch">星轨线稿星座 (472 星 + 双生立绘)</option>
             <option value="quick-flash">极速星闪 (1.5s)</option>
             <option value="custom-video">自定义 MP4 / WebM 视频 (206 流式 + 降级星座)</option>
+            <option value="hakimi-live-coding">✨ 哈基米实时编码碎镜 (5.35s · 28切面)</option>
           </select></label>
           <div class="row" style="margin-top:6px">
             <button id="hive-pick-startup-video" type="button" class="btn">选择开屏视频</button>
@@ -835,20 +844,27 @@
             <button id="tele-refresh-overview" type="button" class="btn">刷新增量遥测统计</button>
           </div>
         </div>
+
+        <div class="card" id="community-pulse-hub-card"></div>
       </div>
 
       <!-- TAB 5: 桌宠管理 -->
       <div class="tab-panel" data-panel="pets" hidden>
         <div class="card">
-          <h2>三桌宠同屏共存总控</h2>
+          <h2>六桌宠同屏共存总控</h2>
           <label class="toggle"><span>🐱 启用星语猫娘桌宠（默认左下）</span><input type="checkbox" id="pet-cat-enabled"></label>
           <label class="toggle"><span>🐳 启用哈基米桌宠（默认右下）</span><input type="checkbox" id="pet-hachimi-enabled"></label>
           <label class="toggle"><span>⚡ 启用物理桌宠（Physics Clawd · 10套皮肤 / 物理抛投）</span><input type="checkbox" id="pet-physics-enabled"></label>
+          <label class="toggle"><span>🧊 启用哈基米 3D 骨骼桌宠（Hakimi.glb · 4 态骨骼 / 拖拽出笼）</span><input type="checkbox" id="pet-hakimi3d-enabled"></label>
           <label class="toggle compact" style="margin-top:6px"><span>🔋 低功耗待机省电模式（默认关闭；开启后闲置降频至温和省电）</span><input type="checkbox" id="pets-low-gpu-idle"></label>
-          <p class="hint">三只桌宠已合并在同一主进程内按需独立开关、零冲突共存，支持自由拖拽与窗口攀爬。</p>
+          <p class="hint">四只桌宠已合并在同一主进程内按需独立开关、零冲突共存，支持自由拖拽与窗口攀爬。</p>
         </div>
 
         <div class="card" id="physics-pet-hub-card"></div>
+
+        <div class="card" id="hakimi3d-pet-hub-card"></div>
+
+        <div class="card" id="mischief-cat-hub-card"></div>
 
         <div class="card">
           <div class="row-between">
@@ -1213,7 +1229,7 @@
           </div>
           <p class="hint">后台轮询默认关闭；支持 GitHub Releases 与 CNB 镜像源回退，严格保留 <code>~/.antigravity-tools/</code> 用户数据与 <code>assets/gemineko-hive/</code> 隔离资产。</p>
           <div class="tele-grid" style="margin-bottom:8px">
-            <div class="tele-cell"><span class="tele-label">当前版本</span><strong class="tele-value" id="updater-current-ver">v0.7.4</strong></div>
+            <div class="tele-cell"><span class="tele-label">当前版本</span><strong class="tele-value" id="updater-current-ver">v0.7.8</strong></div>
             <div class="tele-cell"><span class="tele-label">远端版本</span><strong class="tele-value" id="updater-latest-ver">待检查</strong></div>
             <div class="tele-cell"><span class="tele-label">检测来源</span><strong class="tele-value" id="updater-source-label">—</strong></div>
           </div>
@@ -1447,6 +1463,10 @@ export function greet(user: string) {
   <script src="hub-wallpaper-cropper.cjs"></script>
   <script src="hub-upstream-controls.cjs"></script>
   <script src="hub-physics-pet.cjs"></script>
+  <script src="hub-hakimi3d-pet.cjs"></script>
+  <script src="hub-community-kit.cjs"></script>
+  <script src="hub-hakimi-loop.cjs"></script>
+  <script src="hub-mischief-cat.cjs"></script>
   <script src="renderer.cjs"></script>
 </body>
 </html>

@@ -1,0 +1,12 @@
+Antigravity Hakimi Theme — Isolated Plates & Wallpaper Assets Notice
+===================================================================
+
+Contents (physically isolated from `.cjs` source files):
+- `plates/*.png` (7 texture plates from `hillarybeasley8876-dot/antigravity-hakimi-theme` @ v10.74)
+- `wallpapers/bg.jpg`, `wallpapers/preview.jpg` (unattributed image wallpapers from `themes/custom/`)
+- `wallpapers/hakimi-starlight-bg.mp4` (1080p 8-bit H.264 `yuv420p` transcoded compatibility copy of `themes/custom/bg.mp4` for universal Electron/Linux/Windows hardware decoding & installer footprint reduction)
+
+Engineering Isolation Boundary:
+- Zero base64 binary media inlining inside code modules.
+- Removing this directory causes `theme-loader.cjs` and `hakimi-theme-css.cjs` to skip/degrade gracefully without blocking startup.
+- Third-party visual rights remain with their respective original creators; not covered by MIT/AGPL software sublicensing for commercial resale.

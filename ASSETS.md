@@ -62,3 +62,32 @@
 - **来源与物理隔离目录**：`Antigravity-Physics-Pet/skins/` 完整保留来自 `Ramirez0291/physics-clawd-pet` (`de8786c`, `v2.7.1`) 的 10 套皮肤资源：`clawd`、`clawd-dsh`、`deepseek`、`blue-whale`、`miss-claude`、`gemini`、`codex`、`gemini-star`、`knotty`、`mini-whale`（含图集 PNG/WebP、动作 GIF、说明文档及生成提示词）。
 - **构建产物剥离策略**：开发与源码包完整保留 `skins/` 以便按需维护或二次生成；安装包仅打包由 Vite 构建器 `packSkinTextures` 编译压缩后的 `Antigravity-Physics-Pet/dist/`（约 7–8 MB 运行时 WebP/GIF 资源），绝不将原始大体积 PNG 与提示词文本编入 `.cjs` 代码或携带进 Windows/Linux 安装包。
 - **许可边界**：上述同人角色形象、徽标像素复刻、衍生图集及提示词不授予 MIT、CC0、CC BY 或 AGPL 商业再许可；Anthropic、OpenAI、DeepSeek、Google 及原设定作者各自保留对应品牌与角色权利。
+
+## Antigravity Community Kit & Hakimi 3D Pet（`Antigravity-Dream-Skin/assets/community-kit/` 与 `Antigravity-Hakimi3D-Pet/assets/`）
+
+- **来源与版本**：移植自开源项目 `yuhaojie217/antigravity-community-kit` (`v3.3.1`) 的主题美术与 3D 桌宠资源。
+- **物理隔离资源清单**：
+  - `Antigravity-Dream-Skin/assets/community-kit/community-theme.css`、`pulse-ui.html` 与 `outfits/`（`default/` 7 帧 `muse-*.png`、`claude/`、`kanagawa/`、`dynamic/` 主题装饰/装扮 WebP/PNG 资产）。
+  - `Antigravity-Hakimi3D-Pet/assets/model/Hakimi.glb`（约 3.58 MB 3D 骨骼网格资产；二进制包保留原始 glTF 导出元数据，已剥离代码内联 Base64 副本并在运行期按需流式读取 Buffer）。
+  - `Antigravity-Hakimi3D-Pet/assets/props/`（6 张道具纹理：`writing.png`、`resting.png`、`keys.png`、`lid.png`、`sleeve.png`、`hem.png`）。
+  - `Antigravity-Hakimi3D-Pet/assets/audio/`（4 段交互音效：`meow-soft.wav`、`meow-short.wav`、`meow-curious.wav`、`done-yay.wav`）。
+  - `Antigravity-Hakimi3D-Pet/Three-LICENSE.txt`（随附 `three-r187-vendor.js` 的 Three.js r187 MIT 许可证原文）。
+- **隔离与降级边界**：上述美术、音频及 `Hakimi.glb` 仅以静态独立文件形式由经鉴权的本地媒体/预加载服务读取（工程隔离，非法律建议）；若删除 `outfits/` 或 `Hakimi.glb`，宿主舞台自动隐藏缺省帧，3D 桌宠窗口优雅降级为 SVG 占位图，不阻塞主控台与宿主运行。上述角色造型与衍生资产不授予 MIT 或 AGPL 商业再许可。
+
+## Antigravity Hakimi Loop Pet & Theme（`Antigravity-HakimiLoop-Pet/assets/` 与 `Antigravity-Dream-Skin/assets/hakimi-theme/`）
+
+- **来源与版本**：移植自 `hillarybeasley8876-dot/antigravity-hakimi-theme` (`v10.74`, commit `b2f0e8252e22377636225bfe58cc847a4e252cb7`)，其视觉原型与灵感在原作者 README 中归因于 MIT 开源项目 `oliverpan0755/antigravity-pet` 与 `Chenxuan-Xie/antigravity-gemini-pet`。
+- **物理隔离资源清单**：
+  - `Antigravity-HakimiLoop-Pet/assets/sheets/`：`32` 张 `4800×2400` 帧图（16 动作 × 2 页 `8×6` 网格）、`3` 张静态姿态（`rest.png`, `drowsy.png`, `sleep.png`）与 `manifest.json`（保留 `53.16 MiB` 原字节画质，绝不内联进 `.cjs`）。
+  - `Antigravity-HakimiLoop-Pet/assets/sounds/`：`7` 段交互 `.wav` 音效（`chime.wav`, `combo.wav`, `giggle.wav`, `land.wav`, `palm.wav`, `pomodoro.wav`, `purr.wav`）。
+  - `Antigravity-Dream-Skin/assets/hakimi-theme/plates/`：`7` 张玻璃材质与纹章 `.png`（`sidebar-plate.png`, `composer-plate.png`, `bubble-plate.png`, `overview-plate.png`, `terminal-plate.png`, `crystal-facet.png`, `silk-weave-tile.png`）。
+  - `Antigravity-Dream-Skin/assets/hakimi-theme/wallpapers/`：`bg.jpg`、`preview.jpg` 与从原仓 `88.94 MiB` 4K 10-bit HEVC 视频经 `ffmpeg` 转码兼容瘦身的 `hakimi-starlight-bg.mp4`（`1920×1080`, 24fps, 8-bit `h264`, `yuv420p`, `5.93 MiB`）。
+- **隔离与降级边界**：上述源仓缺失根 `LICENSE`，因此全部图音视频均放入物理隔离目录（另附 `UPSTREAM-NOTICE.txt`），不并入代码且不授予商业再许可；删除任意资源目录后，桌宠与主题组件均自动优雅降级，不阻塞 `Antigravity-Tools` 启动或测试通过。
+
+## 星海捣蛋小橘猫 (`Antigravity-MischiefCat-Pet/assets/`)
+
+- **原创设计边界**：完全替换大鹅物种与第三方社区图片/音频，仅在交互机制层面概念致敬 *Desktop Goose*；所有视觉素材以独立物理隔离文件形式随第 6 桌宠发布（零内联进 `.cjs`，缺失时自动降级为内置 Emoji 占位显示）。
+- **物理隔离清单**：
+  - `Antigravity-MischiefCat-Pet/assets/sprites/`：`8` 张经 `#00FF00` 绿幕抠透明与 `256×256` 居中裁切对齐的原创橘猫精灵帧（`idle_sit.png`、`walk_1.png`、`walk_2.png`、`run_pounce.png`、`drag_carry.png`、`nap_sleep.png`、`angry_puffed.png`、`box_peek.png`）。
+  - `Antigravity-MischiefCat-Pet/assets/memes/`：`6` 张 `512×512` 原创程序员橘猫梗图 WebP（`meme_friday_deploy.webp`、`meme_git_force.webp`、`meme_works_on_my_machine.webp`、`meme_spaghetti_code.webp`、`meme_compile_99.webp`、`meme_stole_semicolon.webp`）。
+  - 交互音效由渲染进程 WebAudio 实时程序化合成，零外部采样音频文件。

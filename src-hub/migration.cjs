@@ -31,6 +31,9 @@ const DEFAULT_HUB_CONFIG = {
   catPetEnabled: true,
   hachimiPetEnabled: true,
   physicsPetEnabled: false,
+  hakimi3dPetEnabled: false,
+  hakimiLoopPetEnabled: false,
+  mischiefCatPetEnabled: false,
   hachimiShellMode: 'electron',
   petsLowGpuIdle: false,
   activeTab: 'wallpaper',
@@ -91,6 +94,15 @@ const HOST_PROFILE_SKIN_BOOL_KEYS = [
   'hiveMemeEnabled',
   'horizonOrbEnabled',
   'horizonOrbByokEnabled',
+  'communityThemeFxEnabled',
+  'communityDialEnabled',
+  'communityMuseEnabled',
+  'communityClawdEnabled',
+  'communityCodexQuoteEnabled',
+  'communityModelPickerEnabled',
+  'communityPulseRingEnabled',
+  'communityPulseDrawerEnabled',
+  'communityFileOpenExtEnabled',
 ];
 
 const HOST_PROFILE_LABS_BOOL_KEYS = [
@@ -214,6 +226,17 @@ function sanitizeHostProfile(input) {
   if (['Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede'].includes(rawSkin.horizonOrbByokVoice)) {
     skin.horizonOrbByokVoice = rawSkin.horizonOrbByokVoice;
   }
+  const rawCommunityTheme = typeof rawSkin.communityThemeId === 'string' ? rawSkin.communityThemeId.trim().toLowerCase() : '';
+  const normCommunityTheme = rawCommunityTheme === 'everforest' ? 'kanagawa' : rawCommunityTheme;
+  skin.communityThemeId = ['off', 'google', 'nebula', 'kanagawa', 'bauhaus', 'claude', 'edgerunners'].includes(normCommunityTheme)
+    ? normCommunityTheme
+    : 'off';
+  skin.communityEdgerunnersVariant = ['daybreak', 'nighttime'].includes(rawSkin.communityEdgerunnersVariant)
+    ? rawSkin.communityEdgerunnersVariant
+    : 'daybreak';
+  skin.communityPulseCapMode = ['compact', 'physical'].includes(rawSkin.communityPulseCapMode)
+    ? rawSkin.communityPulseCapMode
+    : 'compact';
 
   const labs = {};
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
@@ -241,6 +264,9 @@ function sanitizeHostProfile(input) {
     if (typeof rawHub.catPetEnabled === 'boolean') hub.catPetEnabled = rawHub.catPetEnabled;
     if (typeof rawHub.hachimiPetEnabled === 'boolean') hub.hachimiPetEnabled = rawHub.hachimiPetEnabled;
     if (typeof rawHub.physicsPetEnabled === 'boolean') hub.physicsPetEnabled = rawHub.physicsPetEnabled;
+    if (typeof rawHub.hakimi3dPetEnabled === 'boolean') hub.hakimi3dPetEnabled = rawHub.hakimi3dPetEnabled;
+    if (typeof rawHub.hakimiLoopPetEnabled === 'boolean') hub.hakimiLoopPetEnabled = rawHub.hakimiLoopPetEnabled;
+    if (typeof rawHub.mischiefCatPetEnabled === 'boolean') hub.mischiefCatPetEnabled = rawHub.mischiefCatPetEnabled;
   }
 
   let savedAt = null;
@@ -303,6 +329,16 @@ function countActiveHostFeatures(profile) {
   if (p.skin.hiveMemeEnabled) count++;
   if (p.skin.horizonOrbEnabled) count++;
   if (p.skin.horizonOrbByokEnabled) count++;
+  if (p.skin.communityThemeId && p.skin.communityThemeId !== 'off') count++;
+  if (p.skin.communityThemeFxEnabled) count++;
+  if (p.skin.communityDialEnabled) count++;
+  if (p.skin.communityMuseEnabled) count++;
+  if (p.skin.communityClawdEnabled) count++;
+  if (p.skin.communityCodexQuoteEnabled) count++;
+  if (p.skin.communityModelPickerEnabled) count++;
+  if (p.skin.communityPulseRingEnabled) count++;
+  if (p.skin.communityPulseDrawerEnabled) count++;
+  if (p.skin.communityFileOpenExtEnabled) count++;
   if (p.labs.shaderEnabled) count++;
   if (p.labs.pixelRtsEnabled) count++;
   if (p.labs.petParkourEnabled) count++;
@@ -409,6 +445,9 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
   if (p.skin.horizonOrbPalette) skinPatch.horizonOrbPalette = p.skin.horizonOrbPalette;
   if (typeof p.skin.horizonOrbAudioEnabled === 'boolean') skinPatch.horizonOrbAudioEnabled = p.skin.horizonOrbAudioEnabled;
   if (p.skin.horizonOrbByokVoice) skinPatch.horizonOrbByokVoice = p.skin.horizonOrbByokVoice;
+  if (p.skin.communityThemeId && p.skin.communityThemeId !== 'off') skinPatch.communityThemeId = p.skin.communityThemeId;
+  if (p.skin.communityEdgerunnersVariant) skinPatch.communityEdgerunnersVariant = p.skin.communityEdgerunnersVariant;
+  if (p.skin.communityPulseCapMode) skinPatch.communityPulseCapMode = p.skin.communityPulseCapMode;
 
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {
     labsPatch[k] = Boolean(curLabs[k] || p.labs[k]);
@@ -430,6 +469,9 @@ function mergeRestoredProfile(curSkin = {}, curLabs = {}, profile = null, option
     if (typeof p.hub.catPetEnabled === 'boolean') hubPatch.catPetEnabled = p.hub.catPetEnabled;
     if (typeof p.hub.hachimiPetEnabled === 'boolean') hubPatch.hachimiPetEnabled = p.hub.hachimiPetEnabled;
     if (typeof p.hub.physicsPetEnabled === 'boolean') hubPatch.physicsPetEnabled = p.hub.physicsPetEnabled;
+    if (typeof p.hub.hakimi3dPetEnabled === 'boolean') hubPatch.hakimi3dPetEnabled = p.hub.hakimi3dPetEnabled;
+    if (typeof p.hub.hakimiLoopPetEnabled === 'boolean') hubPatch.hakimiLoopPetEnabled = p.hub.hakimiLoopPetEnabled;
+    if (typeof p.hub.mischiefCatPetEnabled === 'boolean') hubPatch.mischiefCatPetEnabled = p.hub.mischiefCatPetEnabled;
   }
 
   return {
@@ -471,6 +513,9 @@ function sanitizeHubConfig(input = {}) {
     catPetEnabled: bool(input.catPetEnabled, DEFAULT_HUB_CONFIG.catPetEnabled),
     hachimiPetEnabled: bool(input.hachimiPetEnabled, DEFAULT_HUB_CONFIG.hachimiPetEnabled),
     physicsPetEnabled: bool(input.physicsPetEnabled, DEFAULT_HUB_CONFIG.physicsPetEnabled),
+    hakimi3dPetEnabled: bool(input.hakimi3dPetEnabled, DEFAULT_HUB_CONFIG.hakimi3dPetEnabled),
+    hakimiLoopPetEnabled: bool(input.hakimiLoopPetEnabled, DEFAULT_HUB_CONFIG.hakimiLoopPetEnabled),
+    mischiefCatPetEnabled: bool(input.mischiefCatPetEnabled, DEFAULT_HUB_CONFIG.mischiefCatPetEnabled),
     hachimiShellMode: input.hachimiShellMode === 'webview2' ? 'webview2' : 'electron',
     petsLowGpuIdle: bool(input.petsLowGpuIdle, DEFAULT_HUB_CONFIG.petsLowGpuIdle),
     activeTab: tabs.has(input.activeTab) ? input.activeTab : DEFAULT_HUB_CONFIG.activeTab,
@@ -540,6 +585,9 @@ function ensureToolsDataDir(options = {}) {
   const catDir = path.join(rootDir, 'cat-widget');
   const hachimiDir = path.join(rootDir, 'hachimi');
   const physicsPetDir = path.join(rootDir, 'physics-pet');
+  const hakimi3dPetDir = path.join(rootDir, 'hakimi3d-pet');
+  const hakimiLoopPetDir = path.join(rootDir, 'hakimi-loop-pet');
+  const mischiefCatPetDir = path.join(rootDir, 'mischief-cat-pet');
   const runtimeDir = path.join(rootDir, 'runtime');
 
   const skinSettingsPath = path.join(skinDir, 'settings.json');
@@ -551,7 +599,7 @@ function ensureToolsDataDir(options = {}) {
   const hubSettingsPath = path.join(rootDir, 'hub.json');
   const markerPath = path.join(rootDir, 'migrated.json');
 
-  for (const dir of [rootDir, skinDir, themesDir, installedWidgetsDir, installedThemesDir, catDir, hachimiDir, physicsPetDir, runtimeDir]) {
+  for (const dir of [rootDir, skinDir, themesDir, installedWidgetsDir, installedThemesDir, catDir, hachimiDir, physicsPetDir, hakimi3dPetDir, hakimiLoopPetDir, mischiefCatPetDir, runtimeDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -613,6 +661,9 @@ function ensureToolsDataDir(options = {}) {
     catDir,
     hachimiDir,
     physicsPetDir,
+    hakimi3dPetDir,
+    hakimiLoopPetDir,
+    mischiefCatPetDir,
     runtimeDir,
     skinSettingsPath,
     catSettingsPath,

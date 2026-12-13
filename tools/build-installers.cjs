@@ -123,6 +123,57 @@ try {
       throw new Error(`Forbidden Physics-Pet build directory must not enter installer: ${forbidden}`);
     }
   }
+
+  // Copy Hakimi3D-Pet runtime whitelist ONLY (`assets`, `electron`, `renderer`, `src`, `manifest.json`, `Three-LICENSE.txt`)
+  const hakimi3dDest = path.join(app, 'Antigravity-Hakimi3D-Pet');
+  for (const rel of ['assets', 'electron', 'renderer', 'src', 'manifest.json', 'Three-LICENSE.txt']) {
+    const src = path.join(root, 'Antigravity-Hakimi3D-Pet', rel);
+    if (fs.existsSync(src)) {
+      fs.cpSync(src, path.join(hakimi3dDest, rel), {
+        recursive: true,
+        filter: (f) => !['node_modules', '.git'].includes(path.basename(f)),
+      });
+    }
+  }
+  for (const forbidden of ['node_modules', '.git', 'tests', 'prototype']) {
+    if (fs.existsSync(path.join(hakimi3dDest, forbidden))) {
+      throw new Error(`Forbidden Hakimi3D-Pet directory must not enter installer: ${forbidden}`);
+    }
+  }
+
+  // Copy HakimiLoop-Pet runtime whitelist ONLY (`assets`, `electron`, `renderer`, `src`, `manifest.json`)
+  const hakimiLoopDest = path.join(app, 'Antigravity-HakimiLoop-Pet');
+  for (const rel of ['assets', 'electron', 'renderer', 'src', 'manifest.json']) {
+    const src = path.join(root, 'Antigravity-HakimiLoop-Pet', rel);
+    if (fs.existsSync(src)) {
+      fs.cpSync(src, path.join(hakimiLoopDest, rel), {
+        recursive: true,
+        filter: (f) => !['node_modules', '.git'].includes(path.basename(f)),
+      });
+    }
+  }
+  for (const forbidden of ['node_modules', '.git', 'tests', 'prototype', 'scripts']) {
+    if (fs.existsSync(path.join(hakimiLoopDest, forbidden))) {
+      throw new Error(`Forbidden HakimiLoop-Pet directory must not enter installer: ${forbidden}`);
+    }
+  }
+
+  // Copy MischiefCat-Pet runtime whitelist ONLY (`assets`, `electron`, `renderer`, `src`, `manifest.json`)
+  const mischiefCatDest = path.join(app, 'Antigravity-MischiefCat-Pet');
+  for (const rel of ['assets', 'electron', 'renderer', 'src', 'manifest.json']) {
+    const src = path.join(root, 'Antigravity-MischiefCat-Pet', rel);
+    if (fs.existsSync(src)) {
+      fs.cpSync(src, path.join(mischiefCatDest, rel), {
+        recursive: true,
+        filter: (f) => !['node_modules', '.git'].includes(path.basename(f)),
+      });
+    }
+  }
+  for (const forbidden of ['node_modules', '.git', 'tests', 'raw', 'scripts']) {
+    if (fs.existsSync(path.join(mischiefCatDest, forbidden))) {
+      throw new Error(`Forbidden MischiefCat-Pet directory must not enter installer: ${forbidden}`);
+    }
+  }
   deduplicateStagedHiveAssets(path.join(app, 'Antigravity-Dream-Skin/assets/gemineko-hive'));
 
   fs.writeFileSync(

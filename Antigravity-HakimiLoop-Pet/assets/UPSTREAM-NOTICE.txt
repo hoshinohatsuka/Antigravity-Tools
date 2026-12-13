@@ -1,0 +1,14 @@
+Antigravity Hakimi Loop Pet — Isolated Visual & Audio Assets Notice
+=====================================================================
+
+Source Attribution:
+- Adapted from `hillarybeasley8876-dot/antigravity-hakimi-theme` (v10.74, commit b2f0e8252e22377636225bfe58cc847a4e252cb7).
+- Sprite animations, pet choreography concepts, and sound inspirations credit MIT-licensed upstream projects:
+  1. `oliverpan0755/antigravity-pet` (MIT License)
+  2. `Chenxuan-Xie/antigravity-gemini-pet` (MIT License)
+
+Engineering Isolation Boundary:
+- Because the immediate upstream repository (`hillarybeasley8876-dot/antigravity-hakimi-theme`) did not ship a root `LICENSE` file and includes community fanwork sprites (`sheets/`, 32 WebP + 3 PNG) and WAV sound effects (`sounds/`, 7 WAV), these media assets are stored in a physically isolated directory (`assets/`).
+- Zero base64 image/audio blobs are embedded inside `.cjs`/`.js` runtime code.
+- If `assets/sheets/` or `assets/sounds/` is removed, `Antigravity-HakimiLoop-Pet` degrades gracefully without crashing.
+- Commercial resale or uncredited redistribution of third-party character artwork or audio outside this isolation boundary is not granted by the MIT/AGPL software license.

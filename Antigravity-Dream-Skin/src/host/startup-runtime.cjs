@@ -9,10 +9,11 @@
 
 const { SISTER_GEM_ANCHOR, STARTUP_CONSTELLATION_MAP } = require('./startup-constellation-data.cjs');
 const { STARTUP_RELAY_VOICES } = require('./voice-catalog-data.cjs');
+const { buildHakimiSplashRendererSource } = require('./hakimi-theme/hakimi-splash-runtime.cjs');
 
 const STARTUP_MIN_LOCK_MS = 420;
 const STARTUP_HARD_TIMEOUT_MS = 7500;
-const STARTUP_STYLES = Object.freeze(['starlight-sketch', 'quick-flash', 'custom-video']);
+const STARTUP_STYLES = Object.freeze(['starlight-sketch', 'quick-flash', 'custom-video', 'hakimi-live-coding']);
 const STARTUP_AUDIO_MANIFEST = Object.freeze([
   'startup-awakening-bgm.mp3',
   'startup-chime.mp3',
@@ -369,6 +370,7 @@ function buildHostStartupRuntimeSource() {
   function clearRunTimers(run) {
     if (!run) return;
     if (run.raf) { cancelAnimationFrame(run.raf); run.raf = 0; }
+    if (run.hakimiRafId) { cancelAnimationFrame(run.hakimiRafId); run.hakimiRafId = 0; }
     for (const k of ['subTimer', 'illuminateTimer', 'audioTimer', 'dockTimer', 'softTimer', 'hardTimer', 'fadeTimer']) {
       if (run[k]) {
         clearTimeout(run[k]);
@@ -575,7 +577,7 @@ function buildHostStartupRuntimeSource() {
     clearActiveRun();
     ensureStyle();
     const effStyle = normalizeStartupStyle(opts.style || style);
-    const softMs = Math.max(600, Math.min(8000, Number(opts.softMs || (effStyle === 'quick-flash' ? 1200 : 3400))));
+    const softMs = Math.max(600, Math.min(8000, Number(opts.softMs || (effStyle === 'quick-flash' ? 1200 : effStyle === 'hakimi-live-coding' ? 5350 : 3400))));
     const hardMs = Math.max(softMs + 300, Math.min(12000, Number(opts.maxDurationMs || STARTUP_HARD_TIMEOUT_MS)));
 
     const run = {
@@ -584,6 +586,7 @@ function buildHostStartupRuntimeSource() {
       softMs,
       hardMs,
       raf: 0,
+      hakimiRafId: 0,
       audios: [],
       subTimer: null,
       illuminateTimer: null,
@@ -694,7 +697,13 @@ function buildHostStartupRuntimeSource() {
       }, Math.max(500, softMs - 480));
     };
 
-    if (effStyle === 'custom-video' && hasVideo && videoUrl()) {
+    if (effStyle === 'hakimi-live-coding') {
+      const hCvs = document.createElement('canvas');
+      hCvs.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2;';
+      stage.appendChild(hCvs);
+      const runHakimiSplash = (${buildHakimiSplashRendererSource()});
+      runHakimiSplash(hCvs, run, finishRun, { preset: opts.preset || 'crystal' });
+    } else if (effStyle === 'custom-video' && hasVideo && videoUrl()) {
       const vid = document.createElement('video');
       vid.src = videoUrl();
       vid.autoplay = true;

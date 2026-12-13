@@ -150,7 +150,7 @@ async function fetchIcsSafe(rawUrl, options = {}) {
           servername: currentUrl.hostname,
           headers: {
             Host: currentUrl.host,
-            'User-Agent': 'Antigravity-Physics-Pet/0.7.4',
+            'User-Agent': 'Antigravity-Physics-Pet/0.7.8',
             Accept: 'text/calendar, text/plain, */*',
           },
           timeout: FETCH_TIMEOUT_MS,

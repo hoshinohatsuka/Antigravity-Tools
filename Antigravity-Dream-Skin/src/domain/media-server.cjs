@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { buildBrowserDepletionModuleSource } = require('../../../shared/pulse-depletion.cjs');
 
 const ALLOWED_SPRITE_PACKS = new Set(['heroic', 'holo']);
 const ALLOWED_NAMED_SKINS = new Set(['crown', 'pajama', 'ultimate']);
@@ -326,6 +327,16 @@ class LoopbackMediaServer {
     this.replyStickersDir = options.replyStickersDir
       ? path.resolve(options.replyStickersDir)
       : path.resolve(__dirname, '../../assets/reply-stickers');
+    this.communityAssetsDir = options.communityAssetsDir
+      ? path.resolve(options.communityAssetsDir)
+      : path.resolve(__dirname, '../../assets/community-kit');
+    this.hakimiThemeAssetsDir = options.hakimiThemeAssetsDir
+      ? path.resolve(options.hakimiThemeAssetsDir)
+      : path.resolve(__dirname, '../../assets/hakimi-theme');
+    this.hakimiLoopSheetsDir = options.hakimiLoopSheetsDir
+      ? path.resolve(options.hakimiLoopSheetsDir)
+      : path.resolve(__dirname, '../../../Antigravity-HakimiLoop-Pet/assets/sheets');
+    this.communityPulseService = options.communityPulseService || null;
     this._h5HtmlCache = new Map();
     this.customSkinDir = '';
     if (options.customSkinDir) this.setCustomSkinDir(options.customSkinDir);
@@ -549,7 +560,7 @@ class LoopbackMediaServer {
 
   _verifyToken(req, url) {
     const queryTok = url?.searchParams?.get('token') || '';
-    const headerTok = req?.headers?.['x-agy-token'] || '';
+    const headerTok = req?.headers?.['x-agy-token'] || req?.headers?.['x-agy-pulse-token'] || '';
     return safeTimingEqual(queryTok, this.token) || safeTimingEqual(headerTok, this.token);
   }
 
@@ -559,11 +570,35 @@ class LoopbackMediaServer {
       return {
         'Access-Control-Allow-Origin': String(origin).trim(),
         'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, X-Agy-Token',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Agy-Token, X-Agy-Pulse-Token',
         Vary: 'Origin',
       };
     }
     return {};
+  }
+
+  communityArtUrl(relPath) {
+    if (!this.port) return null;
+    const clean = String(relPath || '').replace(/^\/+/, '');
+    if (!clean) return null;
+    return `http://127.0.0.1:${this.port}/community-art/${clean}?token=${this.token}`;
+  }
+
+  communityOutfitUrl(relPath) {
+    if (!this.port) return null;
+    const clean = String(relPath || '').replace(/^\/+/, '');
+    if (!clean) return null;
+    return `http://127.0.0.1:${this.port}/community-outfits/${clean}?token=${this.token}`;
+  }
+
+  pulseUiUrl(extra = {}) {
+    if (!this.port) return null;
+    const params = new URLSearchParams({ token: this.token, embedded: '1' });
+    if (extra.theme) params.set('theme', String(extra.theme));
+    if (extra.dark !== undefined) params.set('dark', extra.dark ? '1' : '0');
+    if (extra.hostConv) params.set('hostConv', String(extra.hostConv));
+    if (extra.parentOrigin) params.set('parentOrigin', String(extra.parentOrigin));
+    return `http://127.0.0.1:${this.port}/api/pulse/ui?${params.toString()}`;
   }
 
   _evictExcessSseClients(targetSet, maxClients) {
@@ -618,7 +653,7 @@ class LoopbackMediaServer {
     try {
       fs.mkdirSync(path.dirname(this.runtimeEndpointPath), { recursive: true });
       const data = {
-        version: '0.7.4',
+        version: '0.7.8',
         port: this.port,
         origin: `http://127.0.0.1:${this.port}`,
         token: this.token,
@@ -693,16 +728,23 @@ class LoopbackMediaServer {
     }
 
     const total = stat.size;
+    const etag = `"${total}-${Math.floor(stat.mtimeMs)}"`;
     const baseHeaders = {
       'Content-Type': mime || 'application/octet-stream',
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Cross-Origin-Resource-Policy': 'cross-origin',
+      ETag: etag,
       ...extraHeaders,
     };
 
     const rangeHeader = req.headers.range;
+    if (!rangeHeader && req.headers['if-none-match'] === etag) {
+      res.writeHead(304, baseHeaders);
+      res.end();
+      return;
+    }
     if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
       const [, rawStart, rawEnd] = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i) || [];
       let start = rawStart ? Number(rawStart) : 0;
@@ -729,6 +771,7 @@ class LoopbackMediaServer {
         return;
       }
       const stream = fs.createReadStream(filePath, { start, end });
+      res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
       stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
       stream.pipe(res);
       return;
@@ -743,6 +786,7 @@ class LoopbackMediaServer {
       return;
     }
     const stream = fs.createReadStream(filePath);
+    res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
     stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
     stream.pipe(res);
   }
@@ -783,6 +827,11 @@ class LoopbackMediaServer {
         res.end('Forbidden');
         return;
       }
+      if (req.headers.origin !== undefined && !isLoopbackOrigin(req.headers.origin) && !/^(file|app|antigravity|vscode-file|vscode-webview):\/\//i.test(String(req.headers.origin || ''))) {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
+        res.end('Forbidden Origin');
+        return;
+      }
       if (req.method === 'OPTIONS') {
         res.writeHead(204, { ...this._corsHeaders(req), 'Content-Length': '0' });
         res.end();
@@ -790,6 +839,62 @@ class LoopbackMediaServer {
       }
 
       const url = new URL(req.url || '/', `http://127.0.0.1:${this.port || 80}`);
+
+      if (req.method === 'POST' && url.pathname === '/api/pulse/settings') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const ctype = String(req.headers['content-type'] || '').toLowerCase();
+        if (!ctype.includes('application/json')) {
+          res.writeHead(415, { ...this._corsHeaders(req), 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'Unsupported Media Type' }));
+          return;
+        }
+        const MAX_JSON_BYTES = 32 * 1024;
+        const chunks = [];
+        let total = 0;
+        let aborted = false;
+        req.on('data', (chunk) => {
+          if (aborted) return;
+          total += chunk.length;
+          if (total > MAX_JSON_BYTES) {
+            aborted = true;
+            if (!res.headersSent) {
+              res.writeHead(413, { ...this._corsHeaders(req), 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Payload Too Large' }));
+            }
+            return;
+          }
+          chunks.push(chunk);
+        });
+        req.on('end', async () => {
+          if (aborted || res.writableEnded) return;
+          try {
+            const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+            const svc = this.communityPulseService;
+            if (!svc) {
+              res.writeHead(503, { ...this._corsHeaders(req), 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Pulse service unavailable' }));
+              return;
+            }
+            const settings = svc.savePulseSettings(parsed);
+            const payload = await svc.buildFullTelemetryPayload({ convId: parsed?.conv || 'auto' });
+            res.writeHead(200, {
+              ...this._corsHeaders(req),
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+              'X-Content-Type-Options': 'nosniff',
+            });
+            res.end(JSON.stringify({ ok: true, settings, payload }));
+          } catch {
+            res.writeHead(400, { ...this._corsHeaders(req), 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Invalid JSON' }));
+          }
+        });
+        return;
+      }
 
       if (req.method === 'POST' && url.pathname === '/api/telemetry/quota-snapshot') {
         if (!this._verifyToken(req, url)) {
@@ -888,6 +993,163 @@ class LoopbackMediaServer {
 
       if (req.method === 'GET' && url.pathname === '/api/host-events') {
         this._handleSse(req, res, url);
+        return;
+      }
+
+      if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/pulse/ui') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const uiPath = path.join(this.communityAssetsDir, 'pulse-ui.html');
+        if (!fs.existsSync(uiPath)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        const rawHtml = fs.readFileSync(uiPath, 'utf8');
+        const injected = rawHtml.replace(
+          '<script type="module">',
+          `<script>window.__AGY_PULSE_TOKEN__=${JSON.stringify(this.token)};<\/script>\n  <script type="module">`
+        );
+        const buf = Buffer.from(injected, 'utf8');
+        res.writeHead(200, {
+          ...this._corsHeaders(req),
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self' http://127.0.0.1:* http://localhost:* file: app: vscode-webview:;",
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Length': buf.length,
+        });
+        if (req.method === 'HEAD') res.end();
+        else res.end(buf);
+        return;
+      }
+
+      if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === '/api/pulse/depletion.js' || url.pathname === '/api/pulse/pulse-depletion.js')) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const src = Buffer.from(buildBrowserDepletionModuleSource(), 'utf8');
+        res.writeHead(200, {
+          ...this._corsHeaders(req),
+          'Content-Type': 'text/javascript; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Length': src.length,
+        });
+        if (req.method === 'HEAD') res.end();
+        else res.end(src);
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/pulse/metrics') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        if (!this.communityPulseService) {
+          res.writeHead(503, { ...this._corsHeaders(req), 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'Pulse service unavailable' }));
+          return;
+        }
+        Promise.resolve(
+          this.communityPulseService.buildFullTelemetryPayload({
+            convId: url.searchParams.get('conv') || 'auto',
+            forceQuota: url.searchParams.get('refresh') === '1',
+            compact: url.searchParams.get('view') === 'compact',
+          })
+        ).then((payload) => {
+          res.writeHead(200, {
+            ...this._corsHeaders(req),
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          res.end(JSON.stringify(payload));
+        }).catch(() => {
+          if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' });
+          if (!res.writableEnded) res.end('Internal Error');
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/pulse/events') {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        if (!this.communityPulseService) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'Pulse service unavailable' }));
+          return;
+        }
+        res.writeHead(200, {
+          ...this._corsHeaders(req),
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-store, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        this.communityPulseService.addSseClient(res, {
+          convId: url.searchParams.get('conv') || 'auto',
+          compact: url.searchParams.get('view') === 'compact',
+        });
+        return;
+      }
+
+      if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname.startsWith('/community-art/') || url.pathname.startsWith('/community-outfits/'))) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const isOutfits = url.pathname.startsWith('/community-outfits/');
+        const rawRel = url.pathname.slice(isOutfits ? '/community-outfits/'.length : '/community-art/'.length);
+        const subRoot = path.join(this.communityAssetsDir, isOutfits ? 'outfits' : 'art');
+        const resolved = resolveContainedAssetPath(subRoot, rawRel, SPRITE_MIMES, { aliasRootDir: this.communityAssetsDir });
+        if (!resolved) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        this._serveFile(req, res, resolved.absPath, resolved.mime, this._corsHeaders(req));
+        return;
+      }
+
+      if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname.startsWith('/hakimi-theme/plates/') || url.pathname.startsWith('/hakimi-theme/wallpapers/') || url.pathname.startsWith('/hakimi-theme/sheets/'))) {
+        if (!this._verifyToken(req, url)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        let subRoot = '';
+        let rawRel = '';
+        let mimes = SPRITE_MIMES;
+        if (url.pathname.startsWith('/hakimi-theme/plates/')) {
+          subRoot = path.join(this.hakimiThemeAssetsDir, 'plates');
+          rawRel = url.pathname.slice('/hakimi-theme/plates/'.length);
+        } else if (url.pathname.startsWith('/hakimi-theme/wallpapers/')) {
+          subRoot = path.join(this.hakimiThemeAssetsDir, 'wallpapers');
+          rawRel = url.pathname.slice('/hakimi-theme/wallpapers/'.length);
+          mimes = { ...SPRITE_MIMES, ...VIDEO_MIMES };
+        } else {
+          subRoot = this.hakimiLoopSheetsDir;
+          rawRel = url.pathname.slice('/hakimi-theme/sheets/'.length);
+        }
+        const resolved = resolveContainedAssetPath(subRoot, rawRel, mimes, {});
+        if (!resolved) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        this._serveFile(req, res, resolved.absPath, resolved.mime, this._corsHeaders(req));
         return;
       }
 

@@ -49,6 +49,9 @@ function buildTrayMenuTemplate(ctx) {
     getCatService,
     getHachimiService,
     getPhysicsPetService,
+    getHakimi3DService,
+    getHakimiLoopService,
+    getMischiefCatService,
     openHub,
     pushHubState,
     rebuildTrayMenu,
@@ -254,6 +257,78 @@ function buildTrayMenuTemplate(ctx) {
         },
         { type: 'separator' },
         { label: '打开 BetterGravity 增强面板…', click: () => openHub('bettergravity') },
+      ],
+    },
+    {
+      label: '🎭 社区 6 主题快切',
+      submenu: [
+        ...[
+          ['off', '关闭社区主题（原生）'],
+          ['google', 'Google 棱镜 (Google)'],
+          ['nebula', '星云紫 (Nebula)'],
+          ['kanagawa', '浮世绘·神奈川 (Kanagawa)'],
+          ['bauhaus', '包豪斯三原色 (Bauhaus)'],
+          ['claude', 'Claude 暖纸 (Claude)'],
+          ['edgerunners', '边缘行者 (Cyberpunk Edgerunners)'],
+        ].map(([id, label]) => ({
+          label,
+          type: 'radio',
+          checked: (s.communityThemeId || 'off') === id,
+          click: async () => {
+            const next = skinSettings.update({
+              communityThemeId: id,
+              ...(id !== 'off' ? { enabled: true } : {}),
+            });
+            setHubCfg(updateHubConfig({ skinEnabled: next.enabled, hostDetached: false }, paths.hubSettingsPath));
+            persistBoundHostProfile?.({ forceSkinData: next });
+            await getHostController()?.update(next);
+            rebuildTrayMenu?.();
+            pushHubState?.(true);
+          },
+        })),
+        { type: 'separator' },
+        {
+          label: '🎨 在主题与配色页详细配置…',
+          click: () => openHub?.('colors'),
+        },
+      ],
+    },
+    {
+      label: '💎 哈基米玻璃材质主题快切',
+      submenu: [
+        ...[
+          ['off', '关闭哈基米玻璃主题'],
+          ['crystal', '💎 晶曜蓝粉 (Crystal)'],
+          ['velvet', '🎀 丝绒暗紫 (Velvet)'],
+          ['aurora', '🌌 极光虹彩 (Aurora)'],
+        ].map(([id, label]) => ({
+          label,
+          type: 'radio',
+          checked: (s.hakimiThemePreset || 'off') === id,
+          click: async () => {
+            const next = skinSettings.update({
+              hakimiThemePreset: id,
+              ...(id !== 'off' ? { enabled: true } : {}),
+            });
+            setHubCfg(updateHubConfig({ skinEnabled: next.enabled, hostDetached: false }, paths.hubSettingsPath));
+            persistBoundHostProfile?.({ forceSkinData: next });
+            await getHostController()?.update(next);
+            rebuildTrayMenu?.();
+            pushHubState?.(true);
+          },
+        })),
+        { type: 'separator' },
+        {
+          label: '🖼 应用哈基米星海动态壁纸',
+          click: async () => {
+            const next = skinSettings.update({ enabled: true, wallpaperEnabled: true, activeWallpaper: 'hakimi-starlight-video' });
+            setHubCfg(updateHubConfig({ skinEnabled: true, hostDetached: false }, paths.hubSettingsPath));
+            persistBoundHostProfile?.({ forceSkinData: next });
+            await getHostController()?.update(next);
+            rebuildTrayMenu?.();
+            pushHubState?.(true);
+          },
+        },
       ],
     },
     {
@@ -593,6 +668,164 @@ function buildTrayMenuTemplate(ctx) {
           { label: '📅 打开小助手', click: () => pSvc?.openAssistantWindow?.() },
           { label: '👥 召唤搭档', enabled: pEnabled, click: () => pSvc?.sendDebugCmd?.('act', 'squad-one') },
           { label: '🧹 全部送回', enabled: pEnabled, click: () => pSvc?.sendDebugCmd?.('dismiss-extras') },
+          { type: 'separator' },
+          { label: '⚙ 在主控台管理', click: () => openHub?.('pets') },
+        ],
+      }];
+    })()),
+    ...((() => {
+      const h3Svc = getHakimi3DService?.();
+      const h3State = h3Svc?.getState?.() || null;
+      const h3Enabled = Boolean(h3Svc?.isEnabled?.());
+      const curSize = Number(h3State?.petSize || 100);
+      return [{
+        label: '🧊 哈基米 3D 骨骼桌宠',
+        submenu: [
+          {
+            label: '启用哈基米 3D 骨骼桌宠 (Hakimi.glb)',
+            type: 'checkbox',
+            checked: h3Enabled,
+            click: () => {
+              if (!h3Svc) return;
+              const nextVal = !h3Svc.isEnabled();
+              const nextHub = updateHubConfig({ hakimi3dPetEnabled: nextVal }, paths.hubSettingsPath);
+              setHubCfg(nextHub);
+              Promise.resolve(h3Svc.setEnabled(nextVal)).then(() => {
+                persistBoundHostProfile?.({ forceHubData: nextHub });
+                rebuildTrayMenu?.();
+                pushHubState?.(true);
+              }).catch(() => {});
+            },
+          },
+          { label: '📍 召唤 / 显示到桌面', click: () => { h3Svc?.openPetWindow?.(); } },
+          { label: '🧲 召回宿主停靠位', enabled: h3Enabled, click: () => { h3Svc?.returnToDock?.(); } },
+          { label: '😺 叫一声 (喵~)', enabled: h3Enabled, click: () => { h3Svc?.triggerAction?.('meow'); } },
+          {
+            label: '🔊 语音播报',
+            type: 'checkbox',
+            checked: h3State?.soundEnabled !== false,
+            click: () => h3Svc?.setSoundEnabled?.(!(h3State?.soundEnabled !== false)),
+          },
+          {
+            label: '📏 桌宠大小',
+            submenu: [75, 90, 100, 115, 130, 150].map((pct) => ({
+              label: `${pct}%`,
+              type: 'radio',
+              checked: curSize === pct,
+              click: () => h3Svc?.setPetSize?.(pct),
+            })),
+          },
+          { type: 'separator' },
+          { label: '⚙ 在主控台管理', click: () => openHub?.('pets') },
+        ],
+      }];
+    })()),
+    ...((() => {
+      const hlSvc = getHakimiLoopService?.();
+      const hlState = hlSvc?.getState?.() || null;
+      const hlEnabled = Boolean(hlSvc?.isEnabled?.());
+      const curSize = Number(hlState?.petState?.sizePx || 240);
+      return [{
+        label: '🌟 哈基米 2D 精灵桌宠（Loop）',
+        submenu: [
+          {
+            label: '启用哈基米 2D 精灵桌宠（59彩蛋 · 养成）',
+            type: 'checkbox',
+            checked: hlEnabled,
+            click: () => {
+              if (!hlSvc) return;
+              const nextVal = !hlSvc.isEnabled();
+              const nextHub = updateHubConfig({ hakimiLoopPetEnabled: nextVal }, paths.hubSettingsPath);
+              setHubCfg(nextHub);
+              Promise.resolve(hlSvc.setEnabled(nextVal)).then(() => {
+                persistBoundHostProfile?.({ forceHubData: nextHub });
+                rebuildTrayMenu?.();
+                pushHubState?.(true);
+              }).catch(() => {});
+            },
+          },
+          { label: '🐾 打开 6 标签随身快捷面板', click: () => { hlSvc?.openQuickPanel?.('care'); } },
+          { label: '🏆 查看 59 彩蛋图鉴', click: () => { hlSvc?.openQuickPanel?.('eggs'); } },
+          { label: '🖐 摸头安慰', enabled: hlEnabled, click: () => { hlSvc?.dispatchAction?.('pat'); } },
+          { label: '🍬 投喂抹茶小鱼干', enabled: hlEnabled, click: () => { hlSvc?.dispatchAction?.('feed', 'matcha'); } },
+          { label: '🪄 逗猫星光棒', enabled: hlEnabled, click: () => { hlSvc?.dispatchAction?.('wand'); } },
+          { label: '🐾 去桌边散步', enabled: hlEnabled, click: () => { hlSvc?.dispatchAction?.('stroll'); } },
+          { label: '📌 贴回角落停机坪', enabled: hlEnabled, click: () => { hlSvc?.dispatchAction?.('dock'); } },
+          {
+            label: '📏 桌宠尺寸',
+            submenu: [200, 240, 280].map((sz) => ({
+              label: sz === 200 ? '小巧 (200px)' : sz === 240 ? '标准 (240px)' : '大号 (280px)',
+              type: 'radio',
+              checked: curSize === sz,
+              click: () => hlSvc?.dispatchAction?.('setSize', sz),
+            })),
+          },
+          { type: 'separator' },
+          { label: '⚙ 在主控台管理', click: () => openHub?.('pets') },
+        ],
+      }];
+    })()),
+    ...((() => {
+      const mcSvc = getMischiefCatService?.();
+      const mcState = mcSvc?.getState?.() || null;
+      const mcEnabled = Boolean(mcSvc?.isEnabled?.());
+      const mcMischief = Boolean(mcState?.mischiefEnabled);
+      const mcJailed = Boolean(mcState?.jailed);
+      return [{
+        label: '🍊 星海捣蛋小橘猫（DesktopGoose 重构）',
+        submenu: [
+          {
+            label: '启用星海捣蛋小橘猫',
+            type: 'checkbox',
+            checked: mcEnabled,
+            click: () => {
+              if (!mcSvc) return;
+              const nextVal = !mcSvc.isEnabled();
+              const nextHub = updateHubConfig({ mischiefCatPetEnabled: nextVal }, paths.hubSettingsPath);
+              setHubCfg(nextHub);
+              Promise.resolve(mcSvc.setEnabled(nextVal)).then(() => {
+                persistBoundHostProfile?.({ forceHubData: nextHub });
+                rebuildTrayMenu?.();
+                pushHubState?.(true);
+              }).catch(() => {});
+            },
+          },
+          {
+            label: '😈 整蛊开关（默认关闭：拽弹窗 / 追光标）',
+            type: 'checkbox',
+            enabled: mcEnabled,
+            checked: mcMischief,
+            click: () => { void mcSvc?.setConfig?.({ mischiefEnabled: !mcMischief }); },
+          },
+          {
+            label: '📦 关进瓦楞纸箱禁闭笼',
+            type: 'checkbox',
+            enabled: mcEnabled,
+            checked: mcJailed,
+            click: () => { mcSvc?.toggleJail?.(); },
+          },
+          { type: 'separator' },
+          { label: '📝 立刻拽一条橘猫便签', enabled: mcEnabled, click: () => { void mcSvc?.dragPopup?.({ kind: 'note' }); } },
+          { label: '🖼️ 立刻拽一张橘猫梗图', enabled: mcEnabled, click: () => { void mcSvc?.dragPopup?.({ kind: 'meme' }); } },
+          { label: '🧹 一键清空全部弹窗 (Alt+Shift+E)', enabled: mcEnabled, click: () => { mcSvc?.clearPopups?.(); } },
+          { label: '🐟 投喂星光小鱼干', enabled: mcEnabled, click: () => { mcSvc?.feedCrumbs?.(); } },
+          {
+            label: '🧶 桌面玩具箱',
+            enabled: mcEnabled,
+            submenu: [
+              ['none', '收起玩具'],
+              ['ball', '🧶 弹力毛线球'],
+              ['stick', '🪶 逗猫棒'],
+              ['laser', '🔴 激光红点'],
+              ['bed', '🛏️ 午睡小窝'],
+            ].map(([tid, tlbl]) => ({
+              label: tlbl,
+              type: 'radio',
+              checked: (mcState?.activeToy || 'none') === tid,
+              click: () => { void mcSvc?.setConfig?.({ activeToy: tid }); },
+            })),
+          },
+          { label: '🎉 星尘礼花放逐并隐藏', enabled: mcEnabled, click: () => { void mcSvc?.banish?.('tray'); } },
           { type: 'separator' },
           { label: '⚙ 在主控台管理', click: () => openHub?.('pets') },
         ],

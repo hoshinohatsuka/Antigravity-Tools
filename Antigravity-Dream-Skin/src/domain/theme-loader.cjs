@@ -113,6 +113,9 @@ class DreamSkinThemeLoader {
     this.h5WallpapersDir = options.h5WallpapersDir
       ? path.resolve(options.h5WallpapersDir)
       : path.join(this.rootDir, "assets/wallpapers/h5-wallpapers");
+    this.hakimiWallpapersDir = options.hakimiWallpapersDir
+      ? path.resolve(options.hakimiWallpapersDir)
+      : path.join(this.rootDir, "assets/hakimi-theme/wallpapers");
     this.homeDir = options.homeDir || null;
     this._cache = null;
     this._customCache = new Map();
@@ -417,6 +420,30 @@ class DreamSkinThemeLoader {
           fallbackWarning: i > 0 ? "原选定本地媒体不可用，已回退内置默认壁纸" : null,
         };
       }
+      if (id === "hakimi-starlight-video" || id === "hakimi-starlight-still") {
+        const isVid = id === "hakimi-starlight-video";
+        const targetFile = path.join(this.hakimiWallpapersDir, isVid ? "hakimi-starlight-bg.mp4" : "bg.jpg");
+        try {
+          const st = fs.statSync(targetFile);
+          if (st.isFile() && st.size > 0) {
+            return {
+              id,
+              name: isVid ? "哈基米星海动态壁纸" : "哈基米星海静图",
+              file: targetFile,
+              mime: isVid ? "video/mp4" : "image/jpeg",
+              mediaType: isVid ? "video" : "image",
+              isAnimated: isVid,
+              mtimeMs: st.mtimeMs,
+              size: st.size,
+              dataUrl: !isVid && includeDataUrl && (!options.preferUrl || st.size <= INLINE_IMAGE_THRESHOLD_BYTES)
+                ? `data:image/jpeg;base64,${fs.readFileSync(targetFile).toString("base64")}`
+                : null,
+              fallbackWarning: i > 0 ? "原选定本地媒体不可用，已回退内置哈基米壁纸" : null,
+            };
+          }
+        } catch {}
+        continue;
+      }
       if (/^h5:/i.test(id)) {
         const h5 = this.inspectH5Wallpaper(id, options.h5WallpapersDir || null);
         if (h5.ok) {
@@ -676,6 +703,15 @@ class DreamSkinThemeLoader {
         performanceGuardEnabled: Boolean(settings.performanceGuardEnabled),
         widgetSlots,
       },
+      hakimiTheme: {
+        preset: ["off", "crystal", "velvet", "aurora"].includes(settings.hakimiThemePreset) ? settings.hakimiThemePreset : "off",
+        textureEnabled: settings.hakimiTextureEnabled !== false,
+        specularEnabled: settings.hakimiSpecularEnabled !== false,
+        veilEnabled: Boolean(settings.hakimiVeilEnabled),
+        monolithEnabled: Boolean(settings.hakimiMonolithEnabled),
+        snowfallEnabled: Boolean(settings.hakimiSnowfallEnabled),
+        railCatEnabled: Boolean(settings.hakimiRailCatEnabled),
+      },
       hiveEpoch3: (() => {
         const palDark = settings.uiPalettes?.dark || {};
         const palLight = settings.uiPalettes?.light || {};
@@ -690,7 +726,7 @@ class DreamSkinThemeLoader {
           lightCrystalMode: ["off", "liquid", "prism", "depth"].includes(settings.hiveLightCrystalMode) ? settings.hiveLightCrystalMode : "off",
           startupEnabled: Boolean(settings.hiveStartupEnabled),
           startupAudioEnabled: Boolean(settings.hiveStartupAudioEnabled),
-          startupStyle: ["starlight-sketch", "quick-flash", "custom-video"].includes(settings.hiveStartupStyle) ? settings.hiveStartupStyle : "starlight-sketch",
+          startupStyle: ["starlight-sketch", "quick-flash", "custom-video", "hakimi-live-coding"].includes(settings.hiveStartupStyle) ? settings.hiveStartupStyle : "starlight-sketch",
           startupVideoReady: Boolean(typeof settings.hiveStartupVideoPath === "string" && settings.hiveStartupVideoPath.trim()),
           voiceVolume: Math.max(0, Math.min(100, Math.round(Number(settings.hiveVoiceVolume ?? 75)))),
           voiceMuted: Boolean(settings.hiveVoiceMuted),

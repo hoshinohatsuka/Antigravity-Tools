@@ -1291,7 +1291,7 @@
     const st = data.skin.status || {};
 
     applyHubThemeAndAccent(data);
-    $('version-badge').textContent = 'v' + (data.version || '0.7.4');
+    $('version-badge').textContent = 'v' + (data.version || '0.7.8');
     ensureHubFontFaces(data.skin);
     $('host-dot').className = 'dot' + (st.connected ? ' ok' : '');
     $('host-title').textContent = st.connected ? (st.applied ? '已接入 Antigravity' : '宿主已连接') : '未检测到宿主';
@@ -1303,6 +1303,8 @@
     $('quick-cat').checked = Boolean(data.hub.catPetEnabled);
     $('quick-hachimi').checked = Boolean(data.hub.hachimiPetEnabled);
     if ($('quick-physics-pet')) $('quick-physics-pet').checked = Boolean(data.hub?.physicsPetEnabled);
+    if ($('quick-hakimi-loop-pet')) $('quick-hakimi-loop-pet').checked = Boolean(data.hub?.hakimiLoopPetEnabled);
+    if ($('quick-mischief-cat-pet')) $('quick-mischief-cat-pet').checked = Boolean(data.hub?.mischiefCatPetEnabled);
     if ($('quick-glow')) $('quick-glow').checked = Boolean(data.labs?.composerGlowEnabled);
 
     // Tab 1: Wallpaper & Video
@@ -1689,6 +1691,10 @@
     renderOnboardingCard(data.onboarding);
     renderUpstreamControls?.(data);
     physicsPetUi?.render?.(data);
+    hakimi3dPetUi?.render?.(data);
+    communityKitUi?.render?.(data);
+    hakimiLoopUi?.render?.(data);
+    mischiefCatUi?.render?.(data);
   }
 
   const {
@@ -1716,6 +1722,10 @@
     toast: (msg) => toast(msg),
   }) || {};
   const physicsPetUi = window.AgyHubPhysicsPet?.createHubPhysicsPet?.({ api, applyState, toast }) || null;
+  const hakimi3dPetUi = window.AgyHubHakimi3DPet?.createHubHakimi3DPet?.({ api, applyState, toast }) || null;
+  const communityKitUi = window.AgyHubCommunityKit?.createHubCommunityKit?.({ api, applyState, toast }) || null;
+  const hakimiLoopUi = window.AgyHubHakimiLoop?.createHubHakimiLoop?.({ api, applyState, toast }) || null;
+  const mischiefCatUi = window.AgyHubMischiefCat?.createHubMischiefCat?.({ api, applyState, toast }) || null;
 
   function saveSkinDebounced(patch) {
     clearTimeout(saveDebounce);
@@ -1871,6 +1881,8 @@
   $('quick-cat').onchange = async (e) => applyState(await api.toggleCat(e.target.checked));
   $('quick-hachimi').onchange = async (e) => applyState(await api.toggleHachimi(e.target.checked));
   if ($('quick-physics-pet')) $('quick-physics-pet').onchange = async (e) => applyState(await api.physicsPetAction('toggle', { enabled: e.target.checked }));
+  if ($('quick-hakimi-loop-pet')) $('quick-hakimi-loop-pet').onchange = async (e) => applyState(await api.hakimiLoopPetAction('toggle', { enabled: e.target.checked }));
+  if ($('quick-mischief-cat-pet')) $('quick-mischief-cat-pet').onchange = async (e) => applyState(await api.mischiefCatAction('toggle', { enabled: e.target.checked }));
   if ($('quick-glow')) {
     $('quick-glow').onchange = async (e) => {
       applyState(await api.saveLabs({ composerGlowEnabled: e.target.checked }));
@@ -3037,6 +3049,7 @@
   $('pet-cat-enabled').onchange = async (e) => applyState(await api.toggleCat(e.target.checked));
   $('pet-hachimi-enabled').onchange = async (e) => applyState(await api.toggleHachimi(e.target.checked));
   if ($('pet-physics-enabled')) $('pet-physics-enabled').onchange = async (e) => applyState(await api.physicsPetAction('toggle', { enabled: e.target.checked }));
+  if ($('pet-hakimi3d-enabled')) $('pet-hakimi3d-enabled').onchange = async (e) => applyState(await api.hakimi3dPetAction('toggle', { enabled: e.target.checked }));
   if ($('cat-character-pack')) $('cat-character-pack').onchange = async (e) => applyState(await api.saveCat({ characterPack: e.target.value }));
   if ($('cat-headpat-voice')) $('cat-headpat-voice').onchange = async (e) => applyState(await api.saveCat({ headpatVoice: e.target.checked }));
 

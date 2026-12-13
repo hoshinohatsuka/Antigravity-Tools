@@ -113,6 +113,12 @@ contextBridge.exposeInMainWorld('toolsApi', {
   chooseProfileMode: (mode, opts) => ipcRenderer.invoke('tools:choose-profile-mode', mode, opts),
   upstreamAction: (action, payload) => ipcRenderer.invoke('tools:upstream-action', action, payload),
   physicsPetAction: (action, payload) => ipcRenderer.invoke('tools:physics-pet-action', action, payload),
+  hakimi3dPetAction: (action, payload) => ipcRenderer.invoke('tools:hakimi3d-pet-action', action, payload),
+  communityPulseAction: (action, payload) => ipcRenderer.invoke('tools:community-pulse-action', action, payload),
+  hakimiLoopPetAction: (action, payload) => ipcRenderer.invoke('tools:hakimi-loop-pet-action', action, payload),
+  mischiefCatAction: (action, payload) => ipcRenderer.invoke('tools:mischief-cat-action', action, payload),
+  hakimiQuotaAction: (action, payload) => ipcRenderer.invoke('tools:hakimi-quota-action', action, payload),
+  hakimiDiagnosticAction: (action, payload) => ipcRenderer.invoke('tools:hakimi-diagnostic-action', action, payload),
   onPlayAudio: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('tools:play-audio', handler);

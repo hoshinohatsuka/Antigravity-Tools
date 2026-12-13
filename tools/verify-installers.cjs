@@ -28,6 +28,13 @@ delete env.ELECTRON_RUN_AS_NODE;
     assert(fs.existsSync(path.join(dir, 'resources/app/assets/vendor/three.min.js')));
     assert(fs.existsSync(path.join(dir, 'resources/app/Antigravity-Hachimi-Pet/plugin/plugin.json')));
     assert(fs.existsSync(path.join(dir, 'resources/app/Antigravity-Cat-Widget/src/native/ForegroundHost.exe')));
+    assert(fs.existsSync(path.join(dir, 'resources/app/Antigravity-Hakimi3D-Pet/assets/model/Hakimi.glb')));
+    assert(fs.existsSync(path.join(dir, 'resources/app/Antigravity-HakimiLoop-Pet/assets/sheets/manifest.json')));
+    assert(fs.existsSync(path.join(dir, 'resources/app/Antigravity-MischiefCat-Pet/assets/sprites/idle_sit.png')));
+    assert(fs.existsSync(path.join(dir, 'resources/app/Antigravity-MischiefCat-Pet/assets/memes/meme_friday_deploy.webp')));
+    assert(fs.existsSync(path.join(dir, 'resources/app/Antigravity-Dream-Skin/assets/hakimi-theme/wallpapers/hakimi-starlight-bg.mp4')));
+    assert(fs.existsSync(path.join(dir, 'resources/app/Antigravity-Dream-Skin/assets/community-kit/community-theme.css')));
+    assert(fs.existsSync(path.join(dir, 'resources/app/Antigravity-Dream-Skin/assets/community-kit/pulse-ui.html')));
     assert(!fs.existsSync(path.join(dir, 'node_modules')));
     checks.push('Tools: self-contained unified extraction in non-ASCII directory with brand icon, licenses, dual pets & plugin payload');
 
@@ -63,7 +70,7 @@ delete env.ELECTRON_RUN_AS_NODE;
           {},
           { timeout: 10000 }
         );
-        checks.push('Tools: fresh v0.7.4 install displays First-Run Pro/Dream mode chooser and transitions cleanly');
+        checks.push('Tools: fresh v0.7.8 install displays First-Run Pro/Dream mode chooser and transitions cleanly');
       }
       assert.equal(await page.locator('.nav-btn').count(), 13, 'Installed Hub must expose all 13 tabs including Presets, BetterGravity, 17-Slot Widgets, and Cyber Labs');
       assert.equal(state.rpg.totalPoolCount, 24, 'Installed Hub must include 24-item Stardust Gacha pool');

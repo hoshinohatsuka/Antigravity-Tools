@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'none'">
+  <title>MischiefCat Popup</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div id="popup-card" class="note-mode" tabindex="0">
+    <div id="popup-header">
+      <span id="popup-title">🍊 小橘猫便签</span>
+      <button id="popup-close" type="button" aria-label="关闭弹窗">✕</button>
+    </div>
+    <div id="popup-body">
+      <p id="note-text" hidden></p>
+      <div id="meme-box" hidden>
+        <img id="meme-img" alt="橘猫梗图" draggable="false">
+        <div id="meme-caption"></div>
+      </div>
+    </div>
+    <div id="popup-footer">
+      <span id="popup-hint">按住拖移 · ESC 2秒放逐</span>
+      <span id="popup-esc-bar" hidden></span>
+    </div>
+  </div>
+  <script src="popup-renderer.js"></script>
+</body>
+</html>

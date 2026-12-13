@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'none'">
+  <title>Antigravity MischiefCat Pet</title>
+  <link rel="stylesheet" href="pet.css">
+</head>
+<body>
+  <div id="pet-stage">
+    <canvas id="fx-canvas" width="320" height="320"></canvas>
+    <div id="bubble-wrap" hidden>
+      <div id="bubble-text"></div>
+    </div>
+    <div id="esc-ring-wrap" hidden>
+      <svg id="esc-ring-svg" viewBox="0 0 44 44" width="44" height="44">
+        <circle class="esc-ring-bg" cx="22" cy="22" r="18"></circle>
+        <circle id="esc-ring-fg" cx="22" cy="22" r="18"></circle>
+      </svg>
+      <span id="esc-ring-label">ESC</span>
+    </div>
+    <div id="cat-anchor">
+      <div id="name-tag" hidden></div>
+      <div id="hat-overlay" hidden></div>
+      <img id="cat-sprite" alt="星海捣蛋小橘猫" draggable="false">
+      <div id="cat-fallback" hidden>🍊🐱</div>
+      <div id="phantom-cursor" hidden aria-hidden="true"></div>
+    </div>
+  </div>
+  <script src="pet-renderer.js"></script>
+</body>
+</html>

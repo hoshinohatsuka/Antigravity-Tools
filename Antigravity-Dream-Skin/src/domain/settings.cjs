@@ -15,7 +15,11 @@ const WALLPAPER_ATMOSPHERE_IDS = ["off", "starlight", "sakura", "snow", "mint"];
 const HIVE_ROLE_MODE_IDS = ["auto", "neon", "hydrogen", "carbon", "claude", "gpt"];
 const HIVE_CHARACTER_SKIN_IDS = ["default", "crown", "pajama", "ultimate", "custom"];
 const HIVE_CRYSTAL_MODE_IDS = ["off", "liquid", "prism", "depth"];
-const HIVE_STARTUP_STYLE_IDS = ["starlight-sketch", "quick-flash", "custom-video"];
+const HIVE_STARTUP_STYLE_IDS = ["starlight-sketch", "quick-flash", "custom-video", "hakimi-live-coding"];
+const HAKIMI_THEME_PRESET_IDS = ["off", "crystal", "velvet", "aurora"];
+const COMMUNITY_THEME_IDS = ["off", "google", "nebula", "kanagawa", "bauhaus", "claude", "edgerunners"];
+const COMMUNITY_EDGERUNNERS_VARIANTS = ["daybreak", "nighttime"];
+const COMMUNITY_PULSE_CAP_MODES = ["compact", "physical"];
 
 const UI_PRESETS = {
   "dream-violet": {
@@ -752,6 +756,25 @@ const DEFAULT_SETTINGS = {
   protectTerminal: true,
   filePreviewEnabled: true,
   replyStickersEnabled: false,
+  communityThemeId: "off",
+  communityEdgerunnersVariant: "daybreak",
+  communityThemeFxEnabled: false,
+  communityDialEnabled: false,
+  communityMuseEnabled: false,
+  communityClawdEnabled: false,
+  communityCodexQuoteEnabled: false,
+  communityModelPickerEnabled: false,
+  communityPulseRingEnabled: false,
+  communityPulseDrawerEnabled: false,
+  communityPulseCapMode: "compact",
+  communityFileOpenExtEnabled: false,
+  hakimiThemePreset: "off",
+  hakimiTextureEnabled: true,
+  hakimiSpecularEnabled: true,
+  hakimiVeilEnabled: false,
+  hakimiMonolithEnabled: false,
+  hakimiSnowfallEnabled: false,
+  hakimiRailCatEnabled: false,
 };
 
 function sanitizeHex(val, fallback) {
@@ -986,11 +1009,55 @@ class DreamSkinSettings {
       protectTerminal: true,
       filePreviewEnabled: v.filePreviewEnabled !== false,
       replyStickersEnabled: Boolean(v.replyStickersEnabled),
+      communityThemeId: (() => {
+        const raw = typeof v.communityThemeId === "string" ? v.communityThemeId.trim().toLowerCase() : "";
+        const mapped = raw === "everforest" ? "kanagawa" : raw;
+        return COMMUNITY_THEME_IDS.includes(mapped) ? mapped : "off";
+      })(),
+      communityEdgerunnersVariant: COMMUNITY_EDGERUNNERS_VARIANTS.includes(v.communityEdgerunnersVariant)
+        ? v.communityEdgerunnersVariant
+        : "daybreak",
+      communityThemeFxEnabled: bool(v.communityThemeFxEnabled, false),
+      communityDialEnabled: bool(v.communityDialEnabled, false),
+      communityMuseEnabled: bool(v.communityMuseEnabled, false),
+      communityClawdEnabled: bool(v.communityClawdEnabled, false),
+      communityCodexQuoteEnabled: bool(v.communityCodexQuoteEnabled, false),
+      communityModelPickerEnabled: bool(v.communityModelPickerEnabled, false),
+      communityPulseRingEnabled: bool(v.communityPulseRingEnabled, false),
+      communityPulseDrawerEnabled: bool(v.communityPulseDrawerEnabled, false),
+      communityPulseCapMode: COMMUNITY_PULSE_CAP_MODES.includes(v.communityPulseCapMode)
+        ? v.communityPulseCapMode
+        : "compact",
+      communityFileOpenExtEnabled: bool(v.communityFileOpenExtEnabled, false),
+      hakimiThemePreset: (() => {
+        const raw = typeof v.hakimiThemePreset === "string" ? v.hakimiThemePreset.trim().toLowerCase() : "";
+        return HAKIMI_THEME_PRESET_IDS.includes(raw) ? raw : "off";
+      })(),
+      hakimiTextureEnabled: bool(v.hakimiTextureEnabled, true),
+      hakimiSpecularEnabled: bool(v.hakimiSpecularEnabled, true),
+      hakimiVeilEnabled: bool(v.hakimiVeilEnabled, false),
+      hakimiMonolithEnabled: bool(v.hakimiMonolithEnabled, false),
+      hakimiSnowfallEnabled: bool(v.hakimiSnowfallEnabled, false),
+      hakimiRailCatEnabled: bool(v.hakimiRailCatEnabled, false),
     };
   }
 
   update(v) {
-    this.data = this.sanitize({ ...this.data, ...v });
+    const patch = v && typeof v === "object" ? { ...v } : {};
+    const merged = { ...this.data, ...patch };
+    // Automatic mutual exclusion between Hakimi glass theme & Community 6 themes
+    if (patch.hakimiThemePreset && patch.hakimiThemePreset !== "off") {
+      merged.communityThemeId = "off";
+    } else if (patch.communityThemeId && patch.communityThemeId !== "off") {
+      merged.hakimiThemePreset = "off";
+    }
+    // Automatic mutual exclusion between Hakimi rail cat & Community Muse composer companion
+    if (patch.hakimiRailCatEnabled === true) {
+      merged.communityMuseEnabled = false;
+    } else if (patch.communityMuseEnabled === true) {
+      merged.hakimiRailCatEnabled = false;
+    }
+    this.data = this.sanitize(merged);
     writeJson(this.filePath, this.data);
     return this.getAll();
   }
@@ -1032,5 +1099,9 @@ module.exports = {
   HIVE_CHARACTER_SKIN_IDS,
   HIVE_CRYSTAL_MODE_IDS,
   HIVE_STARTUP_STYLE_IDS,
+  HAKIMI_THEME_PRESET_IDS,
+  COMMUNITY_THEME_IDS,
+  COMMUNITY_EDGERUNNERS_VARIANTS,
+  COMMUNITY_PULSE_CAP_MODES,
   sanitizeHex,
 };

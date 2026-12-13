@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, clipboard, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, Tray, Menu, nativeImage, dialog, clipboard, shell } = require('electron');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -21,7 +21,7 @@ const { DreamSkinThemeLoader, detectMediaMime, detectImageMime } = require('../A
 const { registerWallpaperCropIpc } = require('./domains/wallpaper-crop-ipc.cjs');
 const { registerUpstreamFeaturesIpc } = require('./domains/upstream-features-ipc.cjs');
 const { createHostAssetBridge } = require('./domains/host-asset-bridge.cjs');
-const { createPhysicsPetRuntime } = require('./domains/physics-pet-ipc.cjs');
+const { createExtraPetsCoordinator } = require('./domains/extra-pets-coordinator.cjs');
 const { CssThemeManager } = require('../Antigravity-Dream-Skin/src/domain/css-themes.cjs');
 const {
   WIDGET_SLOT_CATALOG,
@@ -263,7 +263,7 @@ if (!app.requestSingleInstanceLock()) {
   let hostController = null;
   let catService = null;
   let hachimiService = null;
-  let physicsPetRuntime = null;
+  let extraPets = null;
   let pixelRtsService = null;
   let codeGalaxyService = null;
   let ballOverlayService = null;
@@ -838,7 +838,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       cat: catService ? catService.getSnapshot() : null,
       hachimi: hachimiService ? hachimiService.getState() : null,
-      physicsPet: physicsPetRuntime ? physicsPetRuntime.getState() : null,
+      ...(extraPets ? extraPets.getSnapshotFields() : { physicsPet: null, hakimi3dPet: null, communityPulse: null, hakimiLoopPet: null, hakimiQuota: null, mischiefCatPet: null }),
       pluginStatus: checkHachimiPluginInstalled(),
       startupManagerAvailable: getCachedStartupManagerAvailable(),
       hostMemory: (() => {
@@ -1048,7 +1048,7 @@ if (!app.requestSingleInstanceLock()) {
       catEnabled: Boolean(catService?.isEnabled()),
       catSet: catSnap?.settings ? [catSnap.settings.characterPack, catSnap.settings.clickThrough, catSnap.settings.dockLock] : null,
       hachimiEnabled: Boolean(hachimiService?.isEnabled()),
-      physicsEnabled: Boolean(physicsPetRuntime?.isEnabled()), physicsSkin: physicsPetRuntime?.getState?.()?.skin || '',
+      ...(extraPets ? extraPets.getTraySigFields(s) : {}),
       hs: [
         hs.scheme,
         hs.roam,
@@ -1098,7 +1098,7 @@ if (!app.requestSingleInstanceLock()) {
       setHubCfg: (next) => { hubCfg = next; },
       getHostController: () => hostController,
       getCatService: () => catService,
-      getHachimiService: () => hachimiService, getPhysicsPetService: () => physicsPetRuntime?.getService?.(),
+      getHachimiService: () => hachimiService, ...(extraPets ? extraPets.getTrayServices() : {}),
       openHub,
       pushHubState,
       rebuildTrayMenu,
@@ -1367,7 +1367,7 @@ if (!app.requestSingleInstanceLock()) {
     );
     if (catService && hubPatch && 'catPetEnabled' in hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
     if (hachimiService && hubPatch && 'hachimiPetEnabled' in hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
-    if (hubPatch && 'physicsPetEnabled' in hubPatch) physicsPetRuntime?.syncEnabled(hubCfg.physicsPetEnabled);
+    extraPets?.syncEnabledFromPatch(hubPatch, hubCfg);
     await syncSpatialServices();
     await hostController.update(nextSkin);
     getCachedCssThemes(true);
@@ -1432,7 +1432,7 @@ if (!app.requestSingleInstanceLock()) {
       hubCfg = updateHubConfig({ ...(hubPatch || {}), skinEnabled: true, hostDetached: false }, paths.hubSettingsPath);
       if (catService && hubPatch && 'catPetEnabled' in hubPatch) catService.setEnabled(hubCfg.catPetEnabled);
       if (hachimiService && hubPatch && 'hachimiPetEnabled' in hubPatch) hachimiService.setEnabled(hubCfg.hachimiPetEnabled);
-      if (hubPatch && 'physicsPetEnabled' in hubPatch) physicsPetRuntime?.syncEnabled(hubCfg.physicsPetEnabled);
+      extraPets?.syncEnabledFromPatch(hubPatch, hubCfg);
       await hostController.update(next);
       persistBoundHostProfile({ forceSkinData: next });
       rebuildTrayMenu();
@@ -1503,8 +1503,8 @@ if (!app.requestSingleInstanceLock()) {
     hostController,
     buildFullSnapshot,
   });
-  physicsPetRuntime = createPhysicsPetRuntime({ ipcMain, paths, trustedHub, updateHubConfig, getHubWin: () => hubWin, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getHiveMonitor: () => hiveActivityMonitor, getContextMonitor: () => contextMonitor, persistBoundHostProfile, rebuildTrayMenu, pushHubState, buildFullSnapshot });
-  registerUpstreamFeaturesIpc({ ipcMain, trustedHub, paths, updateHubConfig, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getCatService: () => catService, getHachimiService: () => hachimiService, getPhysicsPetService: () => physicsPetRuntime?.getService?.(), getSkinSettings: () => skinSettings, getHostController: () => hostController, getLoader: () => loader, detectMediaMime, detectImageMime, pushHubState, buildFullSnapshot, rebuildTrayMenu });
+  extraPets = createExtraPetsCoordinator({ ipcMain, safeStorage, clipboard, dialog, shell, paths, version: app.getVersion(), trustedHub, updateHubConfig, skinSettings, mediaServer, telemetryAggregator, contextMonitor, getHostController: () => hostController, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getHubWin: () => hubWin, getHiveMonitor: () => hiveActivityMonitor, openHub, persistBoundHostProfile, rebuildTrayMenu, pushHubState, buildFullSnapshot });
+  registerUpstreamFeaturesIpc({ ipcMain, trustedHub, paths, updateHubConfig, getHubCfg: () => hubCfg, setHubCfg: (n) => { hubCfg = n; }, getCatService: () => catService, getHachimiService: () => hachimiService, getPhysicsPetService: () => extraPets?.getPhysicsPetService?.(), getHakimi3DService: () => extraPets?.getHakimi3DService?.(), getSkinSettings: () => skinSettings, getHostController: () => hostController, getLoader: () => loader, detectMediaMime, detectImageMime, pushHubState, buildFullSnapshot, rebuildTrayMenu });
   ipcMain.handle('tools:skin-remove-wallpaper', async (e, id) => {
     if (!trustedHub(e)) return null;
     const cur = skinSettings.getAll();
@@ -2228,7 +2228,7 @@ if (!app.requestSingleInstanceLock()) {
     createHubOnboardingController,
     getHostController: () => hostController,
     getCatService: () => catService,
-    getHachimiService: () => hachimiService, getPhysicsPetService: () => physicsPetRuntime?.getService?.(),
+    getHachimiService: () => hachimiService, getPhysicsPetService: () => extraPets?.getPhysicsPetService?.(),
     getLiveToolWatcher: () => liveToolWatcher,
     getCachedEpoch4State: () => cachedEpoch4State,
     getCachedEpoch5State: () => cachedEpoch5State,
@@ -2340,7 +2340,7 @@ if (!app.requestSingleInstanceLock()) {
           shaderAlertLevel: contextMonitor.snapshot?.online ? (contextMonitor.snapshot.level || 'normal') : 'normal',
         }),
         onHostAction: (action) => {
-          if (hostAssetBridge.handleHostAction(action)) return;
+          if (hostAssetBridge.handleHostAction(action) || extraPets?.handleHostAction?.(action)) return;
           if (action?.type === 'composer-offset-change') {
             const offsetY = Math.max(0, Math.min(1200, Math.round(Number(action.offsetY) || 0)));
             const next = skinSettings.update({ composerOffsetY: offsetY });
@@ -2643,7 +2643,7 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     await hachimiService.start();
-    await physicsPetRuntime?.start();
+    await extraPets?.startAll();
 
     liveToolWatcher = new LiveToolStreamWatcher({
       defaultWorkspace: ROOT,
@@ -2727,6 +2727,7 @@ if (!app.requestSingleInstanceLock()) {
       }
       lastHivePhase = nextPhase;
       mediaServer.broadcastSse('activity', snap, 'host');
+      extraPets?.feedActivity(snap);
       mobileBridge.broadcast('activity', snap);
       pushHubState();
     });
@@ -2759,7 +2760,7 @@ if (!app.requestSingleInstanceLock()) {
     contextMonitor.stop();
     try { catService?.stop(); } catch {}
     try { hachimiService?.stop(); } catch {}
-    try { physicsPetRuntime?.stop(); } catch {}
+    extraPets?.stopAll();
     try { hostAssetBridge.dispose(); } catch {}
     try { liveToolWatcher?.stop(); } catch {}
     try { pixelRtsService?.stop(); } catch {}

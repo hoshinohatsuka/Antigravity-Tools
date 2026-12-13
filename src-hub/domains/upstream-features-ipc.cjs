@@ -19,6 +19,7 @@ function registerUpstreamFeaturesIpc(ctx) {
     getCatService,
     getHachimiService,
     getPhysicsPetService,
+    getHakimi3DService,
     detectMediaMime,
     pushHubState,
     buildFullSnapshot,
@@ -69,6 +70,9 @@ function registerUpstreamFeaturesIpc(ctx) {
       } catch {}
       try {
         getPhysicsPetService?.()?.setLowGpuIdle?.(enabled);
+      } catch {}
+      try {
+        getHakimi3DService?.()?.setLowGpuIdle?.(enabled);
       } catch {}
       try { rebuildTrayMenu?.(); } catch {}
       try { pushHubState?.(true); } catch {}
