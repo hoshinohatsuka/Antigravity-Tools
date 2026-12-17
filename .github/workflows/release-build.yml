@@ -1,10 +1,14 @@
-name: Build Linux & macOS packages
+name: Build Windows, Linux & macOS packages
 
 on:
   workflow_dispatch:
     inputs:
       publish:
         description: "Attach artifacts to the GitHub Release for the current package.json version"
+        type: boolean
+        default: false
+      windows_only:
+        description: "Only build and upload Windows x64 installer (skip Linux & macOS)"
         type: boolean
         default: false
   push:
@@ -15,7 +19,26 @@ permissions:
   contents: write
 
 jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm run build:native
+      - run: npm run build:installers
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/installers/Antigravity-Tools-Setup-*-x64.exe
+          if-no-files-found: error
+
   linux-x64:
+    if: ${{ !inputs.windows_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +62,7 @@ jobs:
           if-no-files-found: error
 
   macos:
+    if: ${{ !inputs.windows_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -70,8 +94,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [linux-x64, macos]
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    needs: [windows-x64, linux-x64, macos]
+    if: ${{ always() && (startsWith(github.ref, 'refs/tags/v') || inputs.publish) && needs.windows-x64.result == 'success' && (inputs.windows_only || (needs.linux-x64.result == 'success' && needs.macos.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -86,5 +110,22 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           TAG="v${VERSION}"
           ls -lh artifacts
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Antigravity-Tools ${TAG}" --notes "See CHANGELOG.md" --target "${GITHUB_SHA}"
+          node -e '
+            const fs = require("fs");
+            const ver = require("./package.json").version;
+            const log = fs.readFileSync("CHANGELOG.md", "utf8");
+            const re = new RegExp(`(## ${ver.replace(/\./g, "\\.")}[\\s\\S]*?)(?=\\n## |$)`);
+            const m = log.match(re);
+            fs.writeFileSync("release-notes.md", m ? m[1].trim() : `Antigravity-Tools v${ver}`);
+          '
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Antigravity-Tools ${TAG}" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --title "Antigravity-Tools ${TAG}" --notes-file release-notes.md --target "${GITHUB_SHA}"
+          fi
           gh release upload "$TAG" artifacts/* --clobber
+          mkdir -p sums
+          gh release download "$TAG" -D sums --clobber -p '*.exe' -p '*.tar.gz' -p '*.dmg' -p '*.zip'
+          (cd sums && sha256sum * > SHA256SUMS.txt)
+          cat sums/SHA256SUMS.txt
+          gh release upload "$TAG" sums/SHA256SUMS.txt --clobber
