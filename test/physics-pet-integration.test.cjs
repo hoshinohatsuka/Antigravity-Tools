@@ -441,7 +441,7 @@ test('PP-5: Hub integration, presets, tray menu, preloads, packager whitelist & 
   assert.equal(PROTECTED_RELATIVE_PREFIXES.includes('Antigravity-Physics-Pet/node_modules/'), true);
   for (const pkgScript of [
     path.join(ROOT, 'tools', 'build-installers.cjs'),
-    path.join(ROOT, 'tools', 'build-linux.cjs'),
+    path.join(ROOT, 'tools', 'lib', 'stage-app.cjs'),
   ]) {
     const src = fs.readFileSync(pkgScript, 'utf8');
     assert.equal(src.includes("'Antigravity-Physics-Pet'"), true);

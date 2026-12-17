@@ -1,0 +1,86 @@
+name: Build Linux & macOS packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Attach artifacts to the GitHub Release for the current package.json version"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run build:linux
+      - name: Pack tar.gz (preserve exec bits)
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          chmod +x dist/linux-x64/Antigravity-Tools/AntigravityTools dist/linux-x64/Antigravity-Tools/*.sh
+          tar -C dist/linux-x64 -czf "dist/Antigravity-Tools-${VERSION}-linux-x64.tar.gz" Antigravity-Tools
+          ls -lh dist/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest   # Apple Silicon
+            arch: arm64
+          - runner: macos-15-intel # Intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run build:mac
+        env:
+          MAC_ARCH: ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.arch }}
+          path: |
+            dist/mac-${{ matrix.arch }}/*.zip
+            dist/mac-${{ matrix.arch }}/*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: [linux-x64, macos]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Create or update release and upload assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          ls -lh artifacts
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Antigravity-Tools ${TAG}" --notes "See CHANGELOG.md" --target "${GITHUB_SHA}"
+          gh release upload "$TAG" artifacts/* --clobber

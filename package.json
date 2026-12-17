@@ -21,7 +21,8 @@
     "verify:connection": "node tools/verify-connection-port.cjs",
     "bench:dom": "node tools/bench-host-dom.cjs",
     "bench:cdp": "node tools/bench-cdp-traffic.cjs",
-    "bench:gpu": "node tools/bench-gpu-bisect.cjs"
+    "bench:gpu": "node tools/bench-gpu-bisect.cjs",
+    "build:mac": "node tools/build-mac.cjs"
   },
   "devDependencies": {
     "electron": "45.1.0",

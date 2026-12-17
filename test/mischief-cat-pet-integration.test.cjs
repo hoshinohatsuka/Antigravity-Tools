@@ -499,7 +499,7 @@ test('MC-6: Hub IPC, ExtraPetsCoordinator, 6-pet UI & v0.7.9 modularization guar
   assert.ok(indexHtml.includes('id="mischief-cat-hub-card"'));
   assert.ok(indexHtml.includes('v0.7.9'));
 
-  for (const rel of ['tools/build-installers.cjs', 'tools/build-linux.cjs', 'shared/self-updater.cjs', 'NOTICE.md', 'ASSETS.md']) {
+  for (const rel of ['tools/build-installers.cjs', 'tools/lib/stage-app.cjs', 'shared/self-updater.cjs', 'NOTICE.md', 'ASSETS.md']) {
     const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.ok(content.includes('Antigravity-MischiefCat-Pet'), `${rel} must include Antigravity-MischiefCat-Pet`);
   }
