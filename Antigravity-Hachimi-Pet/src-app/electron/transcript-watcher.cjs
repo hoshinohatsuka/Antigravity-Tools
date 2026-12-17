@@ -79,10 +79,36 @@ function summarizeThinking(thinking) {
 class TranscriptWatcher extends EventEmitter {
   constructor() {
     super();
-    /** @type {Map<string, { path: string, offset: number, remainder: string, skipPartialFirstLine: boolean, fsWatcher: fs.FSWatcher | null }>} */
+    /** @type {Map<string, { path: string, offset: number, remainder: string, skipPartialFirstLine: boolean, fsWatcher: fs.FSWatcher | null, lastActivityAt: number }>} */
     this.targets = new Map();
+    this.maxWatchers = 8;
+    this.inactiveTtlMs = 10 * 60 * 1000;
     this.pollTimer = setInterval(() => this._pollAll(), 650);
     this.pollTimer.unref?.();
+  }
+
+  _pruneWatchers(protectedId = '') {
+    const now = Date.now();
+    // First close any fsWatcher that has been idle beyond TTL
+    for (const [cid, ent] of this.targets.entries()) {
+      if (cid === protectedId) continue;
+      if (ent.fsWatcher && now - (ent.lastActivityAt || 0) > this.inactiveTtlMs) {
+        try { ent.fsWatcher.close(); } catch { /* ignore */ }
+        ent.fsWatcher = null;
+      }
+    }
+    // Then enforce hard max active watchers cap
+    const active = [...this.targets.entries()]
+      .filter(([cid, ent]) => cid !== protectedId && Boolean(ent.fsWatcher))
+      .sort((a, b) => (a[1].lastActivityAt || 0) - (b[1].lastActivityAt || 0));
+    let remaining = active.length + (protectedId && this.targets.get(protectedId)?.fsWatcher ? 1 : 0);
+    for (const [cid, ent] of active) {
+      if (remaining <= this.maxWatchers) break;
+      try { ent.fsWatcher.close(); } catch { /* ignore */ }
+      ent.fsWatcher = null;
+      this.targets.delete(cid);
+      remaining -= 1;
+    }
   }
 
   /**
@@ -117,8 +143,10 @@ class TranscriptWatcher extends EventEmitter {
       remainder: '',
       skipPartialFirstLine: initialOffset > 0,
       fsWatcher: null,
+      lastActivityAt: Date.now(),
     };
     this.targets.set(conversationId, entry);
+    this._pruneWatchers(conversationId);
     this._bindFsWatch(conversationId, entry);
     this._readDelta(conversationId, true);
   }
@@ -181,6 +209,7 @@ class TranscriptWatcher extends EventEmitter {
     if (stat.size === entry.offset) return;
 
     const length = stat.size - entry.offset;
+    entry.lastActivityAt = Date.now();
     const buf = Buffer.alloc(length);
     let fd = null;
     try {

@@ -474,6 +474,7 @@ function createPhysicsPetService(options = {}) {
           return true;
         case 'desk_ready':
           tcpBridge?.setOverlayState({ ready: true });
+          desktopWatcher?.invalidatePassthroughCache?.();
           desktopWatcher?.pushReadyState();
           sendToOverlay('low-gpu-idle', lowGpuIdle);
           return true;
@@ -597,10 +598,11 @@ function createPhysicsPetService(options = {}) {
         onIgnoreMouseChange: (shouldIgnore) => {
           if (!overlayWin || overlayWin.isDestroyed()) return;
           try {
-            overlayWin.setIgnoreMouseEvents(
-              Boolean(shouldIgnore),
-              process.platform === 'win32' ? { forward: true } : undefined,
-            );
+            if (process.platform === 'win32') {
+              overlayWin.setIgnoreMouseEvents(Boolean(shouldIgnore));
+            } else {
+              overlayWin.setIgnoreMouseEvents(Boolean(shouldIgnore), { forward: true });
+            }
           } catch {}
         },
       });
@@ -614,18 +616,17 @@ function createPhysicsPetService(options = {}) {
         width: bounds.width,
         height: bounds.height,
         transparent: true,
+        backgroundColor: '#00000000',
         frame: false,
-        resizable: false,
+        resizable: true,
         movable: false,
         minimizable: false,
         maximizable: false,
         closable: true,
-        focusable: false,
         skipTaskbar: true,
         hasShadow: false,
         alwaysOnTop: true,
         show: false,
-        ...(process.platform === 'linux' ? {} : { type: 'toolbar' }),
       });
       if (overlayWin) {
         overlayWin.once('ready-to-show', () => {
@@ -636,10 +637,16 @@ function createPhysicsPetService(options = {}) {
             else overlayWin.showInactive();
           } catch {}
           try {
-            overlayWin.setIgnoreMouseEvents(true, process.platform === 'win32' ? { forward: true } : undefined);
+            desktopWatcher?.setOverlayWindowHandle(overlayWin.getNativeWindowHandle());
           } catch {}
           try {
-            desktopWatcher?.setOverlayWindowHandle(overlayWin.getNativeWindowHandle());
+            if (desktopWatcher) {
+              desktopWatcher.invalidatePassthroughCache();
+            } else if (process.platform === 'win32') {
+              overlayWin.setIgnoreMouseEvents(true);
+            } else {
+              overlayWin.setIgnoreMouseEvents(true, { forward: true });
+            }
           } catch {}
         });
         overlayWin.webContents.on('did-finish-load', () => {

@@ -93,6 +93,18 @@ function readSingleAnnotation(cid) {
   return null;
 }
 
+const annotationFileCache = new Map();
+const projectFileCache = new Map();
+const titleFileCache = new Map();
+let cachedOrderSig = '';
+let cachedOrderVal = [];
+
+function boundLruSet(map, key, val, max = 300) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, val);
+  while (map.size > max) map.delete(map.keys().next().value);
+}
+
 function readAnnotationsMap() {
   /** @type {Map<string, { title?: string, viewTimeMs?: number }>} */
   const map = new Map();
@@ -106,8 +118,16 @@ function readAnnotationsMap() {
       try {
         const fp = path.join(dir, file);
         const st = fs.statSync(fp);
-        const raw = fs.readFileSync(fp, 'utf8');
-        const parsed = parseAnnotationPbtxt(raw, st.mtimeMs);
+        const sig = `${st.mtimeMs}:${st.size}`;
+        const hit = annotationFileCache.get(fp);
+        let parsed;
+        if (hit && hit.sig === sig) {
+          parsed = hit.parsed;
+        } else {
+          const raw = fs.readFileSync(fp, 'utf8');
+          parsed = parseAnnotationPbtxt(raw, st.mtimeMs);
+          boundLruSet(annotationFileCache, fp, { sig, parsed }, 400);
+        }
         const existing = map.get(cid) || {};
         map.set(cid, {
           title: parsed.title || existing.title,
@@ -124,10 +144,17 @@ function readAnnotationsMap() {
 function readProjectsOrder() {
   try {
     if (fs.existsSync(APP_STORAGE_JSON)) {
+      const st = fs.statSync(APP_STORAGE_JSON);
+      const sig = `${st.mtimeMs}:${st.size}`;
+      if (sig === cachedOrderSig) return cachedOrderVal;
       const data = JSON.parse(fs.readFileSync(APP_STORAGE_JSON, 'utf8'));
       if (typeof data.projectsOrder === 'string') {
         const parsed = JSON.parse(data.projectsOrder);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          cachedOrderSig = sig;
+          cachedOrderVal = parsed;
+          return parsed;
+        }
       }
     }
   } catch { /* ignore */ }
@@ -146,11 +173,20 @@ function readProjectsMap() {
     if (!file.endsWith('.json')) continue;
     const fullPath = path.join(PROJECTS_DIR, file);
     try {
+      const st = fs.statSync(fullPath);
+      const sig = `${st.mtimeMs}:${st.size}`;
+      const hit = projectFileCache.get(fullPath);
+      if (hit && hit.sig === sig) {
+        if (hit.proj) projects.set(hit.proj.id, { ...hit.proj, conversations: [] });
+        continue;
+      }
       const data = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
       const id = data.id;
       const name = data.name;
-      if (!id || !name) continue;
-      if (IGNORED_PROJECT_IDS.has(id) || IGNORED_PROJECT_NAMES.has(name)) continue;
+      if (!id || !name || IGNORED_PROJECT_IDS.has(id) || IGNORED_PROJECT_NAMES.has(name)) {
+        boundLruSet(projectFileCache, fullPath, { sig, proj: null }, 120);
+        continue;
+      }
 
       const resources = data?.projectResources?.resources || [];
       const workspacePaths = [];
@@ -160,8 +196,7 @@ function readProjectsMap() {
         if (decoded) workspacePaths.push(decoded);
       }
 
-      const st = fs.statSync(fullPath);
-      projects.set(id, {
+      const projObj = {
         id,
         name,
         workspacePath: workspacePaths[0] || '',
@@ -169,7 +204,9 @@ function readProjectsMap() {
         isRemote: false,
         updatedAt: Math.floor(st.mtimeMs),
         conversations: [],
-      });
+      };
+      boundLruSet(projectFileCache, fullPath, { sig, proj: projObj }, 120);
+      projects.set(id, { ...projObj, conversations: [] });
     } catch {
       // Ignore invalid project file
     }
@@ -281,7 +318,16 @@ function findTranscriptPath(conversationId) {
 
 function extractFirstUserTitle(transcriptPath) {
   if (!transcriptPath || !fs.existsSync(transcriptPath)) return '';
+  let statSig = '';
+  try {
+    const st = fs.statSync(transcriptPath);
+    statSig = `${st.size === 0 ? 0 : Math.min(st.size, 16384)}:${st.birthtimeMs || st.ctimeMs}`;
+    const hit = titleFileCache.get(transcriptPath);
+    if (hit && hit.title) return hit.title;
+    if (hit && hit.sig === statSig) return hit.title;
+  } catch {}
   let fd = null;
+  let found = '';
   try {
     fd = fs.openSync(transcriptPath, 'r');
     const buf = Buffer.alloc(16384);
@@ -293,7 +339,7 @@ function extractFirstUserTitle(transcriptPath) {
         const obj = JSON.parse(line);
         if (String(obj.type || '').toUpperCase().includes('USER_INPUT')) {
           const cleaned = cleanUserContent(obj.content).replace(/\s+/g, ' ').trim();
-          if (cleaned) return cleaned.slice(0, 36);
+          if (cleaned) { found = cleaned.slice(0, 36); break; }
         }
       } catch { /* ignore partial line */ }
     }
@@ -302,7 +348,8 @@ function extractFirstUserTitle(transcriptPath) {
       try { fs.closeSync(fd); } catch { /* ignore */ }
     }
   }
-  return '';
+  if (statSig) boundLruSet(titleFileCache, transcriptPath, { sig: statSig, title: found }, 300);
+  return found;
 }
 
 /**

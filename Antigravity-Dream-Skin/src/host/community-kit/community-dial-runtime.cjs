@@ -20,6 +20,7 @@ function installCommunityDial(cfg) {
   let dialActiveIdx = -1;
   let open = false;
   let mo = null;
+  let unsubSharedMo = null;
   const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const sigOpt = ac ? { signal: ac.signal } : undefined;
   const capOpt = ac ? { capture: true, signal: ac.signal } : true;
@@ -241,6 +242,14 @@ html.dark .agy-dial-swatch.active { border-color: #ffffff; }
           '<button type="button" class="agy-dial-btn" id="agy-dial-reset">↺ 关闭社区主题</button>' +
           '<button type="button" class="agy-dial-btn" id="agy-dial-er-var" style="display:none">赛博日出 / 夜幕</button>' +
         '</div>' +
+        '<div class="agy-dial-modules" id="agy-dial-modules" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' +
+          '<button type="button" class="agy-dial-btn" data-mod-key="communityThemeFxEnabled">粒子特效</button>' +
+          '<button type="button" class="agy-dial-btn" data-mod-key="communityMuseEnabled">桌宠舞台</button>' +
+          '<button type="button" class="agy-dial-btn" data-mod-key="communityClawdEnabled">像素Clawd</button>' +
+          '<button type="button" class="agy-dial-btn" data-mod-key="communityPulseRingEnabled">额度环</button>' +
+          '<button type="button" class="agy-dial-btn" data-mod-key="communityCodexQuoteEnabled">代码引用</button>' +
+          '<button type="button" class="agy-dial-btn" data-mod-key="communityModelPickerEnabled">模型卡</button>' +
+        '</div>' +
       '</div>';
 
     const rotor = pop.querySelector('#agy-dial-rotor');
@@ -291,6 +300,24 @@ html.dark .agy-dial-swatch.active { border-color: #ffffff; }
     pop.querySelector('#agy-dial-er-var')?.addEventListener('click', () => {
       const nextVar = currentCfg.edgerunnersVariant === 'nighttime' ? 'daybreak' : 'nighttime';
       emitDialChange('edgerunners', nextVar);
+    });
+    pop.querySelectorAll('[data-mod-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-mod-key');
+        if (!key) return;
+        const nextVal = !Boolean(currentCfg[key]);
+        currentCfg[key] = nextVal;
+        btn.style.borderColor = nextVal ? 'var(--gs-accent,#1a73e8)' : '';
+        btn.style.color = nextVal ? 'var(--gs-accent,#1a73e8)' : '';
+        const binding = String(currentCfg.binding || '__agyToolsSend');
+        try {
+          window[binding]?.(JSON.stringify({
+            owner: own,
+            type: 'community-dial-action',
+            patch: { [key]: nextVal },
+          }));
+        } catch {}
+      });
     });
     pop.__snapSilent = (idx) => setDialAngle(-idx * step, false, true);
     document.body?.appendChild(pop);
@@ -343,6 +370,12 @@ html.dark .agy-dial-swatch.active { border-color: #ffffff; }
         varBtn.textContent = currentCfg.edgerunnersVariant === 'nighttime' ? '赛博 · 夜幕模式' : '赛博 · 日出模式';
       }
       pop.querySelectorAll('.agy-dial-swatch').forEach((s, i) => s.classList.toggle('active', i === idx));
+      pop.querySelectorAll('[data-mod-key]').forEach((m) => {
+        const k = m.getAttribute('data-mod-key');
+        const active = Boolean(k && currentCfg[k]);
+        m.style.borderColor = active ? 'var(--gs-accent,#1a73e8)' : '';
+        m.style.color = active ? 'var(--gs-accent,#1a73e8)' : '';
+      });
       if (idx >= 0 && typeof pop.__snapSilent === 'function') pop.__snapSilent(idx);
     }
   }
@@ -386,7 +419,11 @@ html.dark .agy-dial-swatch.active { border-color: #ffffff; }
     closeDial();
   }, capOpt);
 
-  if (typeof MutationObserver !== 'undefined' && document.body) {
+  if (window.__agySharedObserverV1 && typeof window.__agySharedObserverV1.subscribe === 'function') {
+    unsubSharedMo = window.__agySharedObserverV1.subscribe('community-dial', () => {
+      if (currentCfg.enabled && !document.getElementById('agy-inline-theme-btn')) syncUI();
+    });
+  } else if (typeof MutationObserver !== 'undefined' && document.body) {
     mo = new MutationObserver(() => {
       if (currentCfg.enabled && !document.getElementById('agy-inline-theme-btn')) syncUI();
     });
@@ -396,6 +433,10 @@ html.dark .agy-dial-swatch.active { border-color: #ffffff; }
   function destroy() {
     closeDial();
     if (ac) ac.abort();
+    if (unsubSharedMo) {
+      try { unsubSharedMo(); } catch {}
+      unsubSharedMo = null;
+    }
     if (mo) {
       try { mo.disconnect(); } catch {}
       mo = null;

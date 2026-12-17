@@ -35,6 +35,7 @@ const SKIN_SAVE_ALLOWED_KEYS = Object.freeze([
   'communityPulseCapMode', 'communityFileOpenExtEnabled',
   'hakimiThemePreset', 'hakimiTextureEnabled', 'hakimiSpecularEnabled',
   'hakimiVeilEnabled', 'hakimiMonolithEnabled', 'hakimiSnowfallEnabled', 'hakimiRailCatEnabled',
+  'hakimiBgDim', 'hakimiBgBlur', 'hakimiVeilMode',
 ]);
 
 const SKIN_SAVE_ALLOWED_SET = new Set(SKIN_SAVE_ALLOWED_KEYS);

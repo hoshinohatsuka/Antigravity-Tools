@@ -110,6 +110,7 @@ class DreamSkinThemeLoader {
       disableNetwork: true,
     });
     this.wallpaperPackDir = path.join(this.rootDir, "assets/wallpapers/gemini-character-sheet-v1");
+    this.priestessWallpaperDir = path.join(this.rootDir, "assets/wallpapers/priestess-v1");
     this.h5WallpapersDir = options.h5WallpapersDir
       ? path.resolve(options.h5WallpapersDir)
       : path.join(this.rootDir, "assets/wallpapers/h5-wallpapers");
@@ -350,9 +351,52 @@ class DreamSkinThemeLoader {
     return { added, skipped };
   }
 
+  hasBuiltinWallpaperFile(id) {
+    if (id === "builtin") return true;
+    if (id === "builtin:priestess") {
+      try {
+        const p = path.join(this.priestessWallpaperDir, "wallpaper.jpg");
+        const st = fs.statSync(p);
+        return st.isFile() && st.size > 0;
+      } catch {
+        return false;
+      }
+    }
+    if (id === "hakimi-starlight-video" || id === "hakimi-starlight-still") {
+      const f = id === "hakimi-starlight-video" ? "hakimi-starlight-bg.mp4" : "bg.jpg";
+      try {
+        const st = fs.statSync(path.join(this.hakimiWallpapersDir, f));
+        return st.isFile() && st.size > 0;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  listBuiltinWallpapers(defaultExists = true) {
+    const out = [
+      { id: "builtin", label: "内置默认壁纸（星梦设定集）", exists: Boolean(defaultExists), builtin: true, mediaType: "image", mime: "image/png" },
+    ];
+    if (this.hasBuiltinWallpaperFile("builtin:priestess")) {
+      out.push({
+        id: "builtin:priestess",
+        label: "内置壁纸 · 普瑞赛斯（罗德岛观测）",
+        exists: true,
+        builtin: true,
+        mediaType: "image",
+        mime: "image/jpeg",
+      });
+    }
+    return out;
+  }
+
   getWallpaperPool(settings = {}) {
     const pool = [];
-    if (settings.includeBuiltinInRotation !== false) pool.push("builtin");
+    if (settings.includeBuiltinInRotation !== false) {
+      pool.push("builtin");
+      if (this.hasBuiltinWallpaperFile("builtin:priestess")) pool.push("builtin:priestess");
+    }
     if (Array.isArray(settings.customWallpapers)) {
       for (const item of settings.customWallpapers) {
         if (typeof item === "string" && item.trim()) pool.push(item);
@@ -419,6 +463,37 @@ class DreamSkinThemeLoader {
           dataUrl: this._cache.dataUrl,
           fallbackWarning: i > 0 ? "原选定本地媒体不可用，已回退内置默认壁纸" : null,
         };
+      }
+      if (id === "builtin:priestess") {
+        const targetFile = path.join(this.priestessWallpaperDir, "wallpaper.jpg");
+        try {
+          const st = fs.statSync(targetFile);
+          if (st.isFile() && st.size > 0) {
+            let dataUrl = null;
+            if (includeDataUrl && (!options.preferUrl || st.size <= INLINE_IMAGE_THRESHOLD_BYTES)) {
+              const cached = this._dataUrlCache.get(targetFile);
+              if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+                dataUrl = cached.dataUrl;
+              } else {
+                dataUrl = `data:image/jpeg;base64,${fs.readFileSync(targetFile).toString("base64")}`;
+                this._dataUrlCache.set(targetFile, { mtimeMs: st.mtimeMs, size: st.size, dataUrl });
+              }
+            }
+            return {
+              id: "builtin:priestess",
+              name: "普瑞赛斯 · 罗德岛观测",
+              file: targetFile,
+              mime: "image/jpeg",
+              mediaType: "image",
+              isAnimated: false,
+              mtimeMs: st.mtimeMs,
+              size: st.size,
+              dataUrl,
+              fallbackWarning: i > 0 ? "原选定本地媒体不可用，已回退内置普瑞赛斯壁纸" : null,
+            };
+          }
+        } catch {}
+        continue;
       }
       if (id === "hakimi-starlight-video" || id === "hakimi-starlight-still") {
         const isVid = id === "hakimi-starlight-video";
@@ -506,12 +581,12 @@ class DreamSkinThemeLoader {
   }
 
   validPoolCount(settings = {}) {
-    return this.getWallpaperPool(settings).filter((id) => id === "builtin" || this.inspectLocalMedia(id).ok).length;
+    return this.getWallpaperPool(settings).filter((id) => this.hasBuiltinWallpaperFile(id) || this.inspectLocalMedia(id).ok).length;
   }
 
   nextWallpaper(settings = {}, direction = 1, rng = Math.random) {
     const candidates = this.getWallpaperPool(settings).filter(
-      (id) => id === "builtin" || this.inspectLocalMedia(id).ok
+      (id) => this.hasBuiltinWallpaperFile(id) || this.inspectLocalMedia(id).ok
     );
     if (!candidates.length) return "builtin";
     if (candidates.length === 1) return candidates[0];
@@ -703,11 +778,32 @@ class DreamSkinThemeLoader {
         performanceGuardEnabled: Boolean(settings.performanceGuardEnabled),
         widgetSlots,
       },
+      communityThemeId: (() => {
+        const raw = String(settings.communityThemeId || "").trim().toLowerCase();
+        const mapped = raw === "everforest" ? "kanagawa" : raw;
+        return ["off", "google", "nebula", "kanagawa", "bauhaus", "claude", "edgerunners"].includes(mapped) ? mapped : "off";
+      })(),
+      hakimiThemePreset: ["off", "crystal", "velvet", "aurora"].includes(String(settings.hakimiThemePreset || "").trim().toLowerCase())
+        ? String(settings.hakimiThemePreset).trim().toLowerCase()
+        : "off",
       hakimiTheme: {
-        preset: ["off", "crystal", "velvet", "aurora"].includes(settings.hakimiThemePreset) ? settings.hakimiThemePreset : "off",
+        preset: ["off", "crystal", "velvet", "aurora"].includes(String(settings.hakimiThemePreset || "").trim().toLowerCase())
+          ? String(settings.hakimiThemePreset).trim().toLowerCase()
+          : "off",
         textureEnabled: settings.hakimiTextureEnabled !== false,
         specularEnabled: settings.hakimiSpecularEnabled !== false,
         veilEnabled: Boolean(settings.hakimiVeilEnabled),
+        veilMode: ["default", "twinstar", "zerog", "konami", "midnight", "gold", "matrix", "alert", "sunset", "deepsea", "ojou"].includes(
+          String(settings.hakimiVeilMode || "").trim().toLowerCase()
+        )
+          ? String(settings.hakimiVeilMode).trim().toLowerCase()
+          : "default",
+        bgDim: Number.isFinite(Number(settings.hakimiBgDim))
+          ? Math.round(Math.max(0, Math.min(0.85, Number(settings.hakimiBgDim))) * 100) / 100
+          : 0.18,
+        bgBlur: Number.isFinite(Number(settings.hakimiBgBlur))
+          ? Math.round(Math.max(0, Math.min(40, Number(settings.hakimiBgBlur))))
+          : 14,
         monolithEnabled: Boolean(settings.hakimiMonolithEnabled),
         snowfallEnabled: Boolean(settings.hakimiSnowfallEnabled),
         railCatEnabled: Boolean(settings.hakimiRailCatEnabled),

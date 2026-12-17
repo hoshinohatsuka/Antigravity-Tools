@@ -85,6 +85,9 @@ function installCommunityThemes(cfg) {
     if (hasHole) html.setAttribute('data-agy-ck-browser-hole', '1');
     else html.removeAttribute('data-agy-ck-browser-hole');
 
+    const scopeVal = c.communityScope === 'minimal' ? 'minimal' : 'full';
+    html.setAttribute('data-agy-ck-scope', scopeVal);
+
     // Mount ONLY active theme's art layer (never all 6 in DOM at once)
     const sceneTemplate = c.scenesMap && typeof c.scenesMap === 'object' ? c.scenesMap[theme] : '';
     let artLayer = document.getElementById('agy-art-layer');
@@ -121,23 +124,32 @@ function installCommunityThemes(cfg) {
   }
 
   let obs = prev?.obs || null;
+  let unsubSharedMo = prev?.unsubSharedMo || null;
   let rafQueued = false;
-  if (!obs && typeof MutationObserver !== 'undefined' && document.body) {
-    obs = new MutationObserver(() => {
-      if (rafQueued) return;
-      rafQueued = true;
-      requestAnimationFrame(() => {
-        rafQueued = false;
-        const cur = window[stateKey]?.currentConfig;
-        if (cur && cur.themeId && cur.themeId !== 'off') {
-          applyConfig(cur);
-        }
-      });
+  const scheduleThemeSync = () => {
+    if (rafQueued) return;
+    rafQueued = true;
+    requestAnimationFrame(() => {
+      rafQueued = false;
+      const cur = window[stateKey]?.currentConfig;
+      if (cur && cur.themeId && cur.themeId !== 'off') {
+        applyConfig(cur);
+      }
     });
+  };
+  if (!obs && typeof MutationObserver !== 'undefined' && document.body) {
+    obs = new MutationObserver(scheduleThemeSync);
     obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+  if (!unsubSharedMo && window.__agySharedObserverV1 && typeof window.__agySharedObserverV1.subscribe === 'function') {
+    unsubSharedMo = window.__agySharedObserverV1.subscribe('community-themes', scheduleThemeSync);
   }
 
   function destroy() {
+    if (unsubSharedMo) {
+      try { unsubSharedMo(); } catch {}
+      unsubSharedMo = null;
+    }
     if (obs) {
       try { obs.disconnect(); } catch {}
       obs = null;
@@ -151,6 +163,11 @@ function installCommunityThemes(cfg) {
     owner: own,
     currentConfig: cfg,
     obs,
+    unsubSharedMo,
+    status() {
+      const t = handle.currentConfig?.themeId || 'off';
+      return { enabled: Boolean(t && t !== 'off'), theme: t };
+    },
     update(nextCfg) {
       handle.currentConfig = nextCfg;
       return applyConfig(nextCfg);
@@ -187,6 +204,7 @@ function buildCommunityThemesBootstrapScript(options = {}) {
     themeCssHash = '',
     scenesMap = null,
     performanceGuardEnabled = false,
+    communityScope = 'full',
   } = options;
   const own = JSON.stringify(String(owner || ''));
   if (!enabled || !themeId || themeId === 'off') {
@@ -203,6 +221,7 @@ function buildCommunityThemesBootstrapScript(options = {}) {
     themeCssHash,
     scenesMap: scenesMap || {},
     performanceGuardEnabled: Boolean(performanceGuardEnabled),
+    communityScope: communityScope === 'minimal' ? 'minimal' : 'full',
   };
   return `(${installCommunityThemes.toString()})(${JSON.stringify(payload)})`;
 }

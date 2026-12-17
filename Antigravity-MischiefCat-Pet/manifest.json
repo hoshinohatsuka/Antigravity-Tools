@@ -1,6 +1,6 @@
 {
   "name": "antigravity-mischiefcat-pet",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "displayName": "星海捣蛋小橘猫 (Starlight Mischief Tabby)",
   "description": "Clean-room Electron 45 desktop companion conceptually inspired by Desktop Goose mechanics with original Nano Banana artwork, gentle-first default mode, fixed PopupPool, unbiased Fisher-Yates shuffle, and isolated plugin bus.",
   "license": "AGPL-3.0-or-later",
@@ -21,7 +21,15 @@
       "meme_works_on_my_machine.webp",
       "meme_spaghetti_code.webp",
       "meme_compile_99.webp",
-      "meme_stole_semicolon.webp"
+      "meme_stole_semicolon.webp",
+      "meme_hotfix_prod.webp",
+      "meme_scope_creep.webp",
+      "meme_ai_hallucination.webp",
+      "meme_css_center_div.webp",
+      "meme_mind_blown.webp",
+      "meme_paw_keyboard.webp",
+      "meme_lie_flat.webp",
+      "meme_midnight_debug.webp"
     ],
     "spriteSize": 256,
     "memeSize": 512

@@ -347,6 +347,7 @@ html[data-agy-ck-dark="1"] .amp-sub-pill.active { color: #93c5fd; }
     stealthWatchdogTimer: 0,
     captureObs: null,
     composerObs: null,
+    unsubSharedObs: null,
   };
 
   function ensureStyle() {
@@ -1534,15 +1535,18 @@ html[data-agy-ck-dark="1"] .amp-sub-pill.active { color: #93c5fd; }
     if (mpState.open) positionModelPicker();
   }, sigOpt);
 
-  if (typeof MutationObserver !== 'undefined' && document.body) {
-    mpState.composerObs = new MutationObserver(() => {
-      if (!enabled) return;
-      if (mpState.open && isPeriodicConflictActive()) {
-        closeModelPicker(false);
-        return;
-      }
-      enhanceModelTriggerButton();
-    });
+  const handleModelPickerMutation = () => {
+    if (!enabled) return;
+    if (mpState.open && isPeriodicConflictActive()) {
+      closeModelPicker(false);
+      return;
+    }
+    enhanceModelTriggerButton();
+  };
+  if (window.__agySharedObserverV1 && typeof window.__agySharedObserverV1.subscribe === 'function') {
+    mpState.unsubSharedObs = window.__agySharedObserverV1.subscribe('community-model-picker', handleModelPickerMutation);
+  } else if (typeof MutationObserver !== 'undefined' && document.body) {
+    mpState.composerObs = new MutationObserver(handleModelPickerMutation);
     mpState.composerObs.observe(document.body, { childList: true, subtree: true });
   }
 
@@ -1562,6 +1566,10 @@ html[data-agy-ck-dark="1"] .amp-sub-pill.active { color: #93c5fd; }
     enabled = false;
     closeModelPicker(false);
     if (ac) ac.abort();
+    if (mpState.unsubSharedObs) {
+      try { mpState.unsubSharedObs(); } catch {}
+      mpState.unsubSharedObs = null;
+    }
     if (mpState.composerObs) {
       try { mpState.composerObs.disconnect(); } catch {}
       mpState.composerObs = null;

@@ -35,6 +35,7 @@ const { buildCommunityModelPickerBootstrapScript } = require("../host/community-
 const { buildHostHakimiThemeBootstrapScript } = require("../host/hakimi-theme/hakimi-theme-css.cjs");
 const { buildHostHakimiMonolithBootstrapScript } = require("../host/hakimi-theme/hakimi-sidebar-monolith-runtime.cjs");
 const { buildHostHakimiRailCatBootstrapScript } = require("../host/hakimi-theme/hakimi-composer-rail-runtime.cjs");
+const { buildSharedObserverBootstrapSnippet } = require("../host/shared-dom-observer.cjs");
 const { FORK_STRATEGIES, extractForkContext, buildForkSeedV2, createGitWorktreeForFork, buildEnhancedCompactPlan } = require("../../../shared/conversation-tools.cjs");
 const { MAX_FALLBACK_BLOB_BYTES } = require("./theme-loader.cjs");
 
@@ -651,6 +652,8 @@ class HostController {
         this.bindingRegistered = false;
         this.linuxPetsSignature = null;
         this.communityKitState = null;
+        this.hakimiThemeState = null;
+        this.sharedObserverInjected = false;
         this.appliedFileLinksExt = false;
         this.lastVideoEndedSeq = 0;
         this.chunkedMediaKeys.clear();
@@ -659,7 +662,7 @@ class HostController {
       await this.ensureBinding();
 
       const current = await this.client.evaluate(
-        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,fl:window.__starSuiteFileLinks?.owner||null,rs:window.__starSuiteReplyStickers?.owner||null,hasRoot:!!((document.querySelector('#root,#app,#agy-app,main')?.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4||[...(document.body?.children||[])].some(el=>!String(el.id||'').startsWith('agy-dream')&&(el.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4)),companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,lp:!!window.__agyLinuxPetsV1?.status?.()?.installed,epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed,pw:!!window.__agyProWorkbenchV1?.status?.()?.installed,pt:!!window.__agyPeriodicTableV1?.status?.()?.installed,ptOpen:!!window.__agyPeriodicTableV1?.status?.()?.open},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
+        "({ready:document.readyState,...(()=>{const s=window.__agyDreamSkinV2?.status?.()||null;return{themed:!!s?.applied,owner:window.__agyDreamSkinV2?.owner,so:!!window.__agySharedObserverV1,fl:window.__starSuiteFileLinks?.owner||null,rs:window.__starSuiteReplyStickers?.owner||null,hasRoot:!!((document.querySelector('#root,#app,#agy-app,main')?.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4||[...(document.body?.children||[])].some(el=>!String(el.id||'').startsWith('agy-dream')&&(el.getBoundingClientRect?.().height||0)>(window.innerHeight||800)*.4)),companion:window.__agyHiveCompanionV1?window.__agyHiveCompanionV1.status():null,lp:!!window.__agyLinuxPetsV1?.status?.()?.installed,communityKit:!!(window.__agyCommunityThemesV1?.status?.()?.enabled||window.__agyCommunityDialV1||window.__agyCommunityPulseWidgetV1||window.__agyCommunityMuseClawdV1||window.__agyCommunityCodexQuoteV1||window.__agyCommunityModelPickerV1),hakimiTheme:!!(window.__agyHakimiThemeV1||window.__agyHakimiMonolithV1||window.__agyHakimiRailCatV1),epoch3:{mr:!!window.__agyModelReasoningV1,wr:!!window.__agyWidgetRenderersV1,td:!!window.__agyTelemetryDeckV1,ps:!!window.__agyPrivacyShowcaseV1,lc:!!window.__agyLightCrystalV1,st:!!window.__agyStartupRuntimeV1,ho:!!window.__agyHorizonOrbV1?.status?.()?.installed,hm:!!window.__agyHostMemeV1?.status?.()?.installed,pw:!!window.__agyProWorkbenchV1?.status?.()?.installed,pt:!!window.__agyPeriodicTableV1?.status?.()?.installed,ptOpen:!!window.__agyPeriodicTableV1?.status?.()?.open},videoEndedSeq:s?.videoEndedSeq||0,mediaFallbackKey:s?.mediaFallbackKey||null,loadedFontKey:s?.loadedFontKey||null,hostDark:!!s?.dark,composerRect:s?.composerRect||(()=>{const b=document.querySelector('[data-testid=\"agent-input-box\"],.surface-composer');if(!b||!b.getBoundingClientRect)return null;const r=b.getBoundingClientRect();return r.width>0&&r.height>0?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),innerWidth:window.innerWidth||1200,innerHeight:window.innerHeight||800}:null;})()};})()})"
       );
       if (revision !== this.revision || this.stopping) return;
 
@@ -709,6 +712,7 @@ class HostController {
         if (current.themed && current.owner === this.owner) {
           await this.client.evaluate("window.__agyDreamSkinV2?.destroy()");
         }
+        await this.ensureSharedObserver(current);
         if (!(current.themed && current.owner !== this.owner)) {
           await this.syncHostFileLinks(current, settings).catch(() => {});
           await this.syncHostReplyStickers(current, settings).catch(() => {});
@@ -858,6 +862,7 @@ class HostController {
             await this.pushChunkedFont(fi.fontFile, fi.fontKey, fi.fontFaceFamily);
           }
         }
+        await this.ensureSharedObserver(current);
         const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, companionCfg);
         await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, epoch3Cfg);
         await this.syncHostFileLinks(current, settings).catch(() => {});
@@ -881,6 +886,7 @@ class HostController {
           message: result.applied ? "已应用到真实 Antigravity · 可随时关闭" : "宿主布局已变化，等待重新应用",
         });
       } else {
+        await this.ensureSharedObserver(current);
         const compRes = await this.syncHostCompanion(current, settings, wantsCompanion, null);
         await this.syncHostEpoch3Runtimes(current, settings, wantsEpoch3, null);
         await this.syncHostFileLinks(current, settings).catch(() => {});
@@ -911,6 +917,7 @@ class HostController {
       this.linuxPetsSignature = null;
       this.communityKitState = null;
       this.hakimiThemeState = null;
+      this.sharedObserverInjected = false;
       this.appliedFileLinksExt = false;
       this.lastPwCtxSig = null;
       this.lastActivitySig = null;
@@ -1002,13 +1009,24 @@ class HostController {
     const perf = Boolean(settings?.performanceGuardEnabled);
     const themeId = typeof settings?.communityThemeId === "string" ? settings.communityThemeId : "off";
     const variant = settings?.communityEdgerunnersVariant === "nighttime" ? "nighttime" : "daybreak";
+    const scopeMode = settings?.communityScope === "minimal" ? "minimal" : "full";
+    const museMode = settings?.communityMuseMode === "dynamic" ? "dynamic" : "static";
 
     const nextSigs = {
-      themes: themeId !== "off" ? JSON.stringify({ themeId, variant, mediaOrigin, mediaToken, perf }) : "",
+      themes: themeId !== "off" ? JSON.stringify({ themeId, variant, scopeMode, mediaOrigin, mediaToken, perf }) : "",
       fx: (themeId !== "off" && settings?.communityThemeFxEnabled) ? JSON.stringify({ themeId, perf }) : "",
-      dial: settings?.communityDialEnabled ? JSON.stringify({ themeId, variant }) : "",
+      dial: settings?.communityDialEnabled ? JSON.stringify({
+        themeId,
+        variant,
+        fx: Boolean(settings?.communityThemeFxEnabled),
+        muse: Boolean(settings?.communityMuseEnabled),
+        clawd: Boolean(settings?.communityClawdEnabled),
+        pulse: Boolean(settings?.communityPulseRingEnabled || settings?.communityPulseDrawerEnabled),
+        cq: Boolean(settings?.communityCodexQuoteEnabled),
+        mp: Boolean(settings?.communityModelPickerEnabled),
+      }) : "",
       muse: (settings?.communityMuseEnabled || settings?.communityClawdEnabled)
-        ? JSON.stringify({ m: Boolean(settings.communityMuseEnabled), c: Boolean(settings.communityClawdEnabled), themeId, mediaOrigin, mediaToken, perf })
+        ? JSON.stringify({ m: Boolean(settings.communityMuseEnabled), c: Boolean(settings.communityClawdEnabled), museMode, themeId, mediaOrigin, mediaToken, perf })
         : "",
       pulse: (settings?.communityPulseRingEnabled || settings?.communityPulseDrawerEnabled)
         ? JSON.stringify({ r: Boolean(settings.communityPulseRingEnabled), d: Boolean(settings.communityPulseDrawerEnabled), cap: settings?.communityPulseCapMode || "compact", themeId, mediaOrigin, mediaToken })
@@ -1032,6 +1050,7 @@ class HostController {
         themeCssHash: assets?.themeCssHash || "",
         scenesMap: assets?.scenesMap || null,
         performanceGuardEnabled: perf,
+        communityScope: scopeMode,
       }));
     }
     if (nextSigs.fx !== prevSigs.fx) {
@@ -1048,6 +1067,12 @@ class HostController {
         enabled: Boolean(nextSigs.dial),
         themeId,
         edgerunnersVariant: variant,
+        communityThemeFxEnabled: Boolean(settings?.communityThemeFxEnabled),
+        communityMuseEnabled: Boolean(settings?.communityMuseEnabled),
+        communityClawdEnabled: Boolean(settings?.communityClawdEnabled),
+        communityPulseRingEnabled: Boolean(settings?.communityPulseRingEnabled),
+        communityCodexQuoteEnabled: Boolean(settings?.communityCodexQuoteEnabled),
+        communityModelPickerEnabled: Boolean(settings?.communityModelPickerEnabled),
       }));
     }
     if (nextSigs.muse !== prevSigs.muse) {
@@ -1055,6 +1080,7 @@ class HostController {
         owner: this.owner,
         museEnabled: Boolean(settings?.communityMuseEnabled),
         clawdEnabled: Boolean(settings?.communityClawdEnabled),
+        museMode,
         themeId,
         mediaOrigin,
         mediaToken,
@@ -1093,15 +1119,31 @@ class HostController {
     const wantAny = hasActiveHakimiTheme(settings);
     const prev = this.hakimiThemeState || null;
     if (!wantAny && !prev) return;
+    if (wantAny) {
+      await this.ensureSharedObserver?.(_current);
+    }
 
     const mediaOrigin = this.mediaServer?.port ? `http://127.0.0.1:${this.mediaServer.port}` : "";
     const mediaToken = this.mediaServer?.token || "";
     const preset = ["crystal", "velvet", "aurora"].includes(settings?.hakimiThemePreset) ? settings.hakimiThemePreset : "off";
+    const veilMode = typeof settings?.hakimiVeilMode === "string" && settings.hakimiVeilMode.trim() ? settings.hakimiVeilMode.trim().toLowerCase() : "default";
+    const bgDim = Number.isFinite(Number(settings?.hakimiBgDim)) ? Math.round(Math.max(0, Math.min(0.85, Number(settings.hakimiBgDim))) * 100) / 100 : 0.18;
+    const bgBlur = Number.isFinite(Number(settings?.hakimiBgBlur)) ? Math.round(Math.max(0, Math.min(40, Number(settings.hakimiBgBlur)))) : 14;
     const autoYieldBlocked = Boolean(wantsCompanion || settings?.communityMuseEnabled);
 
     const nextSigs = {
       theme: preset !== "off"
-        ? JSON.stringify({ preset, tex: settings?.hakimiTextureEnabled !== false, spec: settings?.hakimiSpecularEnabled !== false, veil: Boolean(settings?.hakimiVeilEnabled), mediaOrigin, mediaToken })
+        ? JSON.stringify({
+            preset,
+            tex: settings?.hakimiTextureEnabled !== false,
+            spec: settings?.hakimiSpecularEnabled !== false,
+            veil: Boolean(settings?.hakimiVeilEnabled),
+            veilMode,
+            bgDim,
+            bgBlur,
+            mediaOrigin,
+            mediaToken,
+          })
         : "",
       monolith: (settings?.hakimiMonolithEnabled || settings?.hakimiSnowfallEnabled)
         ? JSON.stringify({ m: Boolean(settings?.hakimiMonolithEnabled), s: Boolean(settings?.hakimiSnowfallEnabled) })
@@ -1119,6 +1161,9 @@ class HostController {
         textureEnabled: settings?.hakimiTextureEnabled !== false,
         specularEnabled: settings?.hakimiSpecularEnabled !== false,
         veilEnabled: Boolean(settings?.hakimiVeilEnabled),
+        veilMode,
+        bgDim,
+        bgBlur,
         mediaOrigin,
         mediaToken,
       }));
@@ -1558,6 +1603,37 @@ class HostController {
     }
   }
 
+  async ensureSharedObserver(current) {
+    if (!this.client || this.client.closed) return;
+    const needsSharedObserver =
+      current?.so === false || (current?.so === undefined && !this.sharedObserverInjected);
+    if (!needsSharedObserver) return;
+    await this.client.evaluate(buildSharedObserverBootstrapSnippet(this.owner)).catch(() => {});
+    this.sharedObserverInjected = true;
+  }
+
+  async evaluateInHost(expr) {
+    if (!this.client || this.client.closed) {
+      return { ok: false, disconnected: true, error: "宿主未连接 Antigravity" };
+    }
+    const source = String(expr || "").trim();
+    if (!source) return { ok: false, error: "表达式为空" };
+    try {
+      const value = await this.client.evaluate(source);
+      return { ok: true, value };
+    } catch (err) {
+      return { ok: false, error: String(err?.message || err) };
+    }
+  }
+
+  async triggerHakimiThemeFx(fxKind, durMs = 5200) {
+    if (!this.client || this.client.closed) {
+      return { ok: false, disconnected: true };
+    }
+    const expr = `window.__agyHakimiThemeV1?.triggerFx?.(${JSON.stringify(String(fxKind || "default"))}, ${Math.round(Number(durMs) || 5200)}) || { ok: false }`;
+    return this.evaluateInHost(expr);
+  }
+
   syncRotationTimer() {
     const activeMedia =
       typeof this.loader.resolveActive === "function"
@@ -1651,7 +1727,7 @@ class HostController {
       if (this.client && !this.client.closed) {
         const own = JSON.stringify(this.owner);
         await this.client.evaluate(
-          `(["__agyHiveCompanionV1","__agyLinuxPetsV1","__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1","__agyCommunityThemesV1","__agyCommunityFxV1","__agyCommunityDialV1","__agyCommunityMuseClawdV1","__agyCommunityPulseWidgetV1","__agyCommunityCodexQuoteV1","__agyCommunityModelPickerV1","__agyDreamSkinV2","__starSuiteFileLinks","__starSuiteReplyStickers"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own}&&x.destroy)x.destroy();}))`
+          `(["__agyHiveCompanionV1","__agyLinuxPetsV1","__agyModelReasoningV1","__agyWidgetRenderersV1","__agyTelemetryDeckV1","__agyPrivacyShowcaseV1","__agyLightCrystalV1","__agyStartupRuntimeV1","__agyHorizonOrbV1","__agyHostMemeV1","__agyProWorkbenchV1","__agyPeriodicTableV1","__agyCommunityThemesV1","__agyCommunityFxV1","__agyCommunityDialV1","__agyCommunityMuseClawdV1","__agyCommunityPulseWidgetV1","__agyCommunityCodexQuoteV1","__agyCommunityModelPickerV1","__agyHakimiThemeV1","__agyHakimiMonolithV1","__agyHakimiRailCatV1","__agyDreamSkinV2","__starSuiteFileLinks","__starSuiteReplyStickers","__agySharedObserverV1"].forEach((k)=>{const x=window[k];if(x&&x.owner===${own}&&x.destroy)x.destroy();}))`
         );
       }
     } catch {}

@@ -274,7 +274,7 @@ function serveStaticFile(reqPath, res) {
   return false;
 }
 
-function createBridgeServer({ port = DEFAULT_PORT, suiteConfigPath, onShowPanel, onCheckPixels, onGetMouseState, onQuit } = {}) {
+function createBridgeServer({ port = DEFAULT_PORT, rejectOnPortInUse = false, suiteConfigPath, onShowPanel, onCheckPixels, onGetMouseState, onQuit } = {}) {
   let activePort = port;
   const resolvedSuiteConfigPath = suiteConfigPath || path.join(os.homedir(), '.antigravity-star-suite', 'suite.json');
 
@@ -1995,6 +1995,18 @@ function createBridgeServer({ port = DEFAULT_PORT, suiteConfigPath, onShowPanel,
       if (activeConversationId) {
         refreshSessionTelemetry(activeConversationId);
       }
+      // Bound long-lived maps to prevent unbounded RSS growth over extended sessions
+      if (sessions.size > 80) {
+        const sorted = [...sessions.entries()]
+          .filter(([cid]) => cid !== activeConversationId)
+          .sort((a, b) => (a[1].updatedAt || 0) - (b[1].updatedAt || 0));
+        for (const [cid] of sorted.slice(0, sessions.size - 80)) {
+          sessions.delete(cid);
+          watcher.detach(cid);
+        }
+      }
+      while (knownChildIds.size > 500) knownChildIds.delete(knownChildIds.values().next().value);
+      while (childParentMap.size > 500) childParentMap.delete(childParentMap.keys().next().value);
       broadcast('state:sync', snapshotState());
     } catch {
       // Ignore transient DB/FS read error
@@ -2060,7 +2072,7 @@ function createBridgeServer({ port = DEFAULT_PORT, suiteConfigPath, onShowPanel,
   function start() {
     return new Promise((resolve, reject) => {
       server.once('error', (err) => {
-        if (err.code === 'EADDRINUSE') {
+        if (err.code === 'EADDRINUSE' && !rejectOnPortInUse) {
           console.warn(`[BridgeServer] Port ${port} already in use; attaching to existing bridge.`);
           resolve({ port, reused: true });
         } else {

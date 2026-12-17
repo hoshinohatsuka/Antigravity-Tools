@@ -303,7 +303,14 @@ ${eggsSnippet}
       url = dataUrlToBlobUrl(dataUrl, mime) || String(dataUrl);
       if (cdpBlobCache.size >= 40) {
         const firstKey = cdpBlobCache.keys().next().value;
-        if (firstKey !== undefined) cdpBlobCache.delete(firstKey);
+        if (firstKey !== undefined) {
+          const oldUrl = cdpBlobCache.get(firstKey);
+          cdpBlobCache.delete(firstKey);
+          if (typeof oldUrl === 'string' && oldUrl.startsWith('blob:')) {
+            blobUrlsToRevoke.delete(oldUrl);
+            try { URL.revokeObjectURL(oldUrl); } catch {}
+          }
+        }
       }
       cdpBlobCache.set(entry.cacheKey, url);
     }
@@ -820,8 +827,9 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       '.composer-box',
     ];
     for (const sel of selectors) {
-      const el = document.querySelector(sel);
-      if (isElementVisible(el)) return el;
+      for (const el of document.querySelectorAll(sel)) {
+        if (isElementVisible(el)) return el;
+      }
     }
     const fallbacks = [
       '[contenteditable="true"][role="textbox"]',
@@ -1017,24 +1025,63 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     dockCtxMenuOpen = true;
   }
 
+  function setDockDragShield(on) {
+    const prev = document.getElementById('agy-hive-drag-shield');
+    if (!on) {
+      prev?.remove();
+      return;
+    }
+    if (!prev) {
+      const sh = document.createElement('div');
+      sh.id = 'agy-hive-drag-shield';
+      sh.setAttribute('data-agy-hive-own', '1');
+      Object.assign(sh.style, {
+        position: 'fixed',
+        inset: '0',
+        zIndex: '2147483630',
+        background: 'transparent',
+        cursor: 'grabbing',
+        pointerEvents: 'auto',
+      });
+      document.body?.appendChild(sh);
+    }
+  }
+
+  function resolveSafeDockViewport() {
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    let safeRight = vw;
+    try {
+      const holes = document.querySelectorAll('[data-agy-browser-hole-el="1"], [data-testid*="browser-pane-viewport"], webview, iframe');
+      for (const h of holes) {
+        const r = h.getBoundingClientRect?.();
+        if (r && r.width >= 180 && r.height >= 180 && r.right >= vw - 80 && r.left > 160 && r.left < safeRight) {
+          safeRight = Math.max(260, Math.round(r.left - 8));
+        }
+      }
+    } catch {}
+    return { width: safeRight, height: vh };
+  }
+
   function updateActiveDragPosition() {
     if (!dragState || !dragState.dragging) return;
     const dock = document.getElementById(DOCK_ID);
     if (!dock || !dock.isConnected) return;
+    const safeVp = resolveSafeDockViewport();
     const rawLeft = dragState.startDockLeft + (dragState.lastClientX - dragState.startClientX);
     const rawTop = dragState.startDockTop + (dragState.lastClientY - dragState.startClientY);
     const snapped = dockGeo.computeSnappedDockPosition({
       rawLeft,
       rawTop,
       dockSize: { width: dragState.dockW, height: dragState.dockH },
-      viewport: { width: window.innerWidth || 1280, height: window.innerHeight || 800 },
+      viewport: safeVp,
       composerRect: dragState.composerRect,
       altKey: Boolean(dragState.altKey),
     });
     const nextIsRight = dockGeo.shouldDockFlipRight({
       left: snapped.left,
       dockWidth: dragState.dockW,
-      viewportWidth: window.innerWidth || 1280,
+      viewportWidth: safeVp.width,
       composerRect: dragState.composerRect,
       currentIsRight: dragState.currentIsRight,
     });
@@ -1053,6 +1100,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       cancelAnimationFrame(dragMoveRaf);
       dragMoveRaf = 0;
     }
+    setDockDragShield(false);
     const st = dragState;
     dragState = null;
     hideSnapOverlay();
@@ -1130,6 +1178,8 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       if (stopped || e.button !== 0 || cfg.dockLocked) return;
       if (e.target?.closest?.('button, a')) return;
       closeDockContextMenu();
+      try { dock.setPointerCapture?.(e.pointerId); } catch {}
+      setDockDragShield(true);
       const dr = dock.getBoundingClientRect();
       const anchor = findComposerAnchor();
       const cr = anchor ? anchor.getBoundingClientRect() : null;
@@ -1207,8 +1257,9 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     const dr = dock.getBoundingClientRect();
     const dw = Math.max(76, Math.ceil(dr.width || dock.offsetWidth || (renderer === 'mini-cat' ? 76 : 210)));
     const dh = Math.max(60, Math.ceil(dr.height || dock.offsetHeight || 74));
-    const vw = window.innerWidth || 1280;
-    const vh = window.innerHeight || 800;
+    const safeVp = resolveSafeDockViewport();
+    const vw = safeVp.width;
+    const vh = safeVp.height;
     const compRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
 
     const decoded = dockGeo.decodeDockPosition({
@@ -1693,6 +1744,10 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
 
     window.addEventListener('pointercancel', (e) => {
       if (dragState && e.pointerId === dragState.pointerId) finishOrCancelDrag(false);
+    }, opts);
+
+    window.addEventListener('blur', () => {
+      if (dragState) finishOrCancelDrag(Boolean(dragState.dragging));
     }, opts);
 
     window.addEventListener('keydown', (e) => {

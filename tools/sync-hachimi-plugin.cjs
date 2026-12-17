@@ -16,8 +16,26 @@ function syncHachimiPlugin({
   }
   const resolvedTarget = path.resolve(targetDir);
   fs.mkdirSync(path.dirname(resolvedTarget), { recursive: true });
-  fs.rmSync(resolvedTarget, { recursive: true, force: true });
-  fs.cpSync(sourceDir, resolvedTarget, { recursive: true });
+  try {
+    fs.rmSync(resolvedTarget, { recursive: true, force: true });
+  } catch (err) {
+    if (!err || (err.code !== 'EPERM' && err.code !== 'EBUSY')) throw err;
+    try { fs.rmSync(path.join(resolvedTarget, 'sidecars'), { recursive: true, force: true }); } catch {}
+  }
+  try {
+    fs.cpSync(sourceDir, resolvedTarget, { recursive: true, force: true });
+  } catch (err) {
+    if (!err || (err.code !== 'EPERM' && err.code !== 'EBUSY')) throw err;
+    for (const sub of ['plugin.json', 'hooks.json', 'mcp_config.json', 'scripts', 'skills', path.join('app', 'electron')]) {
+      const s = path.join(sourceDir, sub);
+      const d = path.join(resolvedTarget, sub);
+      if (fs.existsSync(s)) {
+        fs.mkdirSync(path.dirname(d), { recursive: true });
+        fs.cpSync(s, d, { recursive: true, force: true });
+      }
+    }
+  }
+  try { fs.rmSync(path.join(resolvedTarget, 'sidecars'), { recursive: true, force: true }); } catch {}
   updateSuiteConfig({ suiteRoot }, configPath);
   return { ok: true, sourceDir, targetDir: resolvedTarget, suiteRoot };
 }
@@ -25,7 +43,8 @@ function syncHachimiPlugin({
 async function main() {
   const argTarget = process.argv.find((a) => a.startsWith('--target='))?.slice(9);
   const targetDir = argTarget || DEFAULT_TARGET;
-  await stopHachimiPet().catch(() => false);
+  const stopped = await stopHachimiPet().catch(() => false);
+  if (stopped) await new Promise((r) => setTimeout(r, 450));
   const res = syncHachimiPlugin({ targetDir });
   console.log(JSON.stringify(res, null, 2));
 }

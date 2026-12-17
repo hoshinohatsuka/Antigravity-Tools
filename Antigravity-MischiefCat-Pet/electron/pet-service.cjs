@@ -28,6 +28,7 @@ const {
   loadCustomAssets,
 } = require('../src/builtin-content.cjs');
 const { createPetStateStore } = require('../src/pet-state.cjs');
+const { spawn } = require('node:child_process');
 const { createPopupPool } = require('./popup-pool.cjs');
 
 const WINDOW_SIZE = 320;
@@ -43,6 +44,7 @@ function createMischiefCatPetService(options = {}) {
   const getElectron = () => options.electronModule || require('electron');
   const dataDir = options.dataDir || path.join(process.cwd(), 'mischief-cat-data');
   const assetsDir = options.assetsDir || path.resolve(__dirname, '../assets');
+  const tugHelperPath = options.tugHelperPath || path.resolve(__dirname, '../native/MischiefCursorTug.exe');
   const preloadPetPath = options.preloadPetPath || path.join(__dirname, 'preload-pet.cjs');
   const preloadPopupPath = options.preloadPopupPath || path.join(__dirname, 'preload-popup.cjs');
   const petHtmlPath = options.petHtmlPath || path.resolve(__dirname, '../renderer/pet.html');
@@ -85,6 +87,56 @@ function createMischiefCatPetService(options = {}) {
   let hotkeyRegistered = false;
   let lastBroadcastPose = '';
   let cachedStateSnapshot = stateStore.getState();
+  let tugProc = null;
+
+  function stopTugHelper() {
+    if (!tugProc) return;
+    try {
+      if (tugProc.stdin && !tugProc.stdin.destroyed) {
+        tugProc.stdin.write('{"cmd":"quit"}\n');
+      }
+    } catch {}
+    try { tugProc.kill(); } catch {}
+    tugProc = null;
+  }
+
+  function ensureTugHelper() {
+    if (process.platform !== 'win32') return null;
+    if (tugProc && !tugProc.killed) return tugProc;
+    if (!fs.existsSync(tugHelperPath)) return null;
+    try {
+      tugProc = spawn(tugHelperPath, ['--parent-pid', String(process.pid)], {
+        stdio: ['pipe', 'ignore', 'ignore'],
+        windowsHide: true,
+      });
+      tugProc.on('exit', () => { tugProc = null; });
+      tugProc.on('error', () => { tugProc = null; });
+      return tugProc;
+    } catch {
+      tugProc = null;
+      return null;
+    }
+  }
+
+  function sendTugPointDip(dipX, dipY) {
+    const proc = ensureTugHelper();
+    if (!proc || !proc.stdin || proc.stdin.destroyed) return false;
+    let px = Math.round(dipX);
+    let py = Math.round(dipY);
+    try {
+      const ptPhys = getScreen()?.dipToScreenPoint?.({ x: px, y: py });
+      if (ptPhys && Number.isFinite(ptPhys.x) && Number.isFinite(ptPhys.y)) {
+        px = Math.round(ptPhys.x);
+        py = Math.round(ptPhys.y);
+      }
+    } catch {}
+    try {
+      proc.stdin.write(`${JSON.stringify({ cmd: 'tug', x: px, y: py })}\n`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   // Live simulation runtime state (DIP logical coordinates in desktop space)
   const sim = {
@@ -105,6 +157,8 @@ function createMischiefCatPetService(options = {}) {
     shakeEnergy: 0,
     edgeDrag: null,
     phantomCursorActive: false,
+    manualChase: false,
+    stealSession: null,
     ball: { x: 480, y: 400, vx: 170, vy: 130 },
     walkPhase: 0,
     lastPawAt: 0,
@@ -400,12 +454,15 @@ function createMischiefCatPetService(options = {}) {
     return { ok: true, slotId: slot.id, kind };
   }
 
-  function startCursorChasePrank() {
+  function startCursorChasePrank(opts = {}) {
     const st = stateStore.getState();
-    if (!st.mischiefEnabled || st.doNotDisturb || st.jailed) {
+    const isManual = Boolean(opts && opts.manual);
+    if ((!isManual && !st.mischiefEnabled) || st.doNotDisturb || st.jailed) {
       return { ok: false, reason: 'blocked_by_mode' };
     }
     sim.mode = 'chase_approach';
+    sim.manualChase = isManual;
+    sim.stealSession = null;
     sim.modeUntil = Date.now() + 5000;
     sim.pose = 'run_pounce';
     sim.phantomCursorActive = false;
@@ -487,13 +544,15 @@ function createMischiefCatPetService(options = {}) {
     return { triggered: true, kind: 'cursor_chase' };
   }
 
-  function stepSimulation() {
+  function stepSimulation(forcedDt = null) {
     const st = stateStore.getState();
     if (!st.enabled) return;
 
     const nowMs = Date.now();
     const perfNow = typeof performance !== 'undefined' && performance.now ? performance.now() : nowMs;
-    const rawDt = lastTickMs > 0 ? (perfNow - lastTickMs) / 1000 : 0.032;
+    const rawDt = Number.isFinite(forcedDt) && forcedDt > 0
+      ? forcedDt
+      : (lastTickMs > 0 ? (perfNow - lastTickMs) / 1000 : 0.032);
     lastTickMs = perfNow;
     const dt = clampDt(rawDt, 0.05);
     const curWa = resolveNearestWorkArea({ x: sim.x + WINDOW_SIZE / 2, y: sim.y + WINDOW_SIZE / 2 });
@@ -549,7 +608,10 @@ function createMischiefCatPetService(options = {}) {
         pushStateSnapshot();
       }
     } else if (sim.mode === 'chase_approach' || sim.mode === 'chase_steal') {
-      if (!st.mischiefEnabled || st.doNotDisturb) {
+      if ((!sim.manualChase && !st.mischiefEnabled) || st.doNotDisturb) {
+        stopTugHelper();
+        sim.manualChase = false;
+        sim.stealSession = null;
         sim.phantomCursorActive = false;
         sim.mode = 'idle';
         sim.pose = 'idle_sit';
@@ -557,45 +619,121 @@ function createMischiefCatPetService(options = {}) {
         let cur = null;
         try { cur = getScreen()?.getCursorScreenPoint?.(); } catch {}
         if (!cur || nowMs >= sim.modeUntil) {
+          sim.manualChase = false;
           sim.mode = 'idle';
           sim.pose = 'idle_sit';
         } else {
-          const tx = cur.x - WINDOW_SIZE * 0.5;
-          const ty = cur.y - WINDOW_SIZE * 0.55;
-          const dVec = vec2.sub({ x: tx, y: ty }, { x: sim.x, y: sim.y });
+          const approachWa = resolveNearestWorkArea(cur);
+          sim.chaseWorkArea = approachWa;
+          const clampedTarget = clampPointToWorkArea(
+            cur.x - WINDOW_SIZE * 0.5,
+            cur.y - WINDOW_SIZE * 0.58,
+            WINDOW_SIZE,
+            WINDOW_SIZE,
+            approachWa,
+            4
+          );
+          const dVec = vec2.sub(clampedTarget, { x: sim.x, y: sim.y });
           const dist = vec2.mag(dVec);
-          if (dist < 28) {
+          if (dist < 52) {
             sim.mode = 'chase_steal';
-            sim.modeUntil = nowMs + 3200;
+            sim.modeUntil = nowMs + 2500;
+            sim.pose = 'drag_carry';
             sim.phantomCursorActive = true;
-            const farLeft = cur.x > curWa.x + curWa.width * 0.5;
-            sim.targetX = farLeft ? curWa.x + 28 : curWa.x + curWa.width - WINDOW_SIZE - 28;
-            sim.targetY = cur.y > curWa.y + curWa.height * 0.5 ? curWa.y + 32 : curWa.y + curWa.height - WINDOW_SIZE - 32;
+            sim.stealSession = {
+              startedAt: nowMs,
+              releasedEarly: false,
+              lastPulledDip: null,
+            };
+            const farLeft = cur.x > approachWa.x + approachWa.width * 0.5;
+            const stealRawX = farLeft ? approachWa.x + 24 : approachWa.x + approachWa.width - WINDOW_SIZE - 24;
+            const stealRawY = cur.y > approachWa.y + approachWa.height * 0.5
+              ? approachWa.y + 32
+              : approachWa.y + approachWa.height - WINDOW_SIZE - 32;
+            const clampedSteal = clampPointToWorkArea(stealRawX, stealRawY, WINDOW_SIZE, WINDOW_SIZE, approachWa, 8);
+            sim.targetX = clampedSteal.x;
+            sim.targetY = clampedSteal.y;
             stateStore.incrementStat('cursorPranks', 1);
             emitSfx('mischief');
-            sayBubble('桀桀桀~ 本喵把你的光标叼跑啦！（真鼠标依然能用喵）', 3200);
+            const realModeActive = process.platform === 'win32' && st.mischiefEnabled && st.realCursorSteal;
+            sayBubble(
+              realModeActive
+                ? '桀桀桀~ 真·叼住你的鼠标啦（2.5 秒自动松口或甩开即脱困！）🐾'
+                : '桀桀桀~ 本喵把你的光标叼跑啦！（真鼠标依然能用喵）',
+              2800
+            );
+            pushStateSnapshot();
           } else {
             const dir = vec2.normalize(dVec);
-            const speed = 460;
-            sim.x += dir.x * speed * dt;
-            sim.y += dir.y * speed * dt;
+            const speed = 680;
+            const nx = sim.x + dir.x * speed * dt;
+            const ny = sim.y + dir.y * speed * dt;
+            const nextPos = clampPointToWorkArea(nx, ny, WINDOW_SIZE, WINDOW_SIZE, approachWa, 0);
+            sim.x = nextPos.x;
+            sim.y = nextPos.y;
             if (Math.abs(dir.x) > 0.05) sim.facingRight = dir.x >= 0;
             sim.pose = 'run_pounce';
           }
         }
       } else {
-        // 'chase_steal' sprinting away holding phantom cursor
+        // 'chase_steal' sprinting away holding cursor (<= 2.5s hard cap)
         const dVec = vec2.sub({ x: sim.targetX, y: sim.targetY }, { x: sim.x, y: sim.y });
         const dist = vec2.mag(dVec);
         if (dist > 14) {
           const dir = vec2.normalize(dVec);
-          sim.x += dir.x * 380 * dt;
-          sim.y += dir.y * 380 * dt;
+          const nx = sim.x + dir.x * 460 * dt;
+          const ny = sim.y + dir.y * 460 * dt;
+          const nextPos = clampPointToWorkArea(nx, ny, WINDOW_SIZE, WINDOW_SIZE, curWa, 4);
+          sim.x = nextPos.x;
+          sim.y = nextPos.y;
           if (Math.abs(dir.x) > 0.05) sim.facingRight = dir.x >= 0;
         }
-        sim.pose = 'run_pounce';
+        sim.pose = 'drag_carry';
+
+        const ss = sim.stealSession;
+        if (
+          process.platform === 'win32' &&
+          st.mischiefEnabled &&
+          st.realCursorSteal &&
+          ss &&
+          !ss.releasedEarly &&
+          nowMs - ss.startedAt <= 2500
+        ) {
+          let cur = null;
+          try { cur = getScreen()?.getCursorScreenPoint?.(); } catch {}
+          if (cur) {
+            if (
+              ss.lastPulledDip &&
+              Math.hypot(cur.x - ss.lastPulledDip.x, cur.y - ss.lastPulledDip.y) > 42
+            ) {
+              ss.releasedEarly = true;
+              stopTugHelper();
+              sayBubble('哎呀！力气好大，被两脚兽甩开啦~ 🐾', 2000);
+            } else {
+              const mouthX = sim.x + (sim.facingRight ? WINDOW_SIZE * 0.62 : WINDOW_SIZE * 0.38);
+              const mouthY = sim.y + WINDOW_SIZE * 0.64;
+              const dx = mouthX - cur.x;
+              const dy = mouthY - cur.y;
+              const mag = Math.hypot(dx, dy);
+              if (mag > 4) {
+                const pullDist = Math.min(mag * 0.32, 34);
+                const nextDip = {
+                  x: Math.round(cur.x + (dx / mag) * pullDist),
+                  y: Math.round(cur.y + (dy / mag) * pullDist),
+                };
+                if (sendTugPointDip(nextDip.x, nextDip.y)) {
+                  ss.lastPulledDip = nextDip;
+                }
+              }
+            }
+          }
+        }
+
         if (nowMs >= sim.modeUntil) {
+          stopTugHelper();
           sim.phantomCursorActive = false;
+          sim.manualChase = false;
+          sim.stealSession = null;
           sim.mode = 'idle';
           sim.modeUntil = nowMs + 2600;
           sim.pose = 'idle_sit';
@@ -729,7 +867,10 @@ function createMischiefCatPetService(options = {}) {
     }
 
     if (sim.mode !== 'drag_popup') {
-      const clamped = clampPointToWorkArea(sim.x, sim.y, WINDOW_SIZE, WINDOW_SIZE, curWa, 4);
+      const clampWa = (sim.mode === 'chase_approach' || sim.mode === 'chase_steal') && sim.chaseWorkArea
+        ? sim.chaseWorkArea
+        : resolveNearestWorkArea({ x: sim.x + WINDOW_SIZE / 2, y: sim.y + WINDOW_SIZE / 2 });
+      const clamped = clampPointToWorkArea(sim.x, sim.y, WINDOW_SIZE, WINDOW_SIZE, clampWa, 4);
       sim.x = clamped.x;
       sim.y = clamped.y;
       if (petWin && !petWin.isDestroyed()) {
@@ -944,6 +1085,7 @@ function createMischiefCatPetService(options = {}) {
         { type: 'separator' },
         { label: '📝 立刻拽出一条橘猫便签', click: () => { void dragPopup({ kind: 'note' }); } },
         { label: '🖼️ 立刻拽出一张橘猫梗图', click: () => { void dragPopup({ kind: 'meme' }); } },
+        { label: '🖱️ 立刻追逐并叼走光标', click: () => { startCursorChasePrank({ manual: true }); } },
         { label: '🧹 一键清空全部弹窗 (Alt+Shift+E)', click: () => { clearPopups(); } },
         { label: '🐟 投喂星光小鱼干', click: () => { feedCrumbs(); } },
         {
@@ -1005,6 +1147,7 @@ function createMischiefCatPetService(options = {}) {
     } else {
       clearTimeout(tickTimer);
       tickTimer = null;
+      stopTugHelper();
       unregisterBanishHotkey();
       popupPool.clearAll();
       if (petWin && !petWin.isDestroyed()) {
@@ -1020,7 +1163,13 @@ function createMischiefCatPetService(options = {}) {
     if (next.maxPopups !== prev.maxPopups) {
       popupPool.setMaxPopups(next.maxPopups);
     }
+    if (!next.realCursorSteal) {
+      stopTugHelper();
+    }
     if (!next.mischiefEnabled && (sim.mode.startsWith('chase') || sim.mode === 'drag_popup')) {
+      stopTugHelper();
+      sim.manualChase = false;
+      sim.stealSession = null;
       sim.phantomCursorActive = false;
       sim.edgeDrag = null;
       sim.mode = 'idle';
@@ -1037,6 +1186,9 @@ function createMischiefCatPetService(options = {}) {
     const jailed = nextVal === undefined ? !cur.jailed : Boolean(nextVal);
     stateStore.updateState({ jailed });
     if (jailed) {
+      stopTugHelper();
+      sim.manualChase = false;
+      sim.stealSession = null;
       sim.phantomCursorActive = false;
       sim.edgeDrag = null;
       sim.mode = 'idle';
@@ -1052,7 +1204,10 @@ function createMischiefCatPetService(options = {}) {
   }
 
   async function banish(reason = 'user', opts = {}) {
+    stopTugHelper();
     popupPool.clearAll();
+    sim.manualChase = false;
+    sim.stealSession = null;
     sim.phantomCursorActive = false;
     sim.edgeDrag = null;
     sim.mode = 'idle';
@@ -1084,6 +1239,7 @@ function createMischiefCatPetService(options = {}) {
     tickTimer = null;
     clearTimeout(banishTimer);
     banishTimer = null;
+    stopTugHelper();
     unregisterBanishHotkey();
     detachDisplayWatchers();
     popupPool.disposeAll();

@@ -17,6 +17,7 @@ const HIVE_CHARACTER_SKIN_IDS = ["default", "crown", "pajama", "ultimate", "cust
 const HIVE_CRYSTAL_MODE_IDS = ["off", "liquid", "prism", "depth"];
 const HIVE_STARTUP_STYLE_IDS = ["starlight-sketch", "quick-flash", "custom-video", "hakimi-live-coding"];
 const HAKIMI_THEME_PRESET_IDS = ["off", "crystal", "velvet", "aurora"];
+const HAKIMI_VEIL_MODES = ["default", "twinstar", "zerog", "konami", "midnight", "gold", "matrix", "alert", "sunset", "deepsea", "ojou"];
 const COMMUNITY_THEME_IDS = ["off", "google", "nebula", "kanagawa", "bauhaus", "claude", "edgerunners"];
 const COMMUNITY_EDGERUNNERS_VARIANTS = ["daybreak", "nighttime"];
 const COMMUNITY_PULSE_CAP_MODES = ["compact", "physical"];
@@ -772,6 +773,9 @@ const DEFAULT_SETTINGS = {
   hakimiTextureEnabled: true,
   hakimiSpecularEnabled: true,
   hakimiVeilEnabled: false,
+  hakimiVeilMode: "default",
+  hakimiBgDim: 0.18,
+  hakimiBgBlur: 14,
   hakimiMonolithEnabled: false,
   hakimiSnowfallEnabled: false,
   hakimiRailCatEnabled: false,
@@ -850,6 +854,13 @@ function sanitizeCssThemeIds(list) {
   return out;
 }
 
+const BUILTIN_WALLPAPER_IDS = Object.freeze([
+  "builtin",
+  "builtin:priestess",
+  "hakimi-starlight-video",
+  "hakimi-starlight-still",
+]);
+
 class DreamSkinSettings {
   constructor(file = path.join(os.homedir(), ".antigravity-dream-skin/settings.json")) {
     this.filePath = file;
@@ -861,7 +872,9 @@ class DreamSkinSettings {
     const rawActive = typeof v.activeWallpaper === "string" ? v.activeWallpaper.trim() : "";
     let activeWallpaper = "builtin";
     if (rawActive && rawActive !== "builtin") {
-      if (/^h5:[a-z0-9-]+$/i.test(rawActive)) {
+      if (BUILTIN_WALLPAPER_IDS.includes(rawActive)) {
+        activeWallpaper = rawActive;
+      } else if (/^h5:[a-z0-9-]+$/i.test(rawActive)) {
         activeWallpaper = `h5:${rawActive.slice(3).toLowerCase()}`;
       } else {
         const norm = path.resolve(rawActive);
@@ -1036,6 +1049,12 @@ class DreamSkinSettings {
       hakimiTextureEnabled: bool(v.hakimiTextureEnabled, true),
       hakimiSpecularEnabled: bool(v.hakimiSpecularEnabled, true),
       hakimiVeilEnabled: bool(v.hakimiVeilEnabled, false),
+      hakimiVeilMode: (() => {
+        const raw = typeof v.hakimiVeilMode === "string" ? v.hakimiVeilMode.trim().toLowerCase() : "";
+        return HAKIMI_VEIL_MODES.includes(raw) ? raw : "default";
+      })(),
+      hakimiBgDim: Math.round(finite(v.hakimiBgDim, 0.18, 0, 0.85) * 100) / 100,
+      hakimiBgBlur: Math.round(finite(v.hakimiBgBlur, 14, 0, 40)),
       hakimiMonolithEnabled: bool(v.hakimiMonolithEnabled, false),
       hakimiSnowfallEnabled: bool(v.hakimiSnowfallEnabled, false),
       hakimiRailCatEnabled: bool(v.hakimiRailCatEnabled, false),
@@ -1100,8 +1119,10 @@ module.exports = {
   HIVE_CRYSTAL_MODE_IDS,
   HIVE_STARTUP_STYLE_IDS,
   HAKIMI_THEME_PRESET_IDS,
+  HAKIMI_VEIL_MODES,
   COMMUNITY_THEME_IDS,
   COMMUNITY_EDGERUNNERS_VARIANTS,
   COMMUNITY_PULSE_CAP_MODES,
+  BUILTIN_WALLPAPER_IDS,
   sanitizeHex,
 };

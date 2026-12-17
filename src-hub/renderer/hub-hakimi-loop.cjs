@@ -103,6 +103,11 @@
       spellInp: null,
       glassBtns: new Map(),
       glassSkinToggles: new Map(),
+      bgDimInp: null,
+      bgDimVal: null,
+      bgBlurInp: null,
+      bgBlurVal: null,
+      veilSelect: null,
       quotaPlanInp: null,
       quotaUrlInp: null,
       quotaKeyInp: null,
@@ -295,7 +300,78 @@
         tWrap.appendChild(t.lbl);
       }
 
-      card.append(head, hint, btnRow, tWrap);
+      const tuneBox = createEl('div');
+      tuneBox.style.display = 'flex';
+      tuneBox.style.flexDirection = 'column';
+      tuneBox.style.gap = '6px';
+      tuneBox.style.marginTop = '8px';
+
+      const dimRow = createEl('label', 'field-row');
+      dimRow.appendChild(createEl('span', '', '玻璃暗场遮罩 (Bg Dim)'));
+      refs.bgDimInp = createEl('input');
+      refs.bgDimInp.type = 'range';
+      refs.bgDimInp.min = '0';
+      refs.bgDimInp.max = '85';
+      refs.bgDimInp.step = '1';
+      refs.bgDimInp.value = '18';
+      refs.bgDimVal = createEl('span', 'badge', '18%');
+      refs.bgDimInp.oninput = () => {
+        const pct = Number(refs.bgDimInp.value || 0);
+        if (refs.bgDimVal) refs.bgDimVal.textContent = `${pct}%`;
+      };
+      refs.bgDimInp.onchange = () => {
+        const pct = Math.max(0, Math.min(85, Number(refs.bgDimInp.value || 0)));
+        void runSkinPatch({ hakimiBgDim: Math.round(pct) / 100 });
+      };
+      dimRow.append(refs.bgDimInp, refs.bgDimVal);
+
+      const blurRow = createEl('label', 'field-row');
+      blurRow.appendChild(createEl('span', '', '玻璃高斯模糊 (Bg Blur)'));
+      refs.bgBlurInp = createEl('input');
+      refs.bgBlurInp.type = 'range';
+      refs.bgBlurInp.min = '0';
+      blurRow.appendChild(refs.bgBlurInp);
+      refs.bgBlurInp.max = '40';
+      refs.bgBlurInp.step = '1';
+      refs.bgBlurInp.value = '14';
+      refs.bgBlurVal = createEl('span', 'badge', '14px');
+      refs.bgBlurInp.oninput = () => {
+        const px = Number(refs.bgBlurInp.value || 0);
+        if (refs.bgBlurVal) refs.bgBlurVal.textContent = `${px}px`;
+      };
+      refs.bgBlurInp.onchange = () => {
+        const px = Math.max(0, Math.min(40, Math.round(Number(refs.bgBlurInp.value || 0))));
+        void runSkinPatch({ hakimiBgBlur: px });
+      };
+      blurRow.append(refs.bgBlurVal);
+
+      const veilRow = createEl('label', 'field-row');
+      veilRow.appendChild(createEl('span', '', '共鸣纱幕氛围 (Resonance Veil)'));
+      refs.veilSelect = createEl('select');
+      for (const [vid, vlbl] of [
+        ['default', '原初星轨 (Default)'],
+        ['twinstar', '双子星轨 (TwinStar)'],
+        ['zerog', '反重力幽蓝 (Zero-G)'],
+        ['konami', '超新星极光 (Konami)'],
+        ['midnight', '午夜弦月 (Midnight)'],
+        ['gold', '鎏金星冠 (Gold)'],
+        ['matrix', '翡翠矩阵 (Matrix)'],
+        ['alert', '绯红警戒 (Alert)'],
+        ['sunset', '樱粉晚霞 (Sunset)'],
+        ['deepsea', '深海星渊 (DeepSea)'],
+        ['ojou', '皇室红茶 (Ojou)'],
+      ]) {
+        const opt = createEl('option', '', vlbl);
+        opt.value = vid;
+        refs.veilSelect.appendChild(opt);
+      }
+      refs.veilSelect.onchange = () => {
+        void runSkinPatch({ hakimiVeilMode: refs.veilSelect.value, hakimiVeilEnabled: true });
+      };
+      veilRow.appendChild(refs.veilSelect);
+
+      tuneBox.append(dimRow, blurRow, veilRow);
+      card.append(head, hint, btnRow, tWrap, tuneBox);
     }
 
     function ensureWallpaperCard() {
@@ -468,7 +544,7 @@
       ensureContextCard();
       ensureSystemCard();
 
-      const skin = data?.skin || {};
+      const skin = data?.skin?.settings || data?.skin || {};
       const lp = data?.hakimiLoopPet || {};
       const ps = lp?.petState || {};
       const running = Boolean(lp?.enabled);
@@ -501,6 +577,15 @@
         } else {
           inp.checked = Boolean(skin[key]);
         }
+      }
+      const dimPct = Math.round(Math.max(0, Math.min(85, (Number(skin.hakimiBgDim ?? 0.18) * 100))));
+      if (refs.bgDimInp && document.activeElement !== refs.bgDimInp) refs.bgDimInp.value = String(dimPct);
+      if (refs.bgDimVal) refs.bgDimVal.textContent = `${dimPct}%`;
+      const blurPx = Math.round(Math.max(0, Math.min(40, Number(skin.hakimiBgBlur ?? 14))));
+      if (refs.bgBlurInp && document.activeElement !== refs.bgBlurInp) refs.bgBlurInp.value = String(blurPx);
+      if (refs.bgBlurVal) refs.bgBlurVal.textContent = `${blurPx}px`;
+      if (refs.veilSelect && document.activeElement !== refs.veilSelect) {
+        refs.veilSelect.value = skin.hakimiVeilMode || 'default';
       }
 
       const q = data?.hakimiQuota || null;

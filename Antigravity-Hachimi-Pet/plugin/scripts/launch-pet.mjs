@@ -179,14 +179,44 @@ function buildChildEnv({ needsElectronRunAsNode }) {
 export async function launchPet(options = {}) {
   const port = getPort();
   const foreground = options.foreground ?? process.argv.includes('--foreground');
-
-  if (!fs.existsSync(path.join(APP_DIR, 'electron', 'main.cjs'))) {
-    throw new Error(`Missing app payload at ${APP_DIR}`);
-  }
+  const allowStandalone = Boolean(
+    options.standalone ||
+    process.argv.includes('--standalone') ||
+    process.env.HACHIMI_ALLOW_STANDALONE === '1'
+  );
 
   if (await checkHealth()) {
     console.log(JSON.stringify({ ok: true, alreadyRunning: true, port }));
     return 0;
+  }
+
+  // By default Hachimi Pet is owned & managed inside Antigravity-Tools Hub (single tray / single runtime).
+  // Never spawn a separate standalone WebView2/Electron pet window when Antigravity IDE starts unless explicitly requested.
+  if (!allowStandalone) {
+    const hubExeCandidates = process.platform === 'win32'
+      ? [
+          path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'AntigravityTools', 'AntigravityTools.exe'),
+          path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'AntigravityTools', 'AntigravityTools.exe'),
+        ]
+      : [];
+    const hubExe = hubExeCandidates.find((p) => p && fs.existsSync(p)) || '';
+    if (hubExe && (options.launchHub || process.argv.includes('--launch-hub'))) {
+      const child = spawn(hubExe, ['--background'], {
+        cwd: path.dirname(hubExe),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.unref();
+      console.log(JSON.stringify({ ok: true, managedByHub: true, launchedHub: true, hubExe, port }));
+      return 0;
+    }
+    console.log(JSON.stringify({ ok: true, managedByHub: true, skippedStandalone: true, port }));
+    return 0;
+  }
+
+  if (!fs.existsSync(path.join(APP_DIR, 'electron', 'main.cjs'))) {
+    throw new Error(`Missing app payload at ${APP_DIR}`);
   }
 
   // Prefer lightweight native Windows WebView2 shell (~0.85 MB, zero Electron download) on win32

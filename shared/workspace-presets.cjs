@@ -8,6 +8,8 @@
 const WORKSPACE_PRESET_IDS = Object.freeze([
   'claude-code-desktop',
   'starlight-dream',
+  'community-kit-default',
+  'hakimi-starlight-default',
 ]);
 
 const SNAPSHOT_SKIN_BOOL_KEYS = Object.freeze([
@@ -32,6 +34,20 @@ const SNAPSHOT_SKIN_BOOL_KEYS = Object.freeze([
   'commandPaletteEnabled',
   'gitCheckpointAutoEnabled',
   'periodicTableModelPickerEnabled',
+  'communityThemeFxEnabled',
+  'communityDialEnabled',
+  'communityMuseEnabled',
+  'communityClawdEnabled',
+  'communityCodexQuoteEnabled',
+  'communityModelPickerEnabled',
+  'communityPulseRingEnabled',
+  'communityPulseDrawerEnabled',
+  'hakimiTextureEnabled',
+  'hakimiSpecularEnabled',
+  'hakimiVeilEnabled',
+  'hakimiMonolithEnabled',
+  'hakimiSnowfallEnabled',
+  'hakimiRailCatEnabled',
 ]);
 
 const SNAPSHOT_LABS_BOOL_KEYS = Object.freeze([
@@ -84,6 +100,10 @@ const WORKSPACE_PRESETS = Object.freeze([
       enhancedCompactEnabled: false,
       proStatuslineEnabled: false,
       commandPaletteEnabled: true,
+      communityThemeId: 'off',
+      communityMuseEnabled: false,
+      hakimiThemePreset: 'off',
+      hakimiRailCatEnabled: false,
     },
     labsPatch: {
       composerGlowEnabled: false,
@@ -96,6 +116,9 @@ const WORKSPACE_PRESETS = Object.freeze([
       catPetEnabled: false,
       hachimiPetEnabled: false,
       physicsPetEnabled: false,
+      hakimi3dPetEnabled: false,
+      hakimiLoopPetEnabled: false,
+      mischiefCatPetEnabled: false,
     },
   },
   {
@@ -124,6 +147,8 @@ const WORKSPACE_PRESETS = Object.freeze([
       catppuccinAccentEnabled: false,
       willowColorEnabled: false,
       proStatuslineEnabled: false,
+      communityThemeId: 'off',
+      hakimiThemePreset: 'off',
     },
     labsPatch: {
       composerGlowEnabled: true,
@@ -131,6 +156,112 @@ const WORKSPACE_PRESETS = Object.freeze([
     hubPatch: {
       catPetEnabled: true,
       hachimiPetEnabled: true,
+    },
+  },
+  {
+    id: 'community-kit-default',
+    name: '🌐 社区套件 · Google Prism（社区默认主题）',
+    subtitle: 'Google Prism 主题 · 动态 Pulse 环 · 快捷转盘 · 3D 哈基米伴宠',
+    track: 'pro',
+    autoClean: true,
+    cssThemeId: '',
+    badge: '社区默认',
+    swatches: {
+      light: { bg: '#f8fafc', sidebar: '#eef2f6', accent: '#1a73e8', card: '#ffffff', ink: '#1f2328' },
+      dark: { bg: '#10141c', sidebar: '#0b0f16', accent: '#8ab4f8', card: '#18202c', ink: '#e8eaed' },
+    },
+    highlights: [
+      '启用重建版 Google Prism 社区主题，并自动让位避开 Dream-Skin 冲突覆盖',
+      '同步开启 Pulse 环/抽屉、Codex 引用高亮、模型快选卡与右下角快捷转盘',
+      '默认启用 第 4 桌宠「3D 哈基米」伴宠，退出预设时无损还原原配置',
+    ],
+    skinPatch: {
+      enabled: true,
+      activeWorkspacePreset: 'community-kit-default',
+      activeCssThemes: [],
+      wallpaperEnabled: false,
+      uiColorCustomEnabled: false,
+      communityThemeId: 'google',
+      communityThemeFxEnabled: true,
+      communityDialEnabled: true,
+      communityCodexQuoteEnabled: true,
+      communityModelPickerEnabled: true,
+      communityPulseRingEnabled: true,
+      communityPulseDrawerEnabled: true,
+      communityMuseEnabled: false,
+      hakimiThemePreset: 'off',
+      hakimiRailCatEnabled: false,
+      hakimiMonolithEnabled: false,
+      hakimiVeilEnabled: false,
+    },
+    labsPatch: {
+      composerGlowEnabled: false,
+      shaderEnabled: false,
+      pixelRtsEnabled: false,
+      petParkourEnabled: false,
+      codeGalaxyEnabled: false,
+    },
+    hubPatch: {
+      catPetEnabled: false,
+      hachimiPetEnabled: false,
+      physicsPetEnabled: false,
+      hakimi3dPetEnabled: true,
+      hakimiLoopPetEnabled: false,
+      mischiefCatPetEnabled: false,
+    },
+  },
+  {
+    id: 'hakimi-starlight-default',
+    name: '🌌 哈基米星海 · Crystal（哈基米默认主题）',
+    subtitle: '晶曜蓝粉玻璃 · 1080p 星海视频壁纸 · 滑轨伴宠 & 2D 精灵 59 彩蛋',
+    track: 'dream',
+    autoClean: true,
+    cssThemeId: '',
+    badge: '哈基米默认',
+    swatches: {
+      light: { bg: '#eff4ff', sidebar: '#e4ecfc', accent: '#6d9cff', card: '#f8f5ff', ink: '#17213d' },
+      dark: { bg: '#0b1228', sidebar: '#0f1b40', accent: '#8ab8ff', card: '#1e163a', ink: '#eef3ff' },
+    },
+    highlights: [
+      '启用 Crystal 晶曜蓝粉玻璃材质（7 枚物理铭牌纹理 + 14px 模糊 + 18% 暗场）',
+      '联动转码 1080p 哈基米星海视频壁纸、28 切面开屏碎镜、侧栏水晶碑与共鸣纱幕',
+      '唤醒第 5 桌宠「哈基米 2D 精灵（59 彩蛋）」与输入框滑轨挂件，防重叠自适应',
+    ],
+    skinPatch: {
+      enabled: true,
+      activeWorkspacePreset: 'hakimi-starlight-default',
+      activeCssThemes: [],
+      wallpaperEnabled: true,
+      activeWallpaper: 'hakimi-starlight-video',
+      uiColorCustomEnabled: false,
+      communityThemeId: 'off',
+      communityMuseEnabled: false,
+      hakimiThemePreset: 'crystal',
+      hakimiTextureEnabled: true,
+      hakimiSpecularEnabled: true,
+      hakimiVeilEnabled: true,
+      hakimiVeilMode: 'default',
+      hakimiBgDim: 0.18,
+      hakimiBgBlur: 14,
+      hakimiMonolithEnabled: true,
+      hakimiSnowfallEnabled: false,
+      hakimiRailCatEnabled: true,
+      hiveStartupStyle: 'hakimi-live-coding',
+    },
+    labsPatch: {
+      composerGlowEnabled: false,
+      shaderEnabled: false,
+      pixelRtsEnabled: false,
+      petParkourEnabled: false,
+      codeGalaxyEnabled: false,
+    },
+    hubPatch: {
+      catPetEnabled: false,
+      hachimiPetEnabled: false,
+      physicsPetEnabled: false,
+      hakimi3dPetEnabled: false,
+      hakimiLoopPetEnabled: true,
+      mischiefCatPetEnabled: false,
     },
   },
 ]);
@@ -195,6 +326,30 @@ function sanitizePrePresetSnapshot(raw) {
   skin.catppuccinAccent = typeof rawSkin.catppuccinAccent === 'string' && /^[a-z]+$/.test(rawSkin.catppuccinAccent)
     ? rawSkin.catppuccinAccent
     : 'peach';
+  skin.communityThemeId = ['off', 'google', 'nebula', 'kanagawa', 'bauhaus', 'claude', 'edgerunners'].includes(String(rawSkin.communityThemeId || '').trim().toLowerCase())
+    ? String(rawSkin.communityThemeId).trim().toLowerCase()
+    : 'off';
+  skin.communityEdgerunnersVariant = ['daybreak', 'nighttime'].includes(rawSkin.communityEdgerunnersVariant)
+    ? rawSkin.communityEdgerunnersVariant
+    : 'daybreak';
+  skin.hakimiThemePreset = ['off', 'crystal', 'velvet', 'aurora'].includes(String(rawSkin.hakimiThemePreset || '').trim().toLowerCase())
+    ? String(rawSkin.hakimiThemePreset).trim().toLowerCase()
+    : 'off';
+  skin.hakimiBgDim = Number.isFinite(Number(rawSkin.hakimiBgDim))
+    ? Math.round(Math.max(0, Math.min(0.85, Number(rawSkin.hakimiBgDim))) * 100) / 100
+    : 0.18;
+  skin.hakimiBgBlur = Number.isFinite(Number(rawSkin.hakimiBgBlur))
+    ? Math.round(Math.max(0, Math.min(40, Number(rawSkin.hakimiBgBlur))))
+    : 14;
+  skin.hakimiVeilMode = ['default', 'twinstar', 'zerog', 'konami', 'midnight', 'gold', 'matrix', 'alert', 'sunset', 'deepsea', 'ojou'].includes(String(rawSkin.hakimiVeilMode || '').trim().toLowerCase())
+    ? String(rawSkin.hakimiVeilMode).trim().toLowerCase()
+    : 'default';
+  skin.activeWallpaper = typeof rawSkin.activeWallpaper === 'string' && rawSkin.activeWallpaper.trim()
+    ? rawSkin.activeWallpaper.trim().slice(0, 512)
+    : 'builtin';
+  skin.hiveStartupStyle = ['starlight-sketch', 'quick-flash', 'custom-video', 'hakimi-live-coding'].includes(rawSkin.hiveStartupStyle)
+    ? rawSkin.hiveStartupStyle
+    : 'starlight-sketch';
 
   const labs = {};
   for (const k of SNAPSHOT_LABS_BOOL_KEYS) {
@@ -205,6 +360,9 @@ function sanitizePrePresetSnapshot(raw) {
     catPetEnabled: Boolean(rawHub.catPetEnabled),
     hachimiPetEnabled: Boolean(rawHub.hachimiPetEnabled),
     physicsPetEnabled: Boolean(rawHub.physicsPetEnabled),
+    hakimi3dPetEnabled: Boolean(rawHub.hakimi3dPetEnabled),
+    hakimiLoopPetEnabled: Boolean(rawHub.hakimiLoopPetEnabled),
+    mischiefCatPetEnabled: Boolean(rawHub.mischiefCatPetEnabled),
     hubProfileMode: rawHub.hubProfileMode === 'pro' ? 'pro' : 'dream',
   };
 
@@ -282,6 +440,9 @@ function computePresetApplication(presetId, { currentSkin = {}, currentLabs = {}
         catPetEnabled: existingSnapshot.hub.catPetEnabled,
         hachimiPetEnabled: existingSnapshot.hub.hachimiPetEnabled,
         physicsPetEnabled: existingSnapshot.hub.physicsPetEnabled,
+        hakimi3dPetEnabled: existingSnapshot.hub.hakimi3dPetEnabled,
+        hakimiLoopPetEnabled: existingSnapshot.hub.hakimiLoopPetEnabled,
+        mischiefCatPetEnabled: existingSnapshot.hub.mischiefCatPetEnabled,
         activeWorkspacePreset: 'starlight-dream',
         prePresetSnapshot: null,
         skinEnabled: true,
@@ -336,6 +497,9 @@ function computePresetRestore({ currentSkin = {}, currentLabs = {}, currentHub =
       catPetEnabled: existingSnapshot.hub.catPetEnabled,
       hachimiPetEnabled: existingSnapshot.hub.hachimiPetEnabled,
       physicsPetEnabled: existingSnapshot.hub.physicsPetEnabled,
+      hakimi3dPetEnabled: existingSnapshot.hub.hakimi3dPetEnabled,
+      hakimiLoopPetEnabled: existingSnapshot.hub.hakimiLoopPetEnabled,
+      mischiefCatPetEnabled: existingSnapshot.hub.mischiefCatPetEnabled,
       skinEnabled: Boolean(existingSnapshot.skin.enabled),
       activeWorkspacePreset: '',
       prePresetSnapshot: null,

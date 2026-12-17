@@ -50,13 +50,24 @@ function initCommunityKitAndHakimi3D(ctx = {}) {
     lowGpuIdle: Boolean(hubCfg0?.petsLowGpuIdle),
     getQuotaSummary: () => pulseService.getQuotaHoverSummary(),
     onFocusHost: () => {
-      try { openHub?.('pets'); } catch {}
+      try {
+        const hc = getHostController?.();
+        if (hc?.client && !hc.client.closed) {
+          hc.client.send?.('Page.bringToFront', {}).catch?.(() => {});
+          void hc.evaluateInHost?.('window.focus()');
+          return { ok: true };
+        }
+        openHub?.('pets');
+      } catch {}
+      return { ok: false };
     },
     onHostCommand: (cmdMsg) => {
       try {
         const hc = getHostController?.();
         if (cmdMsg?.command === 'new-chat' && hc?.evaluateInHost) {
-          void hc.evaluateInHost('window.dispatchEvent(new KeyboardEvent("keydown",{key:"i",ctrlKey:true,shiftKey:true,bubbles:true}))');
+          void hc.evaluateInHost(
+            '(() => { if (window.__agyDreamSkinV2?.startNewChatAndSeed) { return window.__agyDreamSkinV2.startNewChatAndSeed(""); } const b = document.querySelector("[data-testid=\\"new-conversation-button\\"], button[aria-label*=\\"New Chat\\"], button[aria-label*=\\"新对话\\"]"); if (b) { b.click(); return true; } window.dispatchEvent(new KeyboardEvent("keydown",{key:"i",ctrlKey:true,shiftKey:true,bubbles:true})); return true; })()'
+          );
         }
       } catch {}
     },
@@ -159,9 +170,6 @@ function initCommunityKitAndHakimi3D(ctx = {}) {
           if (typeof payload?.communityEdgerunnersVariant === 'string') {
             patch.communityEdgerunnersVariant = payload.communityEdgerunnersVariant;
           }
-          if (typeof payload?.communityThemeDark === 'boolean') {
-            patch.communityThemeDark = payload.communityThemeDark;
-          }
           if (skinSettings) {
             const nextSkin = skinSettings.update(patch);
             persistBoundHostProfile?.({ forceSkinData: nextSkin });
@@ -203,6 +211,8 @@ function initCommunityKitAndHakimi3D(ctx = {}) {
       if ('communityClawdEnabled' in p) clean.communityClawdEnabled = Boolean(p.communityClawdEnabled);
       if ('communityPulseRingEnabled' in p) clean.communityPulseRingEnabled = Boolean(p.communityPulseRingEnabled);
       if ('communityPulseDrawerEnabled' in p) clean.communityPulseDrawerEnabled = Boolean(p.communityPulseDrawerEnabled);
+      if ('communityCodexQuoteEnabled' in p) clean.communityCodexQuoteEnabled = Boolean(p.communityCodexQuoteEnabled);
+      if ('communityModelPickerEnabled' in p) clean.communityModelPickerEnabled = Boolean(p.communityModelPickerEnabled);
       if (Object.keys(clean).length > 0 && skinSettings) {
         const nextSkin = skinSettings.update(clean);
         persistBoundHostProfile?.({ forceSkinData: nextSkin });

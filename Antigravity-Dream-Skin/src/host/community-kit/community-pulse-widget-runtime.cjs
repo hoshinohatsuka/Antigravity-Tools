@@ -21,6 +21,7 @@ function installCommunityPulseWidget(cfg) {
   let retryTimer = 0;
   let popHideTimer = 0;
   let mo = null;
+  let unsubSharedMo = null;
   let lastPayload = null;
   const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const sigOpt = ac ? { signal: ac.signal } : undefined;
@@ -152,8 +153,9 @@ html.dark .pulse-drawer-head { border-bottom-color: #1f2630; color: #e8edf4; }
     if (!origin || !token) return '';
     const { surf, dark } = getEffectiveSurfaceKey();
     const conv = getHostConvId();
+    const view = currentCfg.pulseView === 'history' ? 'history' : (currentCfg.capMode === 'physical' ? 'physical' : 'compact');
     const pOrigin = window.location?.origin || '';
-    return `${origin}/api/pulse/ui?token=${encodeURIComponent(token)}&theme=${encodeURIComponent(surf)}&dark=${dark ? '1' : '0'}&hostConv=${encodeURIComponent(conv)}&parentOrigin=${encodeURIComponent(pOrigin)}`;
+    return `${origin}/api/pulse/ui?token=${encodeURIComponent(token)}&theme=${encodeURIComponent(surf)}&dark=${dark ? '1' : '0'}&view=${encodeURIComponent(view)}&hostConv=${encodeURIComponent(conv)}&parentOrigin=${encodeURIComponent(pOrigin)}`;
   }
 
   function ensureDrawer() {
@@ -232,10 +234,11 @@ html.dark .pulse-drawer-head { border-bottom-color: #1f2630; color: #e8edf4; }
     const box = document.getElementById('agy-codex-ctx-content');
     if (!box) return;
     const ctx = payload?.context;
-    const cap = Number(ctx?.capTokens || 512000);
-    const cur = Number(ctx?.contextLength || 0);
+    const metrics = payload?.metrics;
+    const cap = Number(payload?.contextLimit ?? ctx?.capTokens ?? 512000);
+    const cur = Number(metrics?.latestContextTokens ?? ctx?.contextLength ?? 0);
     const pct = cap > 0 ? Math.min(100, Math.round((cur / cap) * 100)) : 0;
-    const q5h = payload?.quota?.windows?.h5?.remainingPct;
+    const q5h = payload?.quota?.activePool?.window5h?.remainingPct ?? payload?.quota?.windows?.h5?.remainingPct;
     const qText = Number.isFinite(Number(q5h)) ? `${Math.round(Number(q5h))}%` : '--';
     box.innerHTML =
       '<div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:6px">' +
@@ -251,9 +254,11 @@ html.dark .pulse-drawer-head { border-bottom-color: #1f2630; color: #e8edf4; }
     const btn = document.getElementById('agy-codex-ctx-btn');
     if (!btn) return;
     const ctx = payload?.context;
-    const cap = Number(ctx?.capTokens || 512000);
-    const cur = Number(ctx?.contextLength || 0);
-    const pct = ctx && cap > 0 ? Math.max(0, Math.min(100, Math.round((cur / cap) * 100))) : null;
+    const metrics = payload?.metrics;
+    const hasData = Boolean(payload && (metrics || ctx));
+    const cap = Number(payload?.contextLimit ?? ctx?.capTokens ?? 512000);
+    const cur = Number(metrics?.latestContextTokens ?? ctx?.contextLength ?? 0);
+    const pct = hasData && cap > 0 ? Math.max(0, Math.min(100, Math.round((cur / cap) * 100))) : null;
     const fg = btn.querySelector('.codex-ring-fg');
     const lbl = btn.querySelector('.codex-ctx-pct');
     if (pct !== null) {
@@ -361,7 +366,7 @@ html.dark .pulse-drawer-head { border-bottom-color: #1f2630; color: #e8edf4; }
   window.addEventListener('message', (event) => {
     const origin = String(currentCfg.mediaOrigin || '');
     if (!origin || event.origin !== origin) return;
-    if (event.data?.type === 'gemini-pulse:close') closeViews();
+    if (event.data === 'gemini-pulse:close' || event.data?.type === 'gemini-pulse:close') closeViews();
   }, sigOpt);
 
   document.addEventListener('keydown', (e) => {
@@ -371,7 +376,11 @@ html.dark .pulse-drawer-head { border-bottom-color: #1f2630; color: #e8edf4; }
     }
   }, capOpt);
 
-  if (typeof MutationObserver !== 'undefined' && document.body) {
+  if (window.__agySharedObserverV1 && typeof window.__agySharedObserverV1.subscribe === 'function') {
+    unsubSharedMo = window.__agySharedObserverV1.subscribe('community-pulse-widget', () => {
+      if (currentCfg.ringEnabled) mountRingButton();
+    });
+  } else if (typeof MutationObserver !== 'undefined' && document.body) {
     mo = new MutationObserver(() => {
       if (currentCfg.ringEnabled) mountRingButton();
     });
@@ -383,6 +392,7 @@ html.dark .pulse-drawer-head { border-bottom-color: #1f2630; color: #e8edf4; }
     if (retryTimer) { window.clearTimeout(retryTimer); retryTimer = 0; }
     if (popHideTimer) { window.clearTimeout(popHideTimer); popHideTimer = 0; }
     if (es) { try { es.close(); } catch {} es = null; }
+    if (unsubSharedMo) { try { unsubSharedMo(); } catch {} unsubSharedMo = null; }
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
     closeViews();
     document.getElementById('agy-codex-ctx-btn')?.remove();

@@ -231,7 +231,7 @@ async function installTheme(config){
  let rimPtrX=-9999,rimPtrY=-9999,rimRafId=0,lastRimFlushAt=0,activeRimTarget=null,rimMoveHandler=null,rimLeaveHandler=null;
  let nightLampTimer=null;
  const savedPillNodes=new Map();
- let dragComposerEl=null,dragToolbarEl=null,composerDragState=null,composerDragRaf=0,composerDragPill=null,composerDragSnapTimer=null,composerSlotEl=null,composerUnderflowEl=null,composerResizeObs=null;
+ let dragComposerEl=null,dragToolbarEl=null,composerDragState=null,composerDragRaf=0,composerDragPill=null,dragShieldEl=null,composerDragSnapTimer=null,composerSlotEl=null,composerUnderflowEl=null,composerResizeObs=null;
  let composerDownHandler=null,composerDblHandler=null,composerResizeHandler=null,composerOffsetY=Math.max(0,Math.min(1200,Math.round(Number(config.composerOffsetY)||0)));
  const dragUnclippedEls=new Set();
  let atmoCanvas=null,atmoCtx=null,atmoRafId=0,atmoMode="off",atmoLastTs=0,fortuneTimer=null;
@@ -430,11 +430,11 @@ async function installTheme(config){
  html.agy-dream-active-v2.agy-wallpaper-on .agy-sheet :is([class*="bg-background"],[class*="backdrop-blur"]):not(.surface-composer,[data-testid="agent-input-box"],[data-agy-dream-card],[data-agy-dream-segment],[data-agy-tools-ui]) { background-color:transparent!important;backdrop-filter:none!important; }
  html.agy-dream-active-v2.agy-wallpaper-on [data-agy-dream-protect] { background-color:var(--agy-dream-old-bg)!important; }
  html.agy-dream-active-v2 [data-agy-dream-protect] { backdrop-filter:none!important; }
- html.agy-dream-active-v2 [data-agy-dream-card] { background-color:var(--agy-dream-card-bg)!important;backdrop-filter:var(--agy-composer-blur,none)!important;border-radius:12px; }
- html.agy-dream-active-v2 [data-agy-dream-chrome] { background-color:var(--agy-dream-chrome-bg)!important;backdrop-filter:var(--agy-chrome-blur,none)!important; }
- html.agy-dream-active-v2 :is(.bg-sidebar,aside,[role=navigation],[data-testid="conversation-list-sidebar"]) {background-color:var(--agy-ui-surface)!important;backdrop-filter:var(--agy-chrome-blur,none)!important;background-image:var(--agy-ui-sidebar-bg-img,none)!important;border-color:var(--agy-ui-border,#ae8eda38)!important;}
- html.agy-dream-active-v2 :is(header,[role=tablist],.titlebar,[data-testid="title-menu-bar"]) {background-color:var(--agy-ui-surface)!important;backdrop-filter:var(--agy-chrome-blur,none)!important;border-color:var(--agy-ui-border,#ae8eda38)!important;}
- html.agy-dream-active-v2 :is(.bg-sidebar,[role=navigation],aside,[data-testid="conversation-list-sidebar"]) :is([aria-selected=true],[aria-current=true],[data-state=active],[class~="bg-sidebar-muted"],[class~="bg-sidebar-secondary"]) {background-color:var(--agy-ui-selected)!important;background-image:radial-gradient(circle at 92% 22%,#f0c5ff55 0 2px,transparent 3px),repeating-linear-gradient(125deg,transparent 0 18px,#b9a2f519 18px 19px),linear-gradient(110deg,var(--agy-ui-accent-soft,#9e8ce524),#e5b5f415)!important;box-shadow:inset 3px 0 var(--agy-ui-accent,#bda2f2),inset 0 0 0 1px var(--agy-ui-border,#bda2f238);border-radius:9px;}
+ html.agy-dream-active-v2:not([data-agy-external-theme-active]) [data-agy-dream-card] { background-color:var(--agy-dream-card-bg)!important;backdrop-filter:var(--agy-composer-blur,none)!important;border-radius:12px; }
+ html.agy-dream-active-v2:not([data-agy-external-theme-active]) [data-agy-dream-chrome] { background-color:var(--agy-dream-chrome-bg)!important;backdrop-filter:var(--agy-chrome-blur,none)!important; }
+ html.agy-dream-active-v2:not([data-agy-external-theme-active]) :is(.bg-sidebar,aside,[role=navigation],[data-testid="conversation-list-sidebar"]) {background-color:var(--agy-ui-surface)!important;backdrop-filter:var(--agy-chrome-blur,none)!important;background-image:var(--agy-ui-sidebar-bg-img,none)!important;border-color:var(--agy-ui-border,#ae8eda38)!important;}
+ html.agy-dream-active-v2:not([data-agy-external-theme-active]) :is(header,[role=tablist],.titlebar,[data-testid="title-menu-bar"]) {background-color:var(--agy-ui-surface)!important;backdrop-filter:var(--agy-chrome-blur,none)!important;border-color:var(--agy-ui-border,#ae8eda38)!important;}
+ html.agy-dream-active-v2:not([data-agy-external-theme-active]) :is(.bg-sidebar,[role=navigation],aside,[data-testid="conversation-list-sidebar"]) :is([aria-selected=true],[aria-current=true],[data-state=active],[class~="bg-sidebar-muted"],[class~="bg-sidebar-secondary"]) {background-color:var(--agy-ui-selected)!important;background-image:radial-gradient(circle at 92% 22%,#f0c5ff55 0 2px,transparent 3px),repeating-linear-gradient(125deg,transparent 0 18px,#b9a2f519 18px 19px),linear-gradient(110deg,var(--agy-ui-accent-soft,#9e8ce524),#e5b5f415)!important;box-shadow:inset 3px 0 var(--agy-ui-accent,#bda2f2),inset 0 0 0 1px var(--agy-ui-border,#bda2f238);border-radius:9px;}
  html.agy-dream-active-v2 :is(button,a,[role=tab]):not([data-agy-tools-ui]):hover:not(:disabled) {outline-color:var(--agy-ui-accent,#b99bea);background-color:var(--agy-ui-hover);}
  html.agy-dream-active-v2 :is([role=tab][aria-selected=true],[role=tab][data-state=active]):not([data-agy-tools-ui]) {background:var(--agy-ui-selected)!important;box-shadow:inset 0 -2px var(--agy-ui-accent,#b99bea);}
  html.agy-dream-active-v2 :is(button,a,input,textarea,[contenteditable=true]):focus-visible {outline:2px solid var(--agy-ui-accent,#b49aee);outline-offset:2px;}
@@ -449,7 +449,7 @@ async function installTheme(config){
  html.agy-dream-active-v2 [data-agy-dream-welcome] { padding-top:0!important;justify-content:flex-end!important;padding-bottom:28px!important; }
  html.agy-dream-active-v2 .agy-sheet {border-radius:22px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--agy-ui-border,#c5afe626);}
  html.agy-dream-active-v2 [data-agy-dream-fade] {background:none!important;box-shadow:none!important;}
- html.agy-dream-active-v2 .agy-sheet :is(.surface-composer,[data-testid="agent-input-box"])[class] {border-radius:22px!important;background-color:transparent!important;background-image:var(--agy-ui-glass)!important;backdrop-filter:var(--agy-composer-blur,none)!important;box-shadow:inset 0 1px 0 #e3d4ff29,inset 0 0 0 1px var(--agy-ui-border,#c8afe62e),0 10px 30px #100c1b26;}
+ html.agy-dream-active-v2:not([data-agy-external-theme-active]) .agy-sheet :is(.surface-composer,[data-testid="agent-input-box"])[class] {border-radius:22px!important;background-color:transparent!important;background-image:var(--agy-ui-glass)!important;backdrop-filter:var(--agy-composer-blur,none)!important;box-shadow:inset 0 1px 0 #e3d4ff29,inset 0 0 0 1px var(--agy-ui-border,#c8afe62e),0 10px 30px #100c1b26;}
  html.agy-dream-active-v2 [data-agy-output-mode="glass"] [data-agy-dream-segment][data-agy-dream-segment] {background-color:transparent!important;background-image:var(--agy-ui-reading-glass,var(--agy-ui-glass))!important;backdrop-filter:var(--agy-reading-blur,none)!important;border-radius:14px;box-shadow:inset 0 1px 0 #e3d4ff24,0 4px 16px #100c1b18;padding:12px 16px;}
  html.agy-dream-active-v2 .agy-sheet .surface-composer-card {border-radius:21px!important;}
  html.agy-dream-active-v2 :is([role=dialog],[role=menu],[role=listbox]):not([data-agy-tools-ui]) {border-radius:16px;}
@@ -1303,7 +1303,7 @@ async function installTheme(config){
   }
   if(typeof document.createTreeWalker!=="function")return;
   const MODEL_TEXT_RE=/^(?:Gemini\s+.+|Claude\s+(?:Opus|Sonnet|Haiku)\s+[\d.].*|GPT-OSS.*)$/i;
-  const targets=qAllSafe(document,'[data-testid*="model" i],button,[role="button"]');
+  const targets=qAllSafe(document,'.surface-composer button,[data-testid="agent-input-box"] button,header button,[data-testid="model-selector-trigger"],[data-testid*="model" i]');
   for(const el of targets){
    if(typeof el.closest==="function"&&el.closest(".monaco-editor,.cm-editor,pre,code,[role='menu'],[role='listbox'],.agy-sheet,#agy-dream-stage"))continue;
    const full=(el.textContent||"").replace(/\s+/g," ").trim();
@@ -1549,9 +1549,12 @@ async function installTheme(config){
    btn.className="agy-fork-turn-btn";
    btn.textContent="🌿 分叉至此";
    btn.title="Fork Chat from Turn "+t.index;
+   const turnIndex=t.index;
+   const turnPreview=String(t.text||"").slice(0,120);
    btn.addEventListener("click",(e)=>{
     e.stopPropagation();
-    openForkPopover(btn,t);
+    const liveText=box.isConnected?String(box.textContent||"").trim():turnPreview;
+    openForkPopover(btn,{index:turnIndex,preview:liveText.slice(0,120),el:box});
    });
    box.append(btn);
   }
@@ -2578,8 +2581,18 @@ async function installTheme(config){
  }
 
  function findComposerRawTarget(){
-  const raw=document.querySelector('#antigravity\\.agentSidePanelInputBox,[data-testid="agent-input-box"],.surface-composer-card,.surface-composer');
-  return (raw&&!hasClosest(raw,"[data-agy-tools-ui],#agy-dream-wallpaper-v2"))?raw:null;
+  const rawList=document.querySelectorAll?.('#antigravity\\.agentSidePanelInputBox,[data-testid="agent-input-box"],.surface-composer-card,.surface-composer')||[];
+  let fallback=null;
+  for(const raw of rawList){
+   if(!raw||hasClosest(raw,"[data-agy-tools-ui],#agy-dream-wallpaper-v2"))continue;
+   if(!fallback)fallback=raw;
+   const r=raw.getBoundingClientRect?.();
+   let cs=null;
+   try{cs=typeof getComputedStyle==="function"?getComputedStyle(raw):null;}catch{}
+   if(cs&&(cs.display==="none"||cs.visibility==="hidden"||cs.opacity==="0"))continue;
+   if(r&&(r.width>=80&&r.height>=28))return raw;
+  }
+  return fallback;
  }
  function findComposerInput(){
   const box=findComposerRawTarget();
@@ -3339,7 +3352,7 @@ async function installTheme(config){
   const ctrlSel='[data-testid="send-button"],[data-testid="permissions-selector-trigger"],[data-testid="model-selector-trigger"],button[aria-label*="Voice"],button[aria-label*="语音"]';
   const inputSel='[contenteditable="true"],textarea,[data-testid="agent-input-box"]';
   for(let i=0;i<3&&cur&&cur.parentElement&&cur.parentElement!==root&&cur.parentElement!==document.body;i++){
-   if(cur.matches?.('#antigravity\\.agentSidePanelInputBox,.surface-composer-card,[data-testid="agent-input-box"]')&&cur.querySelector?.(inputSel)&&cur.querySelector?.(ctrlSel)){
+   if(cur.matches?.('#antigravity\\.agentSidePanelInputBox,.surface-composer-card,.surface-composer,[data-testid="agent-input-box"]')&&cur.querySelector?.(inputSel)&&cur.querySelector?.(ctrlSel)){
     return cur;
    }
    const p=cur.parentElement;
@@ -3388,33 +3401,41 @@ async function installTheme(config){
   }catch{}
   const cx=Number(ev.clientX),cy=Number(ev.clientY);
   const hasCoords=Number.isFinite(cx)&&Number.isFinite(cy);
+  const compRect=typeof composerEl.getBoundingClientRect==="function"?composerEl.getBoundingClientRect():null;
+  if(hasCoords&&compRect&&compRect.width>0&&compRect.height>0){
+   if((cy>=compRect.top-4&&cy<=compRect.top+12)||(cx<=compRect.left+12||cx>=compRect.right-12))return true;
+  }
   const bar=dragToolbarEl&&dragToolbarEl.isConnected?dragToolbarEl:null;
   if(bar&&typeof bar.getBoundingClientRect==="function"){
    const br=bar.getBoundingClientRect();
    if(br&&br.width>0&&br.height>0&&hasCoords){
-    if(cy<br.top-6||cy>br.bottom+6)return false;
+    if(cy<br.top-8||cy>br.bottom+8)return false;
     const ctrls=bar.querySelectorAll?.('button,a,input,textarea,select,[role="button"],[role="combobox"],[aria-haspopup],[tabindex="0"],[data-testid*="button"],[data-testid*="trigger"],[data-testid*="permissions"],[data-testid*="voice"],[data-testid*="mic"],[data-testid*="send"],[data-testid*="model"]')||[];
     for(const ctrl of ctrls){
      const cr=ctrl.getBoundingClientRect?.();
      if(!cr||cr.width<=0||cr.height<=0)continue;
-     if(cx>=cr.left-4&&cx<=cr.right+4&&cy>=cr.top-4&&cy<=cr.bottom+4)return false;
+     if(cx>=cr.left-1&&cx<=cr.right+1&&cy>=cr.top-1&&cy<=cr.bottom+1)return false;
     }
     return true;
    }
   }
   if(bar&&typeof bar.contains==="function"&&bar.contains(target))return true;
-  if(!bar&&hasCoords&&typeof composerEl.getBoundingClientRect==="function"){
-   const cr=composerEl.getBoundingClientRect();
-   if(cr&&cr.width>0&&cr.height>0){
-    const bandTop=Math.max(cr.top+Math.max(24,cr.height*0.45),cr.bottom-52);
-    return cy>=bandTop&&cy<=cr.bottom+4;
-   }
+  if(!bar&&hasCoords&&compRect&&compRect.width>0&&compRect.height>0){
+   const bandTop=Math.max(compRect.top+Math.max(20,compRect.height*0.4),compRect.bottom-54);
+   return cy>=bandTop&&cy<=compRect.bottom+6;
   }
   return Boolean(bar&&bar===composerEl);
  }
  function computeMaxComposerLift(composerEl){
   const h=composerEl?.getBoundingClientRect?.().height||110;
-  return Math.max(80,Math.round((innerHeight||800)-h-96));
+  let paneH=innerHeight||800;
+  for(let p=composerEl?.parentElement,d=0;p&&p!==document.body&&d<8;p=p.parentElement,d++){
+   if(p.matches?.('.agy-sheet,main,[role="main"],[data-testid="conversation-view"]')){
+    const r=p.getBoundingClientRect?.();
+    if(r&&r.height>180){paneH=Math.min(paneH,r.height);break;}
+   }
+  }
+  return Math.max(80,Math.round(paneH-h-96));
  }
  function syncComposerUnclip(composerEl,lifted){
   if(!lifted||!composerEl){
@@ -3432,7 +3453,7 @@ async function installTheme(config){
    if(r&&r.height>compH+160)break;
    try{
     const cs=getComputedStyle(p);
-    if(dragUnclippedEls.has(p)||cs.overflow==="hidden"||cs.overflowY==="hidden"||cs.overflow==="clip"||cs.overflowY==="clip"){
+    if(dragUnclippedEls.has(p)||cs.overflow==="hidden"||cs.overflowX==="hidden"||cs.overflowY==="hidden"||cs.overflow==="clip"||cs.overflowY==="clip"||String(cs.contain||"").includes("paint")){
      setTrackedAttr(p,"data-agy-composer-unclip","1");
      dragUnclippedEls.add(p);
      keep.add(p);
@@ -3459,11 +3480,21 @@ async function installTheme(config){
  function findChatSiblingForSlot(slotEl){
   const parent=slotEl?.parentElement;
   if(!parent||parent===document.body||parent===document.documentElement)return null;
+  const slotRect=slotEl.getBoundingClientRect?.();
+  if(slotRect&&slotRect.height>Math.min(340,(innerHeight||800)*0.45))return null;
+  try{
+   const pcs=typeof getComputedStyle==="function"?getComputedStyle(parent):null;
+   if(pcs&&pcs.display==="flex"&&(pcs.flexDirection==="row"||pcs.flexDirection==="row-reverse"))return null;
+  }catch{}
   const kids=parent.children?[...parent.children]:[];
   for(const sib of kids){
    if(!sib||sib===slotEl||hasClosest(sib,"[data-agy-tools-ui],[data-agy-hive-own],#agy-dream-wallpaper-v2"))continue;
-   if(sib.matches?.(".agy-sheet,[data-testid='conversation-view'],[data-agy-dream-reading],main,[role='main']"))return sib;
+   if(sib.matches?.("[data-agy-browser-hole-el='1'],webview,iframe")||sib.querySelector?.("[data-agy-browser-hole-el='1'],webview,iframe"))continue;
    const sr=sib.getBoundingClientRect?.();
+   if(slotRect&&slotRect.width>0&&sr&&sr.width>0){
+    if(Math.abs(sr.left-slotRect.left)>Math.max(80,slotRect.width*0.5)&&sr.bottom>slotRect.top+24)continue;
+   }
+   if(sib.matches?.(".agy-sheet,[data-testid='conversation-view'],[data-agy-dream-reading],main,[role='main']"))return sib;
    if(sr&&sr.height>100){
     try{
      const cs=typeof getComputedStyle==="function"?getComputedStyle(sib):null;
@@ -3480,6 +3511,8 @@ async function installTheme(config){
   if(!lifted||!composerEl){clearComposerUnderflow();return;}
   let candidate=composerEl,slot=null,scrollEl=null;
   for(let depth=0;depth<=2&&candidate&&candidate!==root&&candidate!==document.body;depth++){
+   const cr0=candidate.getBoundingClientRect?.();
+   if(cr0&&cr0.height>Math.min(340,(innerHeight||800)*0.45))break;
    const foundScroll=findChatSiblingForSlot(candidate);
    if(foundScroll){slot=candidate;scrollEl=foundScroll;break;}
    candidate=candidate.parentElement;
@@ -3551,15 +3584,31 @@ async function installTheme(config){
   }
   return clamped;
  }
+ function setDragShield(on){
+  if(!on){
+   dragShieldEl?.remove?.();
+   dragShieldEl=null;
+   return;
+  }
+  if(!dragShieldEl||!dragShieldEl.isConnected){
+   dragShieldEl=document.createElement("div");
+   dragShieldEl.id="agy-drag-capture-shield";
+   dragShieldEl.setAttribute("data-agy-tools-ui","1");
+   Object.assign(dragShieldEl.style,{position:"fixed",inset:"0",zIndex:"2147483640",background:"transparent",cursor:"ns-resize",pointerEvents:"auto"});
+   document.body?.append?.(dragShieldEl);
+  }
+ }
  function finishComposerDrag(commit=true){
   if(composerDragRaf&&typeof cancelAnimationFrame==="function"){try{cancelAnimationFrame(composerDragRaf);}catch{}}
   composerDragRaf=0;
+  setDragShield(false);
   const st=composerDragState;
   composerDragState=null;
   if(st&&typeof window.removeEventListener==="function"){
    window.removeEventListener("pointermove",st.onMove,true);
    window.removeEventListener("pointerup",st.onUp,true);
    window.removeEventListener("pointercancel",st.onCancel,true);
+   if(st.onBlur)window.removeEventListener("blur",st.onBlur,true);
   }
   document.documentElement.classList.remove("agy-composer-dragging");
   updateComposerDragPill(0,false);
@@ -3572,7 +3621,7 @@ async function installTheme(config){
   finishComposerDrag(false);
   clearTimeout(composerDragSnapTimer);composerDragSnapTimer=null;
   if(dragComposerEl&&composerDownHandler&&typeof dragComposerEl.removeEventListener==="function"){
-   dragComposerEl.removeEventListener("pointerdown",composerDownHandler);
+   dragComposerEl.removeEventListener("pointerdown",composerDownHandler,true);
    if(composerDblHandler)dragComposerEl.removeEventListener("dblclick",composerDblHandler);
   }
   composerDownHandler=null;composerDblHandler=null;
@@ -3598,9 +3647,16 @@ async function installTheme(config){
  function syncComposerDrag(){
   if(config.composerDragEnabled===false){detachComposerDrag();return;}
   const target=findComposerContainer();
-  if(!target){detachComposerDrag();return;}
+  if(!target){
+   if(composerDragState?.moved&&dragComposerEl?.isConnected)return;
+   detachComposerDrag();
+   return;
+  }
   document.documentElement.classList.add("agy-composer-drag-on");
-  if(dragComposerEl&&dragComposerEl!==target)detachComposerDrag();
+  if(dragComposerEl&&dragComposerEl!==target){
+   if(composerDragState?.moved&&dragComposerEl.isConnected)return;
+   detachComposerDrag();
+  }
   document.documentElement.classList.add("agy-composer-drag-on");
   dragComposerEl=target;
   setTrackedAttr(dragComposerEl,"data-agy-composer-draggable","1");
@@ -3628,6 +3684,8 @@ async function installTheme(config){
     if(!active||config.composerDragEnabled===false)return;
     if(!isPointerInComposerBlankGap(dragComposerEl,ev))return;
     finishComposerDrag(false);
+    try{dragComposerEl.setPointerCapture?.(ev.pointerId);}catch{}
+    setDragShield(true);
     const startY=Number(ev.clientY||0),startOffset=composerOffsetY;
     let latestY=startY;
     const onMove=mv=>{
@@ -3663,11 +3721,16 @@ async function installTheme(config){
      if(composerDragState?.pointerId!==undefined&&ce?.pointerId!==undefined&&ce.pointerId!==composerDragState.pointerId)return;
      finishComposerDrag(false);
     };
-    composerDragState={pointerId:ev.pointerId,startY,startOffset,moved:false,onMove,onUp,onCancel};
+    const onBlur=()=>{
+     if(composerDragState?.moved)applyComposerOffset(startOffset+(startY-latestY));
+     finishComposerDrag(Boolean(composerDragState?.moved));
+    };
+    composerDragState={pointerId:ev.pointerId,startY,startOffset,moved:false,onMove,onUp,onCancel,onBlur};
     if(typeof window.addEventListener==="function"){
      window.addEventListener("pointermove",onMove,true);
      window.addEventListener("pointerup",onUp,true);
      window.addEventListener("pointercancel",onCancel,true);
+     window.addEventListener("blur",onBlur,true);
     }
    };
    composerDblHandler=ev=>{
@@ -3679,7 +3742,7 @@ async function installTheme(config){
      emitHostAction({type:"composer-offset-change",offsetY:0});
     }
    };
-   dragComposerEl.addEventListener("pointerdown",composerDownHandler);
+   dragComposerEl.addEventListener("pointerdown",composerDownHandler,true);
    dragComposerEl.addEventListener("dblclick",composerDblHandler);
   }
   if(!composerResizeHandler&&typeof window.addEventListener==="function"){
@@ -3700,6 +3763,7 @@ async function installTheme(config){
   for(const el of savedStyles.keys())if(!el.isConnected)dead.push(el);
   for(const el of savedAttrs.keys())if(!el.isConnected)dead.push(el);
   for(const el of savedGreetings.keys())if(!el.isConnected)dead.push(el);
+  for(const n of savedPillNodes.keys())if(!n.isConnected)savedPillNodes.delete(n);
   for(const el of dead){
    restoreElement(el);seen.delete(el);
    if(el===markedGlowEl)markedGlowEl=null;
@@ -3810,13 +3874,21 @@ async function installTheme(config){
   const articlePool=doFull?qAllSafe(area.scope,articleSel):querySelfAndAll(incRoots,articleSel);
   const readingPlates=[];
   const segmentNodes=[];
+  const staleSegments=[];
   const needSegments=config.outputMode==="glass";
+  const allScopeArticles=needSegments?Array.from(qAllSafe(area.scope,articleSel)):[];
+  const recentGlassSet=needSegments?new Set(allScopeArticles.slice(-16)):null;
+  if(needSegments&&allScopeArticles.length>16){
+   for(let i=0;i<allScopeArticles.length-16;i++){
+    for(const seg of qAllSafe(allScopeArticles[i],"[data-agy-dream-segment]"))staleSegments.push(seg);
+   }
+  }
   for(const article of articlePool){
    if(hasClosest(article,"[data-agy-tools-ui]"))continue;
    const plate=article.closest?.(".scroll-mt-4,[data-message-author-role]")||article;
    if(!plate.hasAttribute?.("data-agy-dream-reading"))readingPlates.push(plate);
    seen.add(plate);
-   if(needSegments){
+   if(needSegments&&(!recentGlassSet||recentGlassSet.has(article))){
     for(const segment of qAllSafe(article,"p,h1,h2,h3,h4,h5,h6,ul,ol,blockquote,table")){
      if(!segment.hasAttribute?.("data-agy-dream-segment")&&!segment.parentElement?.closest("ul,ol,blockquote,table,pre,.monaco-editor,.cm-editor,.xterm,form"))segmentNodes.push(segment);
     }
@@ -3836,7 +3908,7 @@ async function installTheme(config){
   for(const el of surfacePool){
    if(area.scope!==el&&typeof area.scope.contains==="function"&&!area.scope.contains(el))continue;
    if(seen.has(el)||el===layer||el===baseBackdrop||el===style||el===customThemeStyle||el===browserHoleGuardStyle||el.closest?.("#agy-dream-wallpaper-v2,#agy-dream-base-backdrop-v2,[data-agy-tools-ui]")){seen.add(el);continue;}
-   if(el.matches?.("[data-has-browser-hole='true'],[data-browser-hole='true']")||el.closest?.("[data-has-browser-hole='true'],[data-browser-hole='true']")||el.querySelector?.("[data-has-browser-hole='true'],[data-browser-hole='true']")){seen.add(el);continue;}
+   if(el.matches?.("[data-agy-browser-hole-el='1'],webview,iframe,[data-testid*='browser-hole'],[data-testid*='browser-pane-viewport']")||el.closest?.("[data-agy-browser-hole-el='1'],webview,iframe,[data-testid*='browser-hole']")){seen.add(el);continue;}
    if(!doFull&&negSeenEpoch.get(el)===scanEpoch)continue;
    if(el.closest(protect)&&!el.matches(protect)){seen.add(el);continue;}
    const rect=el.getBoundingClientRect();if(rect.width<1||rect.height<1)continue;
@@ -3855,6 +3927,7 @@ async function installTheme(config){
   for(const wrap of bleedWraps)mark(wrap,"data-agy-bleed-wrap");
   for(const parent of ancestorClears)mark(parent,"data-agy-dream-clear");
   for(const plate of readingPlates)mark(plate,"data-agy-dream-reading");
+  for(const staleSeg of staleSegments)restoreTrackedAttr(staleSeg,"data-agy-dream-segment");
   for(const segment of segmentNodes)mark(segment,"data-agy-dream-segment");
   for(const plate of composerPlates){if(!seen.has(plate)){mark(plate,"data-agy-dream-card");variable(plate,"--agy-dream-card-bg",pal.cardBg);seen.add(plate);}}
   for(const [kind,el,val] of actions){
@@ -3957,6 +4030,9 @@ async function installTheme(config){
   syncToolsThemeAttr();
   const skinOn=config.skinEnabled!==false;
   const wallOn=skinOn&&config.wallpaperEnabled!==false;
+  const extTheme=(config.communityThemeId&&config.communityThemeId!=="off")?"community":((config.hakimiThemePreset&&config.hakimiThemePreset!=="off")||(config.hakimiTheme&&config.hakimiTheme.preset&&config.hakimiTheme.preset!=="off"))?"hakimi":"";
+  if(skinOn&&extTheme)document.documentElement.setAttribute("data-agy-external-theme-active",extTheme);
+  else document.documentElement.removeAttribute("data-agy-external-theme-active");
   if(wallOn)document.documentElement.classList.add("agy-wallpaper-on");
   else document.documentElement.classList.remove("agy-wallpaper-on");
   if(skinOn){
@@ -3964,6 +4040,7 @@ async function installTheme(config){
    applyPalette();
   }else{
    document.documentElement.classList.remove("agy-dream-active-v2");
+  document.documentElement.removeAttribute("data-agy-external-theme-active");
    document.documentElement.classList.remove("agy-wallpaper-on");
    document.documentElement.classList.remove("agy-custom-text");
    clearPaletteStyles();
@@ -4092,6 +4169,7 @@ async function installTheme(config){
   clearMediaElements();chunkBuffers.clear();
   baseBackdrop.remove();layer.remove();style.remove();customThemeStyle.remove();widgetPackStyle.remove();bgPresetStyle.remove();browserHoleGuardStyle.remove();
   document.documentElement.classList.remove("agy-dream-active-v2");
+  document.documentElement.removeAttribute("data-agy-external-theme-active");
   document.documentElement.classList.remove("agy-wallpaper-on");
   document.documentElement.classList.remove("agy-custom-text");
   document.documentElement.classList.remove("agy-font-active");
@@ -4128,7 +4206,10 @@ async function installTheme(config){
      if(attrName.startsWith("data-agy-"))continue;
      const mt=m.target;
      if(!mt||mt.nodeType!==1||mt===layer||mt===baseBackdrop||mt===style||mt===customThemeStyle||mt===widgetPackStyle||mt===bgPresetStyle||mt===browserHoleGuardStyle||hasClosest(mt,OWN_MUTATION_SEL))continue;
-     if(mt===document.documentElement||mt===document.body||mt===root){bumpScanEpoch();relevant=true;continue;}
+     if(mt===document.documentElement||mt===document.body||mt===root){
+      if(attrName!=="style")bumpScanEpoch();
+      relevant=true;continue;
+     }
      negSeenEpoch.delete(mt);
      for(const sub of qAllSafe(mt,"div,main,section,aside,nav,header,form"))negSeenEpoch.delete(sub);
      pendingScanRoots.add(mt);

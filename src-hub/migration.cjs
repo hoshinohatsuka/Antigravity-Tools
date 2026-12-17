@@ -103,6 +103,12 @@ const HOST_PROFILE_SKIN_BOOL_KEYS = [
   'communityPulseRingEnabled',
   'communityPulseDrawerEnabled',
   'communityFileOpenExtEnabled',
+  'hakimiTextureEnabled',
+  'hakimiSpecularEnabled',
+  'hakimiVeilEnabled',
+  'hakimiMonolithEnabled',
+  'hakimiSnowfallEnabled',
+  'hakimiRailCatEnabled',
 ];
 
 const HOST_PROFILE_LABS_BOOL_KEYS = [
@@ -142,7 +148,7 @@ function sanitizeHostProfile(input) {
   const rawHub = input.hub && typeof input.hub === 'object' && !Array.isArray(input.hub) ? input.hub : null;
   const skin = {};
   for (const k of HOST_PROFILE_SKIN_BOOL_KEYS) {
-    const defVal = k === 'wallpaperEnabled' || k === 'uiColorCustomEnabled';
+    const defVal = k === 'wallpaperEnabled' || k === 'uiColorCustomEnabled' || k === 'hakimiTextureEnabled' || k === 'hakimiSpecularEnabled';
     skin[k] = bool(rawSkin[k], defVal);
   }
   skin.translationLang = VALID_PROFILE_LANGS.has(rawSkin.translationLang) ? rawSkin.translationLang : 'zh-CN';
@@ -175,7 +181,7 @@ function sanitizeHostProfile(input) {
     : [];
   skin.hiveAutoAvoidCatOverlap = bool(rawSkin.hiveAutoAvoidCatOverlap, true);
   skin.hiveLightCrystalMode = ['off', 'liquid', 'prism', 'depth'].includes(rawSkin.hiveLightCrystalMode) ? rawSkin.hiveLightCrystalMode : 'off';
-  skin.hiveStartupStyle = ['starlight-sketch', 'quick-flash', 'custom-video'].includes(rawSkin.hiveStartupStyle) ? rawSkin.hiveStartupStyle : 'starlight-sketch';
+  skin.hiveStartupStyle = ['starlight-sketch', 'quick-flash', 'custom-video', 'hakimi-live-coding'].includes(rawSkin.hiveStartupStyle) ? rawSkin.hiveStartupStyle : 'starlight-sketch';
   skin.hiveStartupVideoPath = typeof rawSkin.hiveStartupVideoPath === 'string' ? rawSkin.hiveStartupVideoPath.trim().slice(0, 512) : '';
   skin.activeWorkspacePreset = isValidWorkspacePresetId(rawSkin.activeWorkspacePreset) ? rawSkin.activeWorkspacePreset.trim() : '';
   skin.composerDragEnabled = bool(rawSkin.composerDragEnabled, true);
@@ -237,6 +243,18 @@ function sanitizeHostProfile(input) {
   skin.communityPulseCapMode = ['compact', 'physical'].includes(rawSkin.communityPulseCapMode)
     ? rawSkin.communityPulseCapMode
     : 'compact';
+  skin.hakimiThemePreset = ['off', 'crystal', 'velvet', 'aurora'].includes(String(rawSkin.hakimiThemePreset || '').trim().toLowerCase())
+    ? String(rawSkin.hakimiThemePreset).trim().toLowerCase()
+    : 'off';
+  skin.hakimiBgDim = Number.isFinite(Number(rawSkin.hakimiBgDim))
+    ? Math.round(Math.max(0, Math.min(0.85, Number(rawSkin.hakimiBgDim))) * 100) / 100
+    : 0.18;
+  skin.hakimiBgBlur = Number.isFinite(Number(rawSkin.hakimiBgBlur))
+    ? Math.round(Math.max(0, Math.min(40, Number(rawSkin.hakimiBgBlur))))
+    : 14;
+  skin.hakimiVeilMode = ['default', 'twinstar', 'zerog', 'konami', 'midnight', 'gold', 'matrix', 'alert', 'sunset', 'deepsea', 'ojou'].includes(String(rawSkin.hakimiVeilMode || '').trim().toLowerCase())
+    ? String(rawSkin.hakimiVeilMode).trim().toLowerCase()
+    : 'default';
 
   const labs = {};
   for (const k of HOST_PROFILE_LABS_BOOL_KEYS) {

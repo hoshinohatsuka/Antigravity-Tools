@@ -388,8 +388,13 @@ function makeHostWin(doc, sent = []) {
 }
 
 test("V072-1: pruned presets remain deleted and Claude Code Desktop never slices sidebar-split or leaks 'app'", async () => {
-  assert.deepEqual(WORKSPACE_PRESET_IDS, ["claude-code-desktop", "starlight-dream"]);
-  assert.equal(listWorkspacePresets().length, 2);
+  assert.deepEqual(WORKSPACE_PRESET_IDS, [
+    "claude-code-desktop",
+    "starlight-dream",
+    "community-kit-default",
+    "hakimi-starlight-default",
+  ]);
+  assert.equal(listWorkspacePresets().length, 4);
   assert.equal(getWorkspacePreset("claude-code-desktop").skinPatch.proStatuslineEnabled, false);
   assert.equal(getWorkspacePreset("claude-code-desktop").skinPatch.enhancedCompactEnabled, false);
   assert.equal(

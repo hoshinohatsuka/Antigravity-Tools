@@ -100,7 +100,7 @@ function initMischiefCatRuntime(ctx = {}) {
       } else if (act === 'meow') {
         service.meow();
       } else if (act === 'cursorPrank') {
-        service.startCursorChasePrank();
+        service.startCursorChasePrank({ manual: true });
       } else if (act === 'banish') {
         await service.banish('hub');
       } else if (act === 'pickCustomAssetsDir' && dialog) {

@@ -18,6 +18,7 @@ function syncReplyStickers(assets, owner = "") {
   [class~="group/media"][data-star-native-sticker-media="1"] > .italic{display:none!important}
  `;
  document.head.append(style);
+ const doneFooters=new WeakSet();
  const scan=()=>{
   for(const img of document.querySelectorAll(nativeSticker)){
    if(img.closest?.('[class~="group/user-input-step"]'))continue;
@@ -32,7 +33,8 @@ function syncReplyStickers(assets, owner = "") {
   for(const action of actions){
    if(action.closest?.('[class~="group/user-input-step"]'))continue;
    const footer=action.parentElement?.parentElement;
-   if(!footer?.querySelector?.(feedback))continue;
+   if(!footer||doneFooters.has(footer))continue;
+   if(!footer.querySelector?.(feedback))continue;
    const source=list[index++%list.length];
    const fallback=footer.previousElementSibling?.matches?.('[data-star-reply-sticker]')?footer.previousElementSibling:null;
    let reply=footer.parentElement;
@@ -43,8 +45,8 @@ function syncReplyStickers(assets, owner = "") {
     if(reply.querySelectorAll(feedback).length!==actionCount)break;
     if([...reply.querySelectorAll(nativeSticker)].some(image=>!image.closest?.('[class~="group/user-input-step"]'))){hasNativeSticker=true;break;}
    }
-   if(hasNativeSticker){fallback?.remove();continue;}
-   if(fallback)continue;
+   if(hasNativeSticker){fallback?.remove();doneFooters.add(footer);continue;}
+   if(fallback){doneFooters.add(footer);continue;}
    const sticker=document.createElement("img");
    sticker.setAttribute("data-agy-tools-ui","1");
    sticker.dataset.starReplySticker="";
@@ -52,13 +54,21 @@ function syncReplyStickers(assets, owner = "") {
    sticker.src=source;
    sticker.style.cssText="display:block;width:70px;height:70px;object-fit:contain;margin:4px 0";
    footer.before(sticker);
+   doneFooters.add(footer);
   }
  };
- let timer;
- const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,250);});
- observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["alt","src"]});
+ let timer,unsub=null,observer=null;
+ const sched=()=>{clearTimeout(timer);timer=setTimeout(scan,250);};
+ if(window.__agySharedObserverV1&&typeof window.__agySharedObserverV1.subscribe==="function"){
+  unsub=window.__agySharedObserverV1.subscribe("reply-stickers:"+owner,sched);
+ }else if(typeof MutationObserver==="function"&&document.body){
+  observer=new MutationObserver(sched);
+  observer.observe(document.body,{childList:true,subtree:true});
+ }
  const destroy=()=>{
-  observer.disconnect();clearTimeout(timer);
+  if(unsub){try{unsub();}catch{}unsub=null;}
+  if(observer){observer.disconnect();observer=null;}
+  clearTimeout(timer);
   style.remove();
   document.querySelectorAll("[data-star-reply-sticker]").forEach(image=>image.remove());
   document.querySelectorAll("[data-star-native-sticker-media]").forEach(el=>el.removeAttribute("data-star-native-sticker-media"));

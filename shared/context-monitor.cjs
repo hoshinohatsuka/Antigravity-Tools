@@ -249,11 +249,19 @@ function readConversationDbWithNodeSqlite(dbPath) {
   }
 }
 
+const tailContextCache = new Map();
+const MAX_TAIL_CONTEXT_CACHE = 16;
+
 function readTranscriptTailContext(transcriptPath) {
   try {
     if (!transcriptPath || !fs.existsSync(transcriptPath)) return null;
     const stat = fs.statSync(transcriptPath);
     if (!stat.isFile() || stat.size === 0) return null;
+    const sig = `${stat.mtimeMs}:${stat.size}`;
+    const cached = tailContextCache.get(transcriptPath);
+    if (cached && cached.sig === sig) {
+      return cached.data;
+    }
     const tailLen = Math.min(stat.size, 196608);
     const buf = Buffer.alloc(tailLen);
     const fd = fs.openSync(transcriptPath, 'r');
@@ -263,6 +271,15 @@ function readTranscriptTailContext(transcriptPath) {
       fs.closeSync(fd);
     }
     const lines = buf.toString('utf8').split(/\r?\n/).filter((l) => l.trim().startsWith('{'));
+    const cacheAndReturn = (data) => {
+      if (data) {
+        if (tailContextCache.size >= MAX_TAIL_CONTEXT_CACHE) {
+          tailContextCache.delete(tailContextCache.keys().next().value);
+        }
+        tailContextCache.set(transcriptPath, { sig, data });
+      }
+      return data;
+    };
     let checkpoint = null;
     for (let i = lines.length - 1; i >= 0; i--) {
       let obj;
@@ -283,7 +300,7 @@ function readTranscriptTailContext(transcriptPath) {
         const rawSum = inputTokens + cacheReadTokens;
         if (checkpoint) {
           const used = Number(checkpoint.output_tokens || 0);
-          return {
+          return cacheAndReturn({
             model: obj.model || '',
             contextUsed: used,
             contextLimit: inferHarnessLimit(Math.max(rawSum, Number(checkpoint.input_tokens || 0))),
@@ -293,9 +310,9 @@ function readTranscriptTailContext(transcriptPath) {
             compacted: true,
             mtimeMs: stat.mtimeMs,
             source: 'transcript',
-          };
+          });
         }
-        return {
+        return cacheAndReturn({
           model: obj.model || '',
           contextUsed: rawSum,
           contextLimit: inferHarnessLimit(rawSum),
@@ -305,11 +322,11 @@ function readTranscriptTailContext(transcriptPath) {
           compacted: false,
           mtimeMs: stat.mtimeMs,
           source: 'transcript',
-        };
+        });
       }
     }
     if (checkpoint) {
-      return {
+      return cacheAndReturn({
         model: '',
         contextUsed: Number(checkpoint.output_tokens || 0),
         contextLimit: inferHarnessLimit(Number(checkpoint.input_tokens || 0)),
@@ -319,7 +336,7 @@ function readTranscriptTailContext(transcriptPath) {
         compacted: true,
         mtimeMs: stat.mtimeMs,
         source: 'transcript',
-      };
+      });
     }
     return null;
   } catch {

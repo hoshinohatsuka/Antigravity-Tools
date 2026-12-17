@@ -2,8 +2,10 @@
 
 /**
  * @file Sidebar BSP Crystal Monolith & optional Safe Starlight Snowfall host runtime.
- * Uses pure DOM creation (zero innerHTML), pauses snowfall on document.hidden,
- * and NEVER monkey-patches global 2D canvas prototypes.
+ * Anchors onto real Antigravity sidebar selectors (`[role="navigation"]`, `aside`,
+ * `[data-testid="conversation-list-sidebar"]`, `.bg-sidebar`), subscribes to shared
+ * DOM observer for re-mount resilience, uses `__agyToolsSend` bridge, zero innerHTML,
+ * pauses on `document.hidden`, and NEVER monkey-patches global 2D canvas prototypes.
  */
 
 function buildHostHakimiMonolithBootstrapScript(payload = {}) {
@@ -27,26 +29,63 @@ function buildHostHakimiMonolithBootstrapScript(payload = {}) {
     var monoRaf = 0;
     var snowRaf = 0;
     var lastSnowAt = 0;
+    var unsubSharedObs = null;
+
+    function sendToolsAction(obj) {
+      try {
+        if (typeof window.__agyToolsSend === 'function') {
+          window.__agyToolsSend(JSON.stringify(obj));
+          return true;
+        }
+      } catch {}
+      try {
+        if (typeof window.__agyHostAction === 'function') {
+          window.__agyHostAction(obj);
+          return true;
+        }
+      } catch {}
+      return false;
+    }
+
+    function findSidebarHost() {
+      return (
+        document.querySelector('[role="navigation"], aside, [data-testid="conversation-list-sidebar"], .bg-sidebar, .monolith-workbench .part.sidebar')
+        || document.body
+      );
+    }
+
+    function ensureSharedMountHook() {
+      if (unsubSharedObs) return;
+      if (typeof window.__agySharedObserverV1 === 'object' && typeof window.__agySharedObserverV1.subscribe === 'function') {
+        unsubSharedObs = window.__agySharedObserverV1.subscribe('hakimi-monolith:' + owner, function() {
+          if (stopped || !state.monolithEnabled) return;
+          var existing = document.getElementById(MONOLITH_ID);
+          if (!existing || !existing.isConnected) mountMonolith();
+        });
+      }
+    }
 
     function mountMonolith() {
       if (stopped || !document.body) return;
-      var sidebar = document.querySelector('.monolith-workbench .part.sidebar') || document.body;
+      var sidebar = findSidebarHost();
       var wrap = document.getElementById(MONOLITH_ID);
       if (!wrap) {
         wrap = document.createElement('div');
         wrap.id = MONOLITH_ID;
         wrap.setAttribute('data-agy-hakimi-own', '1');
-        wrap.style.cssText = 'position:relative;margin:8px auto;width:136px;height:122px;border-radius:12px;border:1px solid rgba(212,222,255,0.22);background:linear-gradient(145deg,rgba(15,27,64,0.58),rgba(48,22,58,0.52));box-shadow:0 6px 18px rgba(4,8,28,0.36);overflow:hidden;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;';
+        wrap.setAttribute('data-agy-tools-ui', '1');
+        wrap.title = '星光水晶碑 · 点击触发双子星轨共鸣彩蛋';
+        wrap.style.cssText = 'position:relative;margin:8px auto;width:136px;height:112px;border-radius:12px;border:1px solid rgba(212,222,255,0.24);background:linear-gradient(145deg,rgba(15,27,64,0.62),rgba(48,22,58,0.56));box-shadow:0 6px 18px rgba(4,8,28,0.36);overflow:hidden;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;';
         var cvs = document.createElement('canvas');
         cvs.width = 240;
-        cvs.height = 176;
-        cvs.style.cssText = 'width:120px;height:88px;display:block;pointer-events:none;';
+        cvs.height = 160;
+        cvs.style.cssText = 'width:120px;height:80px;display:block;pointer-events:none;';
         var cap = document.createElement('div');
         cap.textContent = 'STARLIGHT PRISM';
-        cap.style.cssText = 'font-size:9.5px;letter-spacing:0.12em;color:rgba(244,216,152,0.88);margin-top:2px;pointer-events:none;';
+        cap.style.cssText = 'font-size:9.5px;letter-spacing:0.12em;color:rgba(244,216,152,0.90);margin-top:2px;pointer-events:none;';
         wrap.append(cvs, cap);
         wrap.addEventListener('click', function() {
-          try { window.__agyHostAction?.({ type: 'hakimi-loop-action', action: 'egg', arg: 'twinstar' }); } catch {}
+          sendToolsAction({ type: 'hakimi-loop-action', action: 'egg', arg: 'twinstar' });
         });
         if (sidebar === document.body) {
           wrap.style.position = 'fixed';
@@ -55,39 +94,45 @@ function buildHostHakimiMonolithBootstrapScript(payload = {}) {
           wrap.style.zIndex = '24';
         }
         sidebar.appendChild(wrap);
+        ensureSharedMountHook();
 
         var cctx = cvs.getContext('2d');
         function drawMonolith(now) {
           if (stopped || !state.monolithEnabled || !wrap.isConnected) { monoRaf = 0; return; }
           monoRaf = requestAnimationFrame(drawMonolith);
-          if (document.hidden) return;
-          if (!cctx) return;
+          if (document.hidden || !cctx) return;
           var t = now / 1000;
-          cctx.clearRect(0, 0, 240, 176);
+          cctx.clearRect(0, 0, 240, 160);
           cctx.save();
-          cctx.translate(120, 96);
+          cctx.translate(120, 88);
           var pulse = 0.8 + 0.2 * Math.sin(t * 2.1);
-          var g = cctx.createLinearGradient(0, -56, 0, 56);
+          var g = cctx.createLinearGradient(0, -52, 0, 52);
           g.addColorStop(0, 'rgba(138, 184, 255, 0.85)');
-          g.addColorStop(0.55, 'rgba(244, 216, 152, 0.75)');
+          g.addColorStop(0.55, 'rgba(244, 216, 152, 0.78)');
           g.addColorStop(1, 'rgba(245, 166, 216, 0.72)');
           cctx.fillStyle = g;
           cctx.strokeStyle = 'rgba(255,255,255,0.68)';
           cctx.lineWidth = 1.6;
           cctx.beginPath();
-          cctx.moveTo(0, -52);
-          cctx.lineTo(36, 42);
-          cctx.lineTo(14, 42);
-          cctx.lineTo(0, -10);
-          cctx.lineTo(-14, 42);
-          cctx.lineTo(-36, 42);
+          cctx.moveTo(0, -48);
+          cctx.lineTo(34, 38);
+          cctx.lineTo(13, 38);
+          cctx.lineTo(0, -8);
+          cctx.lineTo(-13, 38);
+          cctx.lineTo(-34, 38);
           cctx.closePath();
-          cctx.globalAlpha = 0.72 * pulse;
+          cctx.globalAlpha = 0.74 * pulse;
           cctx.fill();
           cctx.stroke();
           cctx.restore();
         }
         monoRaf = requestAnimationFrame(drawMonolith);
+      } else if (sidebar && wrap.parentElement !== sidebar && sidebar !== document.body) {
+        wrap.style.position = 'relative';
+        wrap.style.left = '';
+        wrap.style.bottom = '';
+        wrap.style.zIndex = '';
+        sidebar.appendChild(wrap);
       }
     }
 
@@ -172,6 +217,7 @@ function buildHostHakimiMonolithBootstrapScript(payload = {}) {
 
     function destroy() {
       stopped = true;
+      if (unsubSharedObs) { try { unsubSharedObs(); } catch {} unsubSharedObs = null; }
       unmountMonolith();
       unmountSnowfall();
       try { delete window[KEY]; } catch { window[KEY] = undefined; }

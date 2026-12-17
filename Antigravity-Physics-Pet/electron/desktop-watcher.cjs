@@ -87,6 +87,8 @@ class DesktopWatcher {
     this.viewportMetrics = { cssWidth: 0, cssHeight: 0, dpr: 1 };
     this.lastCssOrigin = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
     this.lastScreensMsg = null;
+    this.lastScreensSig = '';
+    this.lastCursorPhys = null;
     this.lastCursorCss = null;
     this.hitRects = [];
     this.hitRectRevision = 0;
@@ -137,6 +139,9 @@ class DesktopWatcher {
       } catch {}
       this.proc = null;
     }
+    this.lastScreensSig = '';
+    this.lastCursorPhys = null;
+    this.dragging = false;
     this.lastIgnoreMouse = null;
   }
 
@@ -182,6 +187,12 @@ class DesktopWatcher {
 
   setDragging(on) {
     this.dragging = Boolean(on);
+    this._sendHelper({ cmd: 'set_dragging', dragging: this.dragging });
+    this._syncHoverAndPassthrough();
+  }
+
+  invalidatePassthroughCache() {
+    this.lastIgnoreMouse = null;
     this._syncHoverAndPassthrough();
   }
 
@@ -284,9 +295,12 @@ class DesktopWatcher {
       const scale = this._currentScale();
       const ox = this.unionPhysBounds.x;
       const oy = this.unionPhysBounds.y;
+      const px = Number(msg.x || 0);
+      const py = Number(msg.y || 0);
+      this.lastCursorPhys = { x: px, y: py };
       this.lastCursorCss = {
-        x: (Number(msg.x || 0) - ox) / scale.scaleX,
-        y: (Number(msg.y || 0) - oy) / scale.scaleY,
+        x: (px - ox) / scale.scaleX,
+        y: (py - oy) / scale.scaleY,
       };
       this.onCursor(this.lastCursorCss);
       this._syncHoverAndPassthrough();
@@ -352,6 +366,7 @@ class DesktopWatcher {
           const key = `${Math.round(cx)},${Math.round(cy)}`;
           if (key !== prevCurKey) {
             prevCurKey = key;
+            this.lastCursorPhys = { x: pt.x, y: pt.y };
             this.lastCursorCss = { x: cx, y: cy };
             this.onCursor(this.lastCursorCss);
             this._syncHoverAndPassthrough();
@@ -414,6 +429,19 @@ class DesktopWatcher {
     };
     const scale = this._currentScale();
     const screens = physScreens.map((s) => physicalRectToCss(s, this.unionPhysBounds, scale));
+    const sig = JSON.stringify({
+      screens,
+      ux: minX,
+      uy: minY,
+      uw: this.unionPhysBounds.width,
+      uh: this.unionPhysBounds.height,
+      sx: +scale.scaleX.toFixed(4),
+      sy: +scale.scaleY.toFixed(4),
+    });
+    if (sig === this.lastScreensSig && this.lastScreensMsg) {
+      return;
+    }
+    this.lastScreensSig = sig;
     const prev = this.lastCssOrigin;
     let remap = null;
     if (this.geometryRevision > 1 && (Math.abs(prev.scaleX - scale.scaleX) > 0.001 || Math.abs(prev.x - minX) > 0.5 || Math.abs(prev.y - minY) > 0.5)) {
@@ -426,6 +454,13 @@ class DesktopWatcher {
     }
     this.geometryRevision += 1;
     this.lastCssOrigin = { x: minX, y: minY, scaleX: scale.scaleX, scaleY: scale.scaleY };
+    if (this.lastCursorPhys) {
+      this.lastCursorCss = {
+        x: (this.lastCursorPhys.x - minX) / scale.scaleX,
+        y: (this.lastCursorPhys.y - minY) / scale.scaleY,
+      };
+      this._syncHoverAndPassthrough();
+    }
     this.lastScreensMsg = {
       screens,
       remap,

@@ -105,7 +105,7 @@ function buildSnapGuides({ composerRect = null, viewport, dockSize } = {}) {
     composerRect &&
     typeof composerRect === 'object' &&
     Number(composerRect.width) >= 120 &&
-    Number(composerRect.height) >= 40
+    Number(composerRect.height) >= 36
   );
 
   if (hasComposer) {
@@ -307,7 +307,7 @@ function encodeDockPosition({
     composerRect &&
     typeof composerRect === 'object' &&
     Number(composerRect.width) >= 120 &&
-    Number(composerRect.height) >= 40
+    Number(composerRect.height) >= 36
   );
 
   if (hasComposer) {
@@ -376,7 +376,7 @@ function decodeDockPosition({
     composerRect &&
     typeof composerRect === 'object' &&
     Number(composerRect.width) >= 120 &&
-    Number(composerRect.height) >= 40
+    Number(composerRect.height) >= 36
   );
 
   const pos = normalizeDockPosition(position);

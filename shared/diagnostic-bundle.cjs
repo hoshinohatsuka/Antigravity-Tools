@@ -50,7 +50,7 @@ function sanitizeDiagnosticText(input) {
 function buildDiagnosticBundle(opts = {}) {
   const includeConfig = opts.includeConfig !== false;
   const includeLogs = opts.includeLogs !== false;
-  const version = String(opts.version || '0.7.8');
+  const version = String(opts.version || '0.7.9');
   const category = String(opts.category || 'ui').slice(0, 24);
   const userTitle = sanitizeDiagnosticText(String(opts.title || '').trim()).slice(0, 120);
   const userDesc = sanitizeDiagnosticText(String(opts.description || '').trim()).slice(0, 2000);

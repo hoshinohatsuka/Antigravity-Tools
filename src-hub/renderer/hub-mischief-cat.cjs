@@ -64,6 +64,7 @@
         ['sound', 'soundEnabled', '🔊 合成萌猫音效 (WebAudio)'],
         ['dnd', 'doNotDisturb', '🔕 会议勿扰（暂停自动整蛊）'],
         ['jailed', 'jailed', '📦 瓦楞纸箱禁闭笼（探头反思）'],
+        ['realCursorSteal', 'realCursorSteal', '😈 真实抢鼠标 (最长 2.5s · 甩开即脱困)'],
       ];
       for (const [key, field, label] of toggles) {
         const lbl = el('label', 'toggle compact');
@@ -175,6 +176,7 @@
       const btns = [
         ['📝 拽一条便签', () => runAction('dragNote', {}, '小橘去屏边拽便签了！')],
         ['🖼️ 拽一张橘猫梗图', () => runAction('dragMeme', {}, '小橘去拽程序员梗图了！')],
+        ['🖱️ 触发追光标', () => runAction('cursorPrank', {}, '瞄准光标冲鸭——🐾')],
         ['🧹 一键清空弹窗', () => runAction('clearPopups', {}, '已清空全部桌面弹窗')],
         ['🐟 撒星光小鱼干', () => runAction('feedCrumbs', {}, '投喂了星光小鱼干 🐟')],
         ['🐱 呼唤喵一声', () => runAction('meow')],
@@ -214,6 +216,9 @@
       refs.sound.checked = pet.soundEnabled !== false;
       refs.dnd.checked = Boolean(pet.doNotDisturb);
       refs.jailed.checked = Boolean(pet.jailed);
+      if (refs.realCursorSteal) {
+        refs.realCursorSteal.checked = Boolean(pet.realCursorSteal);
+      }
       refs.maxPopups.value = String(pet.maxPopups || 3);
       refs.maxPopupsLabel.textContent = `同屏弹窗上限：${pet.maxPopups || 3} 个（当前活跃 ${pet.activePopups || 0}）`;
       refs.interval.value = String(pet.mischiefIntervalSec || 45);

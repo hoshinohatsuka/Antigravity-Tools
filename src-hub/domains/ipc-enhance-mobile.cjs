@@ -62,6 +62,7 @@ function registerEnhanceAndMobileIpc(ctx) {
     getCatService,
     getHachimiService,
     getPhysicsPetService,
+    syncExtraPetsFromPatch,
     getLiveToolWatcher,
     getCachedEpoch4State,
     getCachedEpoch5State,
@@ -459,6 +460,7 @@ function registerEnhanceAndMobileIpc(ctx) {
     if (catSvc && 'catPetEnabled' in hubPatch) catSvc.setEnabled(nextHub.catPetEnabled);
     if (hSvc && 'hachimiPetEnabled' in hubPatch) hSvc.setEnabled(nextHub.hachimiPetEnabled);
     if (pSvc && 'physicsPetEnabled' in hubPatch) pSvc.setEnabled?.(nextHub.physicsPetEnabled);
+    syncExtraPetsFromPatch?.(hubPatch, nextHub);
     await syncSpatialServices();
     persistBoundHostProfile({ forceSkinData: nextSkin });
     await getHostController()?.update?.(nextSkin);
@@ -486,6 +488,7 @@ function registerEnhanceAndMobileIpc(ctx) {
     if (catSvc && 'catPetEnabled' in restoreRes.hubPatch) catSvc.setEnabled(nextHub.catPetEnabled);
     if (hSvc && 'hachimiPetEnabled' in restoreRes.hubPatch) hSvc.setEnabled(nextHub.hachimiPetEnabled);
     if (pSvc && 'physicsPetEnabled' in restoreRes.hubPatch) pSvc.setEnabled?.(nextHub.physicsPetEnabled);
+    syncExtraPetsFromPatch?.(restoreRes.hubPatch, nextHub);
     await syncSpatialServices();
     persistBoundHostProfile({ forceSkinData: nextSkin });
     await getHostController()?.update?.(nextSkin);

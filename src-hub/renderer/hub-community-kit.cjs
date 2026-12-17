@@ -255,6 +255,18 @@
 
       const i18nHost = document.getElementById('community-i18n-hub-card');
       if (i18nHost) ensureI18nCard(i18nHost);
+
+      const quick3d = document.getElementById('quick-hakimi3d-pet');
+      if (quick3d) {
+        quick3d.checked = Boolean(data.hub?.hakimi3dPetEnabled);
+        if (!quick3d.__agyBound) {
+          quick3d.__agyBound = true;
+          quick3d.onchange = async (e) => {
+            const res = await api.hakimi3dPetAction('toggle', { enabled: Boolean(e.target.checked) });
+            if (res && applyState) applyState(res);
+          };
+        }
+      }
     }
 
     return { render };

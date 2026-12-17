@@ -27,3 +27,10 @@ $physicsOutput = [IO.Path]::ChangeExtension($physicsSource, '.exe')
   '/r:System.Windows.Forms.dll' '/r:System.Drawing.dll' '/r:System.Web.Extensions.dll' `
   ('/out:' + $physicsOutput) $physicsSource
 if ($LASTEXITCODE -ne 0) { throw 'PhysicsDesktopHost compilation failed' }
+
+$tugSource = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../Antigravity-MischiefCat-Pet/native/MischiefCursorTug.cs')).Path
+$tugOutput = [IO.Path]::ChangeExtension($tugSource, '.exe')
+& $csc '/nologo' '/codepage:65001' '/platform:x64' '/target:exe' '/optimize+' `
+  '/r:System.Web.Extensions.dll' `
+  ('/out:' + $tugOutput) $tugSource
+if ($LASTEXITCODE -ne 0) { throw 'MischiefCursorTug compilation failed' }

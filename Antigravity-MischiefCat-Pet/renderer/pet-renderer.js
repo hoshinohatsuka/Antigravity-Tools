@@ -335,6 +335,10 @@
     }
 
     phantomCursor.hidden = !next.sim?.phantomCursorActive;
+    phantomCursor.classList.toggle('facing-left', next.sim?.facingRight === false);
+    if (next.sim?.phantomCursorActive && Math.random() < 0.35) {
+      spawnPawprint(next.sim?.facingRight !== false);
+    }
 
     if (next.sim?.pose === 'nap_sleep' && Math.random() < 0.28) {
       spawnZzzParticle();

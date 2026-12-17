@@ -209,15 +209,22 @@ function createHostMockDom() {
   return { doc, MEl, MText };
 }
 
-test("E10-1: workspace-presets lists all 2 presets, auto-cleans decorations, and restores snapshot losslessly", () => {
+test("E10-1: workspace-presets lists all 4 presets, auto-cleans decorations, and restores snapshot losslessly", () => {
   assert.deepEqual(WORKSPACE_PRESET_IDS, [
     "claude-code-desktop",
     "starlight-dream",
+    "community-kit-default",
+    "hakimi-starlight-default",
   ]);
   const list = listWorkspacePresets();
-  assert.equal(list.length, 2);
+  assert.equal(list.length, 4);
   assert.equal(getWorkspacePreset("claude-code-desktop").cssThemeId, "builtin:claude-code-desktop");
   assert.equal(getWorkspacePreset("starlight-dream").track, "dream");
+  assert.equal(getWorkspacePreset("community-kit-default").skinPatch.communityThemeId, "google");
+  assert.equal(getWorkspacePreset("community-kit-default").hubPatch.hakimi3dPetEnabled, true);
+  assert.equal(getWorkspacePreset("hakimi-starlight-default").skinPatch.hakimiThemePreset, "crystal");
+  assert.equal(getWorkspacePreset("hakimi-starlight-default").skinPatch.activeWallpaper, "hakimi-starlight-video");
+  assert.equal(getWorkspacePreset("hakimi-starlight-default").hubPatch.hakimiLoopPetEnabled, true);
 
   const origSkin = {
     enabled: true,
@@ -538,9 +545,9 @@ test("E10-5: host runtime theme.cjs tags Claude Code / Linear structural roles a
   assert.equal(doc.getElementById("agy-cc-sidebar-topbar"), null);
 });
 
-test("E10-6: preload sandbox safety, 0.7.8 lock, verify-installers tab count & static redlines", () => {
+test("E10-6: preload sandbox safety, 0.7.9 lock, verify-installers tab count & static redlines", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.7.8");
+  assert.equal(pkg.version, "0.7.9");
 
   const preloadSrc = fs.readFileSync(path.join(ROOT, "src-hub", "preload.cjs"), "utf8");
   const reqMatches = [...preloadSrc.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1]);

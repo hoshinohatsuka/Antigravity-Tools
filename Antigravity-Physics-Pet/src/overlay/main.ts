@@ -368,7 +368,8 @@ async function main() {
       return;
     }
     if (e.button !== 0) return;
-    canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
     drag = { pet: target, id: e.pointerId, downAt: e.timeStamp, x0: e.clientX, y0: e.clientY, moved: 0 };
     sampler.clear();
     sampler.add(e.timeStamp, e.clientX, e.clientY);
@@ -377,30 +378,38 @@ async function main() {
     canvas.style.cursor = 'grabbing';
   });
 
-  canvas.addEventListener('pointermove', (e) => {
+  const onDragMove = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return;
     const coalesced = e.getCoalescedEvents?.() ?? [];
     for (const ce of coalesced.length ? coalesced : [e]) sampler.add(ce.timeStamp, ce.clientX, ce.clientY);
     drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0));
     const v = sampler.velocity(e.timeStamp, 50);
     drag.pet.moveHold(e.clientX, e.clientY, v.x, v.y);
-  });
+  };
 
-  const endDrag = (e: PointerEvent) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const now = e.timeStamp;
+  const endDrag = (e: PointerEvent | FocusEvent) => {
+    if (!drag) return;
+    if ('pointerId' in e && e.pointerId !== drag.id) return;
+    const now = typeof (e as PointerEvent).timeStamp === 'number' && (e as PointerEvent).timeStamp > 0
+      ? (e as PointerEvent).timeStamp
+      : performance.now();
     // 松手前已经停住 → 只是放下，不是甩
     const v = sampler.idleMs(now) > 50 ? { x: 0, y: 0 } : sampler.velocity(now, tuning.throwWindowMs);
-    const isClick = now - drag.downAt < 220 && drag.moved < 6;
+    const isClick = e.type === 'pointerup' && now - drag.downAt < 220 && drag.moved < 6;
     const heldPet = drag.pet;
+    const pointerId = drag.id;
     drag = null;
+    try {
+      if (canvas.hasPointerCapture?.(pointerId)) canvas.releasePointerCapture(pointerId);
+    } catch {}
     heldPet.release(v.x, v.y, isClick);
     host.setDragging(false);
     canvas.style.cursor = '';
   };
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
-  canvas.addEventListener('lostpointercapture', endDrag);
+  window.addEventListener('pointermove', onDragMove);
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('blur', endDrag);
 
   // ---------- 调教面板通信 ----------
 

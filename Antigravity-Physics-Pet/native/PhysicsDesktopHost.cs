@@ -112,9 +112,12 @@ internal static class PhysicsDesktopHost {
     private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
 
     private static volatile bool running = true;
+    private static volatile bool isDragging = false;
     private static long overlayHwndVal = 0;
     private static long carrierHwndVal = 0;
     private static int parentPid = 0;
+    private static int platformBusy = 0;
+    private static int inputBusy = 0;
 
     private struct ScreenRect {
         public int Left, Top, Right, Bottom;
@@ -400,6 +403,8 @@ internal static class PhysicsDesktopHost {
                         overlayHwndVal = obj.ContainsKey("hwnd") && obj["hwnd"] != null ? Convert.ToInt64(obj["hwnd"]) : 0;
                     } else if (cmd == "set_carrier") {
                         carrierHwndVal = obj.ContainsKey("id") && obj["id"] != null ? Convert.ToInt64(obj["id"]) : 0;
+                    } else if (cmd == "set_dragging") {
+                        isDragging = obj.ContainsKey("dragging") && obj["dragging"] != null && Convert.ToBoolean(obj["dragging"]);
                     } else if (cmd == "query_idle") {
                         var p = new Dictionary<string, object>();
                         p["idleMs"] = QueryIdleMs();
@@ -488,40 +493,44 @@ internal static class PhysicsDesktopHost {
                 }
             }
 
-            // 2. Cursor position (~60Hz on move only)
-            if (tick % 2 == 0) {
-                POINT pt;
-                if (GetCursorPos(out pt) && (pt.X != lastCursorX || pt.Y != lastCursorY)) {
-                    lastCursorX = pt.X;
-                    lastCursorY = pt.Y;
-                    var cp = new Dictionary<string, object>();
-                    cp["x"] = pt.X;
-                    cp["y"] = pt.Y;
-                    EmitEvent("cursor", cp);
-                }
+            // 2. Cursor position (~60-125Hz every tick for zero drag latency)
+            POINT pt;
+            if (GetCursorPos(out pt) && (pt.X != lastCursorX || pt.Y != lastCursorY)) {
+                lastCursorX = pt.X;
+                lastCursorY = pt.Y;
+                var cp = new Dictionary<string, object>();
+                cp["x"] = pt.X;
+                cp["y"] = pt.Y;
+                EmitEvent("cursor", cp);
             }
 
-            // 3. Visible top edges (10Hz)
-            if (nowMs - lastPlatformMs >= 100) {
+            // 3. Visible top edges (async 10Hz so DWM/EnumWindows never stalls cursor loop)
+            if (nowMs - lastPlatformMs >= 100 && Interlocked.CompareExchange(ref platformBusy, 1, 0) == 0) {
                 lastPlatformMs = nowMs;
-                var edges = QueryPlatforms();
-                var arr = new List<Dictionary<string, object>>(edges.Count);
-                for (int i = 0; i < edges.Count; i++) {
-                    var e = edges[i];
-                    var d = new Dictionary<string, object>();
-                    d["id"] = e.Id;
-                    d["x0"] = e.X0;
-                    d["x1"] = e.X1;
-                    d["y"] = e.Y;
-                    arr.Add(d);
-                }
-                string pJson = Json.Serialize(arr);
-                if (pJson != lastPlatformsJson) {
-                    lastPlatformsJson = pJson;
-                    var payload = new Dictionary<string, object>();
-                    payload["platforms"] = arr;
-                    EmitEvent("platforms", payload);
-                }
+                ThreadPool.QueueUserWorkItem(delegate {
+                    try {
+                        var edges = QueryPlatforms();
+                        var arr = new List<Dictionary<string, object>>(edges.Count);
+                        for (int i = 0; i < edges.Count; i++) {
+                            var e = edges[i];
+                            var d = new Dictionary<string, object>();
+                            d["id"] = e.Id;
+                            d["x0"] = e.X0;
+                            d["x1"] = e.X1;
+                            d["y"] = e.Y;
+                            arr.Add(d);
+                        }
+                        string pJson = Json.Serialize(arr);
+                        if (pJson != lastPlatformsJson) {
+                            lastPlatformsJson = pJson;
+                            var payload = new Dictionary<string, object>();
+                            payload["platforms"] = arr;
+                            EmitEvent("platforms", payload);
+                        }
+                    } catch { } finally {
+                        Interlocked.Exchange(ref platformBusy, 0);
+                    }
+                });
             }
 
             // 4. Screens & taskbar workArea (2Hz debounced on change)
@@ -551,17 +560,23 @@ internal static class PhysicsDesktopHost {
                 }
             }
 
-            // 6. Focused input / caret probe (4Hz with 200ms watchdog timeout)
-            if (nowMs - lastInputMs >= 250) {
+            // 6. Focused input / caret probe (async 4Hz so slow GUI threads never block cursor loop)
+            if (nowMs - lastInputMs >= 250 && Interlocked.CompareExchange(ref inputBusy, 1, 0) == 0) {
                 lastInputMs = nowMs;
-                var zone = ProbeInputWithWatchdog(200);
-                string ij = zone == null ? "null" : Json.Serialize(zone);
-                if (ij != lastInputJson) {
-                    lastInputJson = ij;
-                    var payload = new Dictionary<string, object>();
-                    payload["zone"] = zone;
-                    EmitEvent("input", payload);
-                }
+                ThreadPool.QueueUserWorkItem(delegate {
+                    try {
+                        var zone = ProbeInputWithWatchdog(200);
+                        string ij = zone == null ? "null" : Json.Serialize(zone);
+                        if (ij != lastInputJson) {
+                            lastInputJson = ij;
+                            var payload = new Dictionary<string, object>();
+                            payload["zone"] = zone;
+                            EmitEvent("input", payload);
+                        }
+                    } catch { } finally {
+                        Interlocked.Exchange(ref inputBusy, 0);
+                    }
+                });
             }
 
             // 7. System idle time heartbeat (1Hz)
@@ -572,9 +587,9 @@ internal static class PhysicsDesktopHost {
                 EmitEvent("idle", payload);
             }
 
-            // 8. Topmost guard (1Hz, non-activating)
+            // 8. Topmost guard (1Hz, skipped while dragging so active drag capture stays uninterrupted)
             long ov = overlayHwndVal;
-            if (ov != 0 && nowMs - lastTopmostMs >= 1000) {
+            if (!isDragging && ov != 0 && nowMs - lastTopmostMs >= 1000) {
                 lastTopmostMs = nowMs;
                 IntPtr ohw = new IntPtr(ov);
                 if (IsWindow(ohw)) {

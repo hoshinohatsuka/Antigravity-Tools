@@ -738,7 +738,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     const wallpapers = [
-      { id: 'builtin', label: '内置默认壁纸（星梦设定集）', exists: !wallpaperError, builtin: true, mediaType: 'image', mime: 'image/png' },
+      ...(typeof loader.listBuiltinWallpapers === 'function' ? loader.listBuiltinWallpapers(!wallpaperError) : [{ id: 'builtin', label: '内置默认壁纸（星梦设定集）', exists: !wallpaperError, builtin: true, mediaType: 'image', mime: 'image/png' }]),
       ...(s.customWallpapers || []).map((p) => {
         const info = getCachedWallpaperInfo(p);
         return {
@@ -2228,7 +2228,7 @@ if (!app.requestSingleInstanceLock()) {
     createHubOnboardingController,
     getHostController: () => hostController,
     getCatService: () => catService,
-    getHachimiService: () => hachimiService, getPhysicsPetService: () => extraPets?.getPhysicsPetService?.(),
+    getHachimiService: () => hachimiService, getPhysicsPetService: () => extraPets?.getPhysicsPetService?.(), syncExtraPetsFromPatch: (p, c) => extraPets?.syncEnabledFromPatch?.(p, c),
     getLiveToolWatcher: () => liveToolWatcher,
     getCachedEpoch4State: () => cachedEpoch4State,
     getCachedEpoch5State: () => cachedEpoch5State,
@@ -2571,6 +2571,7 @@ if (!app.requestSingleInstanceLock()) {
     contextMonitor.on('change', () => {
       const snap = contextMonitor.snapshot;
       cyberBus.emitContext(snap);
+      extraPets?.feedContext?.(snap);
       const nextAlert = snap?.online ? (snap.level || 'normal') : 'normal';
       if (cyberLabs.get('shaderEnabled') && nextAlert !== lastShaderAlertLevel) {
         lastShaderAlertLevel = nextAlert;

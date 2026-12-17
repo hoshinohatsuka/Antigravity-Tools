@@ -2,7 +2,7 @@
 
 /**
  * @file Original Starlight Mischief Tabby content bank & safe custom directory loader.
- * Contains 100% clean-room original programmer cat notes, 6 meme descriptors, 6 hats,
+ * Contains 100% clean-room original programmer cat notes, 14 meme descriptors, 6 hats,
  * 4 interactive toys, and traversal-safe local asset scanning.
  */
 
@@ -45,6 +45,51 @@ const BUILTIN_NOTES = Object.freeze([
   '谁在说“只改这一行不会出问题”？本喵耳朵竖起来了！',
   '瓦楞纸箱虽好，可不要把乖猫咪关太久哦 📦',
   '今天也是 0 warning / 0 error 的幸运星海日喵~',
+  '喂，盯着屏幕看半天了，是在摸鱼还是在发呆？带本喵一个呗！',
+  '鼠标摇得比本喵尾巴还勤快，说，是不是又在偷偷刷帖子？',
+  '别敲啦，键盘都要起火了，快停下给本喵揉揉肚皮充充电！',
+  '摸鱼一时爽，一直摸鱼一直爽……嘘，老板过来了，本喵帮你盯梢！',
+  '本喵掐指一算，你现在急需一杯冰美式和十五分钟的吸猫时间！',
+  '听说打工人的最高境界是人机合一，那你现在是在人机划水吗？',
+  '你的代码写得怎么样不知道，但你切屏躲老板的手速，本喵直呼内行！',
+  '别卷了别卷了，本喵的星星发夹都被你卷掉啦，快来陪小橘玩！',
+  '这个 Bug 它有自己的想法，本喵踩一脚键盘说不定就给踩好了！',
+  '别挠头啦，头发再掉就跟本喵的猫毛一样多啦！快看看 git blame！',
+  '奇怪，刚才还好好的，怎么一运行就全红了？要不本喵帮你喵两声开光？',
+  '遇事不决，先重启一下。如果重启还不行，那就摸摸本喵的猫头！',
+  '别看本喵，本喵只是一只小猫咪，除了吃小鱼干什么 Bug 都解决不了！',
+  '报错提示说你这里缺个东西，本喵觉得你可能缺的是脑洞和猫条！',
+  'Debug 就像在干草堆里找针，别找了，不如把本喵抱起来吸一口！',
+  '恭喜你，又成功创造了一个能跑通但谁也看不懂的神秘量子 Bug！',
+  '让 AI 帮你写代码？本喵看了都点头，但记得自己再 Review 一遍喵~',
+  '你的 Prompt 写得像天书一样，AI 看了都想连夜打包行李离家出走！',
+  'AI 写完你来改，这算不算你俩联手在给本喵演双口相声呢？',
+  '喂，别光顾着问 AI 啦，它又不会踩键盘撒娇，多问问本喵饿不饿！',
+  '“代码生成完毕，请查收”——哼，本喵倒要看看待会儿测不测得过！',
+  '别信什么 AI 会替代你，至少它不会像本喵一样霸占你的腕托打盹！',
+  '天都黑成这样了还不下班？本喵的夜视眼都快被你的屏幕亮瞎啦！',
+  '还在加班？再不歇会儿本喵就一屁股坐断你的 Ctrl+S 快捷键喵！',
+  '这么晚了还不回家，你是要把工位当成猫咖、把本喵当全职监工吗？',
+  '加班加到眼冒金星，小橘心疼死啦！快喝口温水揉揉脖子~',
+  '看看窗外，路灯都打哈欠了，两脚兽怎么比夜行猫还能熬夜？',
+  '别熬啦，今天的需求清单是做不完的，但本喵的瞌睡虫已经占领高地了！',
+  '祖传代码你也敢动？本喵看你像在拆连环彩蛋，一碰全弹出红框！',
+  '重构前：我要写出如诗般优雅的架构；重构后：能跑就行，求别报错！',
+  '这团逻辑好像刚被我抓散的毛线球，越扯越长，不如先写个单测兜底！',
+  '“只是顺手重构一下”——本喵掐爪一算，今晚又多了一个 Commit！',
+  '乱成一锅粥的模块不要急，先给它裹层适配器……本喵踩两脚就顺了！',
+  '100 个 Merge Conflict？本喵十根指头加尾巴都数不过来谁是主干啦！',
+  '提交信息只写 “Fix Bug”，到底修了啥？跟本喵藏小鱼干一样神秘！',
+  '敲 `--force` 前深呼吸三次！本喵的星星发夹都要被你吓飞啦！',
+  '刚才谁把调试 `console.log` 顺手交到 main 啦？本喵假装没看见~',
+  '冲突标记 `<<<<<<< HEAD` 多得像本喵在猫抓板上留下的胜利战绩！',
+  '提交记录连续十条都是 “Update”，本喵怀疑你只是在猫踩键盘~',
+  '需求又变了？本喵这就化身招财猫把草稿纸叠成小纸船！',
+  '“这个功能很简单，就加一个小开关”——听完连本喵耳朵都飞机耳了！',
+  '需求文档第 99 版上线：本喵宣布今日工位正式转型为橘猫心理咨询室！',
+  '五彩斑斓的黑配极简霓虹流光？小橘直接给你召唤星海 Dream-Skin！',
+  '方案改了八百遍最后用回第一版？果然第一直觉和第一口罐头最香！',
+  '新需求来了也别慌，本喵蹲在屏幕角给你加油，一点点啃完下班~',
 ]);
 
 const BUILTIN_MEMES = Object.freeze([
@@ -54,6 +99,14 @@ const BUILTIN_MEMES = Object.freeze([
   { id: 'spaghetti_code', file: 'meme_spaghetti_code.webp', caption: '祖传毛线球重构成果展示：一团线头也没丢！' },
   { id: 'compile_99', file: 'meme_compile_99.webp', caption: '编译进度 99% 与三杯见底的美式……' },
   { id: 'stole_semicolon', file: 'meme_stole_semicolon.webp', caption: '桀桀桀~ 本喵把你最后一行的分号 `;` 叼跑咯！' },
+  { id: 'hotfix_prod', file: 'meme_hotfix_prod.webp', caption: '周五热修复直接上生产：冰美式在手，警报别来沾边 🔥' },
+  { id: 'scope_creep', file: 'meme_scope_creep.webp', caption: '“只改一点点需求” → 便利贴 V99 堆成比猫还高的山 📑' },
+  { id: 'ai_hallucination', file: 'meme_ai_hallucination.webp', caption: '用放大镜鉴赏 AI 一本正经编出来的 API：你再编？ 🔍' },
+  { id: 'css_center_div', file: 'meme_css_center_div.webp', caption: 'CSS 垂直居中对齐现场：两只肉垫推到冒汗也偏 1px 📦' },
+  { id: 'mind_blown', file: 'meme_mind_blown.webp', caption: '产品说“这个逻辑很简单”：本喵当场 CPU 过载冒烟 🤯' },
+  { id: 'paw_keyboard', file: 'meme_paw_keyboard.webp', caption: '爪子已按死机械键盘：今晚禁止提交危险代码，快去休息！ 🐾' },
+  { id: 'lie_flat', file: 'meme_lie_flat.webp', caption: '拔掉电源原地摊成橘猫饼：没两罐头决不起来干活 🐟' },
+  { id: 'midnight_debug', file: 'meme_midnight_debug.webp', caption: '凌晨两点和全息小黄鸭对着报错叹气：究竟谁写的？！ 🦆' },
 ]);
 
 const HATS = Object.freeze([

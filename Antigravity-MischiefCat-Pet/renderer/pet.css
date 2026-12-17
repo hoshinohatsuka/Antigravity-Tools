@@ -158,15 +158,20 @@ body {
 
 #phantom-cursor {
   position: absolute;
-  right: 18px;
-  bottom: 34px;
-  width: 24px;
-  height: 28px;
+  right: 12px;
+  bottom: 44px;
+  width: 26px;
+  height: 30px;
   pointer-events: none;
-  background: linear-gradient(135deg, #ffffff 0%, #dbeafe 100%);
-  clip-path: polygon(0 0, 0 24px, 6px 18px, 11px 27px, 15px 25px, 10px 16px, 19px 16px);
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.75));
-  transform: rotate(-22deg);
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
+  transform: rotate(-16deg);
+  transition: left 0.08s ease, right 0.08s ease;
+}
+
+#phantom-cursor.facing-left {
+  right: auto;
+  left: 12px;
+  transform: rotate(16deg) scaleX(-1);
 }
 
 #phantom-cursor[hidden] {

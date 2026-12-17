@@ -70,8 +70,8 @@ function createHakimiLoopPetService(options = {}) {
   const onThemePrefSync = typeof options.onThemePrefSync === 'function' ? options.onThemePrefSync : () => {};
   let getQuotaSummary = typeof options.getQuotaSummary === 'function' ? options.getQuotaSummary : () => null;
 
-  let enabled = bool(persistedCfg.enabled, false);
-  let lowGpuIdle = bool(persistedCfg.lowGpuIdle, true);
+  let enabled = options.enabled !== undefined ? Boolean(options.enabled) : bool(persistedCfg.enabled, false);
+  let lowGpuIdle = options.lowGpuIdle !== undefined ? Boolean(options.lowGpuIdle) : bool(persistedCfg.lowGpuIdle, true);
   let desktopPos = persistedCfg.desktopPos && typeof persistedCfg.desktopPos.x === 'number' && typeof persistedCfg.desktopPos.y === 'number'
     ? { x: Math.round(persistedCfg.desktopPos.x), y: Math.round(persistedCfg.desktopPos.y) }
     : null;
@@ -517,6 +517,13 @@ function createHakimiLoopPetService(options = {}) {
         autoUnlocked: res.autoUnlocked,
         kwHint: String(kwHint || ''),
       });
+    }
+    if (res.egg && res.egg.themeFx) {
+      Promise.resolve(onHostAction('theme_fx', {
+        fx: res.egg.themeFx,
+        dur: res.egg.fxDur || 5200,
+        eggId: res.egg.id,
+      })).catch(() => {});
     }
     return res;
   }

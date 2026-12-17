@@ -260,6 +260,7 @@ test('MC-3: Gentle-by-default state sanitization and safe custom asset loader', 
     const def = defaultState();
     assert.equal(def.enabled, false);
     assert.equal(def.mischiefEnabled, false);
+    assert.equal(def.realCursorSteal, false);
     assert.equal(def.maxPopups, 3);
     assert.equal(def.sizePx, 180);
 
@@ -398,6 +399,17 @@ test('MC-5: createMischiefCatPetService Gentle-first guards, Mischief drag/chase
     assert.equal(memeRes.ok, true);
     assert.ok(svc.popupPool.getActiveCount() >= 2);
     assert.deepEqual(svc.startCursorChasePrank(), { ok: true });
+    // Manual cursor chase works and transitions cleanly into drag_carry steal pose
+    await svc.setConfig({ mischiefEnabled: false });
+    assert.deepEqual(svc.startCursorChasePrank({ manual: true }), { ok: true });
+    for (let stepIdx = 0; stepIdx < 160 && svc._internal.sim.mode === 'chase_approach'; stepIdx += 1) {
+      svc._internal.stepSimulation(0.032);
+    }
+    assert.equal(svc._internal.sim.mode, 'chase_steal');
+    assert.equal(svc._internal.sim.pose, 'drag_carry');
+    assert.equal(svc._internal.sim.phantomCursorActive, true);
+    assert.ok((svc._internal.sim.modeUntil - Date.now()) <= 2600);
+    await svc.setConfig({ mischiefEnabled: true });
 
     // IPC sprite-bytes traversal defense
     const spriteHandler = mock.ipcHandlers.get('mischief-cat:internal:sprite-bytes');
@@ -432,7 +444,7 @@ test('MC-5: createMischiefCatPetService Gentle-first guards, Mischief drag/chase
   }
 });
 
-test('MC-6: Hub IPC, ExtraPetsCoordinator, 6-pet UI & v0.7.8 modularization guardrails', async () => {
+test('MC-6: Hub IPC, ExtraPetsCoordinator, 6-pet UI & v0.7.9 modularization guardrails', async () => {
   assert.equal(DEFAULT_HUB_CONFIG.mischiefCatPetEnabled, false);
 
   const handlers = new Map();
@@ -485,7 +497,7 @@ test('MC-6: Hub IPC, ExtraPetsCoordinator, 6-pet UI & v0.7.8 modularization guar
   assert.equal(navBtns, 13, `Hub navigation must remain strictly 13 tabs, got ${navBtns}`);
   assert.ok(indexHtml.includes('id="quick-mischief-cat-pet"'));
   assert.ok(indexHtml.includes('id="mischief-cat-hub-card"'));
-  assert.ok(indexHtml.includes('v0.7.8'));
+  assert.ok(indexHtml.includes('v0.7.9'));
 
   for (const rel of ['tools/build-installers.cjs', 'tools/build-linux.cjs', 'shared/self-updater.cjs', 'NOTICE.md', 'ASSETS.md']) {
     const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -493,7 +505,7 @@ test('MC-6: Hub IPC, ExtraPetsCoordinator, 6-pet UI & v0.7.8 modularization guar
   }
 });
 
-test('MC-7: 14 Nano Banana binary assets exist within caps and all MischiefCat sources pass static redlines', () => {
+test('MC-7: 22 Nano Banana binary assets exist within caps and all MischiefCat sources pass static redlines', () => {
   const spritesDir = path.join(ROOT, 'Antigravity-MischiefCat-Pet', 'assets', 'sprites');
   for (const file of Object.values(SPRITE_FILES)) {
     const p = path.join(spritesDir, file);
@@ -502,8 +514,9 @@ test('MC-7: 14 Nano Banana binary assets exist within caps and all MischiefCat s
   }
 
   const memesDir = path.join(ROOT, 'Antigravity-MischiefCat-Pet', 'assets', 'memes');
-  assert.equal(BUILTIN_MEMES.length, 6);
-  assert.equal(BUILTIN_NOTES.length, 24);
+  assert.equal(BUILTIN_MEMES.length, 14);
+  assert.ok(BUILTIN_NOTES.length >= 64, `Expected >= 64 notes, got ${BUILTIN_NOTES.length}`);
+  assert.ok(fs.existsSync(path.join(ROOT, 'Antigravity-MischiefCat-Pet', 'native', 'MischiefCursorTug.cs')));
   for (const m of BUILTIN_MEMES) {
     const p = path.join(memesDir, m.file);
     const buf = fs.readFileSync(p);

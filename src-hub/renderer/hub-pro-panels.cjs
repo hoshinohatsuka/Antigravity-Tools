@@ -40,7 +40,7 @@
       if ($('preset-active-note')) {
         $('preset-active-note').textContent = activeObj
           ? `当前启用「${activeObj.name}」· ${activeObj.subtitle}`
-          : '选择「Claude Code Desktop」将自动静音壁纸、流光与双桌宠，专注于清晰代码对话；退出预设可随时无损还原原开关。';
+          : '一键切换四大工作区预设（Claude Code Desktop · 星梦二次元 · 社区套件 Google Prism · 哈基米星海 Crystal）；退出预设可随时无损还原原开关。';
       }
       if ($('preset-quick-statusline-toggle')) $('preset-quick-statusline-toggle').checked = Boolean(s.proStatuslineEnabled);
       if ($('preset-quick-palette-toggle')) $('preset-quick-palette-toggle').checked = Boolean(s.commandPaletteEnabled);
@@ -358,7 +358,7 @@
           };
           $('updater-status-badge').textContent = badgeLabels[updater.state] || '手动触发';
         }
-        if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.7.8'}`;
+        if ($('updater-current-ver')) $('updater-current-ver').textContent = `v${updater.currentVersion || '0.7.9'}`;
         if ($('updater-latest-ver')) $('updater-latest-ver').textContent = updater.latestVersion ? `v${updater.latestVersion}` : '待检查';
         if ($('updater-source-label')) $('updater-source-label').textContent = updater.sourceLabel || '—';
         if ($('updater-message')) $('updater-message').textContent = updater.message || '';

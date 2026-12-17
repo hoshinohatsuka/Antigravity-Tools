@@ -167,7 +167,7 @@ function createHakimi3DPetService(options = {}) {
       y: Number.isFinite(winOpts.y) ? winOpts.y : undefined,
       transparent: true,
       frame: false,
-      resizable: false,
+      resizable: true,
       movable: false,
       minimizable: false,
       maximizable: false,

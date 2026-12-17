@@ -1762,6 +1762,30 @@ class SubagentTracker {
     if (activeDirty) {
       this.onChange();
     }
+    this._pruneBoundedCaches();
+  }
+
+  _pruneBoundedCaches() {
+    while (this.knownConvMeta.size > 200) {
+      const k = this.knownConvMeta.keys().next().value;
+      if (k === undefined) break;
+      this.knownConvMeta.delete(k);
+    }
+    while (this.childConversations.size > 400) {
+      const k = this.childConversations.values().next().value;
+      if (k === undefined) break;
+      this.childConversations.delete(k);
+    }
+    while (this.retiredKeys.size > 400) {
+      const k = this.retiredKeys.values().next().value;
+      if (k === undefined) break;
+      this.retiredKeys.delete(k);
+    }
+    while (this.closedSwarms.size > 100) {
+      const k = this.closedSwarms.keys().next().value;
+      if (k === undefined) break;
+      this.closedSwarms.delete(k);
+    }
   }
 
   dispose() {

@@ -27,6 +27,7 @@ function defaultState() {
   return {
     enabled: false,
     mischiefEnabled: false,
+    realCursorSteal: false,
     maxPopups: 3,
     mischiefIntervalSec: 45,
     pawprintsEnabled: true,
@@ -71,6 +72,7 @@ function sanitizeState(raw, prev = defaultState()) {
   return {
     enabled: bool(src.enabled, bool(base.enabled, false)),
     mischiefEnabled: bool(src.mischiefEnabled, bool(base.mischiefEnabled, false)),
+    realCursorSteal: bool(src.realCursorSteal, bool(base.realCursorSteal, false)),
     maxPopups: Math.round(finite(src.maxPopups, base.maxPopups, 1, 6)),
     mischiefIntervalSec: Math.round(finite(src.mischiefIntervalSec, base.mischiefIntervalSec, 15, 180)),
     pawprintsEnabled: bool(src.pawprintsEnabled, bool(base.pawprintsEnabled, true)),

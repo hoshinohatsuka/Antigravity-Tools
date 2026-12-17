@@ -42,10 +42,12 @@ function installCommunityMuseClawd(cfg) {
   let wasBusy = false;
   let busyStartedAt = 0;
   let lastMuseLayoutKey = '';
+  let museOffsetX = 0;
   let composerResizeObs = null;
   let petDragSuppressClick = false;
   let petBridgeDetached = false;
   let museMo = null;
+  let unsubSharedMo = null;
   let museRaf = 0;
 
   // ==================== Clawd State ====================
@@ -254,7 +256,9 @@ html.dark #hakimi-say { background: #1c222e; color: #edf0f7; border-color: rgba(
       stageEl.style.display = 'none';
       return;
     }
-    const centerX = Math.round(cr.left + cr.width / 2);
+    const maxOff = Math.max(0, Math.round(cr.width * 0.4));
+    const clampedOff = Math.max(-maxOff, Math.min(maxOff, Math.round(museOffsetX)));
+    const centerX = Math.round(cr.left + cr.width / 2 + clampedOff);
     const topPx = 37;
     const key = centerX + ',' + topPx + ',' + (stageEl.classList.contains('collapsed') ? 1 : 0);
     if (key !== lastMuseLayoutKey) {
@@ -272,14 +276,28 @@ html.dark #hakimi-say { background: #1c222e; color: #edf0f7; border-color: rgba(
     let moved = false;
     let dragArmed = false;
     let holdTimer = 0;
-    let sx = 0, sy = 0, lx = 0, ly = 0;
+    let sx = 0, sy = 0, lx = 0, ly = 0, baseOffsetX = 0;
     let gestureId = '';
 
     const onMove = (e) => {
       if (!down) return;
       lx = e.screenX;
       ly = e.screenY;
-      if (!moved && Math.hypot(lx - sx, ly - sy) >= 6) moved = true;
+      if (!moved && Math.hypot(lx - sx, ly - sy) >= 6) {
+        moved = true;
+        petDragSuppressClick = true;
+      }
+      if (dragArmed) {
+        emitAction({
+          type: 'hakimi3d-drag-bridge',
+          action: 'move',
+          pointer: { x: Math.round(lx), y: Math.round(ly) },
+          gestureId,
+        });
+      } else if (moved) {
+        museOffsetX = baseOffsetX + (lx - sx);
+        layoutMuseStage();
+      }
     };
     const onEnd = (e, cancelled) => {
       if (!down) return;
@@ -309,6 +327,7 @@ html.dark #hakimi-say { background: #1c222e; color: #edf0f7; border-color: rgba(
       petDragSuppressClick = false;
       sx = lx = e.screenX;
       sy = ly = e.screenY;
+      baseOffsetX = museOffsetX;
       gestureId = 'host-' + Date.now();
       window.addEventListener('pointermove', onMove, true);
       window.addEventListener('pointerup', onUp, true);
@@ -623,7 +642,11 @@ html.dark #hakimi-say { background: #1c222e; color: #edf0f7; border-color: rgba(
     layoutMuseStage();
   }, sigOpt);
 
-  if (typeof MutationObserver !== 'undefined' && document.body) {
+  if (window.__agySharedObserverV1 && typeof window.__agySharedObserverV1.subscribe === 'function') {
+    unsubSharedMo = window.__agySharedObserverV1.subscribe('community-muse-clawd', () => {
+      syncActivityAndMount();
+    });
+  } else if (typeof MutationObserver !== 'undefined' && document.body) {
     museMo = new MutationObserver(() => {
       if (museRaf) return;
       museRaf = window.requestAnimationFrame(() => {
@@ -637,6 +660,7 @@ html.dark #hakimi-say { background: #1c222e; color: #edf0f7; border-color: rgba(
   function destroy() {
     if (ac) ac.abort();
     if (museRaf) { window.cancelAnimationFrame(museRaf); museRaf = 0; }
+    if (unsubSharedMo) { try { unsubSharedMo(); } catch {} unsubSharedMo = null; }
     if (museMo) { try { museMo.disconnect(); } catch {} museMo = null; }
     unmountMuseStage();
     unmountClawd();
@@ -651,6 +675,10 @@ html.dark #hakimi-say { background: #1c222e; color: #edf0f7; border-color: rgba(
       if (!currentCfg.museEnabled && !currentCfg.clawdEnabled) {
         destroy();
         return { museEnabled: false, clawdEnabled: false };
+      }
+      if (currentCfg.petBridgeDetached !== undefined) {
+        petBridgeDetached = Boolean(currentCfg.petBridgeDetached);
+        document.getElementById('hakimi-muse-stage')?.classList.toggle('pet-detached', petBridgeDetached);
       }
       syncActivityAndMount();
       return { museEnabled: Boolean(currentCfg.museEnabled), clawdEnabled: Boolean(currentCfg.clawdEnabled) };

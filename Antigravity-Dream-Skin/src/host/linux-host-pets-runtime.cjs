@@ -121,7 +121,14 @@ function buildLinuxHostPetsRuntimeSource() {
         url = dataUrlToBlobUrl(dataUrl, mime) || String(dataUrl);
         if (blobCache.size >= 40) {
           const oldest = blobCache.keys().next().value;
-          if (oldest !== undefined) blobCache.delete(oldest);
+          if (oldest !== undefined) {
+            const oldUrl = blobCache.get(oldest);
+            blobCache.delete(oldest);
+            if (typeof oldUrl === 'string' && oldUrl.startsWith('blob:')) {
+              blobUrlsToRevoke.delete(oldUrl);
+              try { URL.revokeObjectURL(oldUrl); } catch {}
+            }
+          }
         }
         blobCache.set(entry.key, url);
       }

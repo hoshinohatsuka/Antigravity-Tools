@@ -594,22 +594,52 @@ function buildHostHorizonOrbRuntimeSource() {
     const uboIdx = gl.getUniformBlockIndex(intProg, "HorizonUniformsObject");
     if (uboIdx !== gl.INVALID_INDEX) gl.uniformBlockBinding(intProg, uboIdx, 0);
 
-    return { gl, intProg, cmpProg, vbo, noiseTex, fboTex, fbo, ubo };
+    const locIntPos = gl.getAttribLocation(intProg, "aPosition");
+    const locCmpPos = gl.getAttribLocation(cmpProg, "aPosition");
+    const cmpLocs = {
+      tex: gl.getUniformLocation(cmpProg, "uInteriorTexture"),
+      frame: gl.getUniformLocation(cmpProg, "uBaseShaderFrame"),
+      mic: gl.getUniformLocation(cmpProg, "uMicLevel"),
+      surfScale: gl.getUniformLocation(cmpProg, "uSurfaceScale"),
+      speakScale: gl.getUniformLocation(cmpProg, "uUserSpeakingScale"),
+      reveal: gl.getUniformLocation(cmpProg, "uConnectionRevealAmount"),
+    };
+    const uBuf = new ArrayBuffer(64);
+    const fv = new Float32Array(uBuf);
+    const uv = new Uint32Array(uBuf);
+
+    return { gl, intProg, cmpProg, vbo, noiseTex, fboTex, fbo, ubo, locIntPos, locCmpPos, cmpLocs, uBuf, fv, uv };
+  }
+
+  function releaseWebGlResources() {
+    if (!glState) return;
+    const { gl, intProg, cmpProg, vbo, noiseTex, fboTex, fbo, ubo } = glState;
+    try {
+      if (intProg) gl.deleteProgram?.(intProg);
+      if (cmpProg) gl.deleteProgram?.(cmpProg);
+      if (noiseTex) gl.deleteTexture?.(noiseTex);
+      if (fboTex) gl.deleteTexture?.(fboTex);
+      if (fbo) gl.deleteFramebuffer?.(fbo);
+      if (vbo) gl.deleteBuffer?.(vbo);
+      if (ubo) gl.deleteBuffer?.(ubo);
+      gl.getExtension?.("WEBGL_lose_context")?.loseContext?.();
+    } catch {}
+    glState = null;
   }
 
   function renderFrame() {
     if (stopped || !cfg.enabled) return;
-    if (document.hidden) return;
+    if (document.hidden) {
+      rafId = 0;
+      return;
+    }
     const canvas = document.getElementById("agy-horizon-orb-canvas");
-    if (!canvas) return;
+    if (!canvas) { rafId = 0; return; }
     frameNum += cfg.performanceGuardEnabled ? 0.35 : 0.9;
     const pal = resolvePaletteMeta();
 
     if (glState) {
-      const { gl, intProg, cmpProg, vbo, noiseTex, fboTex, fbo, ubo } = glState;
-      const uBuf = new ArrayBuffer(64);
-      const fv = new Float32Array(uBuf);
-      const uv = new Uint32Array(uBuf);
+      const { gl, intProg, cmpProg, vbo, noiseTex, fboTex, fbo, ubo, locIntPos, locCmpPos, cmpLocs, uBuf, fv, uv } = glState;
       fv[0] = frameNum; fv[1] = frameNum; fv[2] = 0.6; fv[3] = frameNum * 0.45; fv[4] = 0.08; fv[5] = 0.25;
       fv[6] = Math.sin(frameNum * 0.01) * 0.04; fv[7] = Math.cos(frameNum * 0.012) * 0.04;
       fv[8] = Math.cos(frameNum * 0.008) * 0.04; fv[9] = Math.sin(frameNum * 0.014) * 0.04;
@@ -623,8 +653,7 @@ function buildHostHorizonOrbRuntimeSource() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.viewport(0, 0, 128, 128);
       gl.useProgram(intProg);
-      const locPos = gl.getAttribLocation(intProg, "aPosition");
-      if (locPos >= 0) { gl.enableVertexAttribArray(locPos); gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0); }
+      if (locIntPos >= 0) { gl.enableVertexAttribArray(locIntPos); gl.vertexAttribPointer(locIntPos, 2, gl.FLOAT, false, 0, 0); }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, noiseTex);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -634,16 +663,15 @@ function buildHostHorizonOrbRuntimeSource() {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(cmpProg);
-      const locCmp = gl.getAttribLocation(cmpProg, "aPosition");
-      if (locCmp >= 0) { gl.enableVertexAttribArray(locCmp); gl.vertexAttribPointer(locCmp, 2, gl.FLOAT, false, 0, 0); }
+      if (locCmpPos >= 0) { gl.enableVertexAttribArray(locCmpPos); gl.vertexAttribPointer(locCmpPos, 2, gl.FLOAT, false, 0, 0); }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, fboTex);
-      gl.uniform1i(gl.getUniformLocation(cmpProg, "uInteriorTexture"), 0);
-      gl.uniform1f(gl.getUniformLocation(cmpProg, "uBaseShaderFrame"), frameNum);
-      gl.uniform1f(gl.getUniformLocation(cmpProg, "uMicLevel"), 0.2);
-      gl.uniform1f(gl.getUniformLocation(cmpProg, "uSurfaceScale"), 0.94);
-      gl.uniform1f(gl.getUniformLocation(cmpProg, "uUserSpeakingScale"), 0.0);
-      gl.uniform1f(gl.getUniformLocation(cmpProg, "uConnectionRevealAmount"), 1.0);
+      gl.uniform1i(cmpLocs.tex, 0);
+      gl.uniform1f(cmpLocs.frame, frameNum);
+      gl.uniform1f(cmpLocs.mic, 0.2);
+      gl.uniform1f(cmpLocs.surfScale, 0.94);
+      gl.uniform1f(cmpLocs.speakScale, 0.0);
+      gl.uniform1f(cmpLocs.reveal, 1.0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     } else if (canvas.getContext) {
       const ctx = canvas.getContext("2d");
@@ -706,6 +734,7 @@ function buildHostHorizonOrbRuntimeSource() {
           cfg.palette = p.id;
           root.setAttribute("data-palette", p.id);
           sw.querySelectorAll(".agy-horb-dot").forEach((n) => n.setAttribute("aria-pressed", String(n === d)));
+          if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
           renderFrame();
         });
         sw.appendChild(d);
@@ -785,6 +814,7 @@ function buildHostHorizonOrbRuntimeSource() {
     }
     if (root) {
       root.setAttribute("data-palette", cfg.palette);
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       renderFrame();
     } else {
       mountUi();
@@ -799,7 +829,7 @@ function buildHostHorizonOrbRuntimeSource() {
       try { audioCtx.close(); } catch {}
     }
     audioCtx = null;
-    glState = null;
+    releaseWebGlResources();
     document.getElementById(ROOT_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
     if (window.__agyHorizonOrbV1?.owner === owner) {

@@ -169,6 +169,10 @@ function createExtraPetsCoordinator(deps = {}) {
     try { hakimiLoopRuntime?.feedActivity?.(snap); } catch {}
   }
 
+  function feedContext(snap) {
+    try { hakimiLoopRuntime?.feedContext?.(snap); } catch {}
+  }
+
   function stopAll() {
     try { physicsPetRuntime?.stop?.(); } catch {}
     try { communityKitRuntime?.stop?.(); } catch {}
@@ -184,6 +188,7 @@ function createExtraPetsCoordinator(deps = {}) {
     handleHostAction,
     startAll,
     feedActivity,
+    feedContext,
     stopAll,
     getPhysicsPetService: () => physicsPetRuntime?.getService?.(),
     getHakimi3DService: () => communityKitRuntime?.getHakimi3DService?.(),

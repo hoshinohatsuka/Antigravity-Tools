@@ -70,14 +70,49 @@ async function queryHostQuota(readCache){
   try{return await invoke(cached);}catch(err){globalThis.__agyQuotaService=null;throw err;}
  }
  const seen=new Set();
- if(typeof document!=='undefined')for(const el of document.querySelectorAll('body *')){
-  let fiber=el[Object.keys(el).find(k=>k.startsWith('__reactFiber$'))];
-  for(;fiber&&!seen.has(fiber);fiber=fiber.return){
-   seen.add(fiber);
-   const service=fiber.memoizedProps?.value?.core?.cloudCodeService;
-   if(typeof service?.retrieveUserQuotaSummary!=='function')continue;
-   if(typeof globalThis!=='undefined')globalThis.__agyQuotaService=service;
-   return await invoke(service);
+ if(typeof document!=='undefined'){
+  const findServiceOnEl=(el)=>{
+   const fKey=Object.keys(el).find(k=>k.startsWith('__reactFiber$'));
+   for(let fiber=fKey?el[fKey]:null;fiber&&!seen.has(fiber);fiber=fiber.return){
+    seen.add(fiber);
+    const service=fiber.memoizedProps?.value?.core?.cloudCodeService;
+    if(typeof service?.retrieveUserQuotaSummary==='function')return service;
+   }
+   return null;
+  };
+  if(document.body){
+   const seedSelectors=['.surface-composer','[data-testid*="model" i]','[role="dialog"]','header','main','#root'];
+   const queue=[];
+   const queued=new Set();
+   const enqueue=(el)=>{if(el&&!queued.has(el)){queued.add(el);queue.push(el);}};
+   for(const sel of seedSelectors){
+    for(const el of document.querySelectorAll(sel))enqueue(el);
+   }
+   if(!queue.length)enqueue(document.body);
+   let inspected=0;
+   while(queue.length&&inspected<400){
+    const el=queue.shift();
+    inspected++;
+    const service=findServiceOnEl(el);
+    if(service){
+     if(typeof globalThis!=='undefined')globalThis.__agyQuotaService=service;
+     return await invoke(service);
+    }
+    if(el.children){
+     for(const ch of el.children){
+      if(queued.size>=450)break;
+      enqueue(ch);
+     }
+    }
+   }
+  }else if(typeof document.querySelectorAll==='function'){
+   for(const el of document.querySelectorAll('body *')){
+    const service=findServiceOnEl(el);
+    if(service){
+     if(typeof globalThis!=='undefined')globalThis.__agyQuotaService=service;
+     return await invoke(service);
+    }
+   }
   }
  }
  return readCache();

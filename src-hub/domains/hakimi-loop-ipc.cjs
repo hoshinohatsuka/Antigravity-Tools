@@ -17,7 +17,7 @@ function initHakimiLoopRuntime(ctx = {}) {
     safeStorage,
     clipboard,
     paths,
-    version = '0.7.8',
+    version = '0.7.9',
     trustedHub = () => false,
     updateHubConfig,
     skinSettings,
@@ -58,6 +58,79 @@ function initHakimiLoopRuntime(ctx = {}) {
     return null;
   }
 
+  let lastModelFamily = '';
+  let lastEffortTier = '';
+  const seenEffortTiers = new Set();
+
+  function detectModelFamily(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/claude/i.test(s)) return 'claude';
+    if (/gpt|openai|\bo[134]\b/i.test(s)) return 'gpt';
+    if (/deepseek/i.test(s)) return 'deepseek';
+    if (/gemini/i.test(s)) return 'gemini';
+    return '';
+  }
+
+  function detectEffortTier(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/xhigh|extra[\s_-]?high/i.test(s)) return 'xhigh';
+    if (/\bmax\b/i.test(s)) return 'max';
+    if (/\bhigh\b/i.test(s)) return 'high';
+    if (/\bmed(?:ium)?\b/i.test(s)) return 'medium';
+    if (/\blow\b/i.test(s)) return 'low';
+    return '';
+  }
+
+  function handleModelEffortChange({ modelLabel, effortLevel } = {}) {
+    const family = detectModelFamily(modelLabel);
+    if (family) {
+      const changed = Boolean(lastModelFamily && lastModelFamily !== family);
+      lastModelFamily = family;
+      if (changed) {
+        void hakimiLoopService.dispatchAction('modelCameo', family);
+        if (hakimiLoopService.isEnabled()) {
+          if (family === 'claude') hakimiLoopService.triggerEasterEgg('claude_ojou', 'claude');
+          else if (family === 'gpt') hakimiLoopService.triggerEasterEgg('chatgpt_dragon', 'gpt');
+          else if (family === 'deepseek') hakimiLoopService.triggerEasterEgg('deepseek_fish', 'deepseek');
+        }
+      }
+    }
+    const tier = detectEffortTier(effortLevel);
+    if (tier) {
+      seenEffortTiers.add(tier);
+      const changed = Boolean(lastEffortTier && lastEffortTier !== tier);
+      lastEffortTier = tier;
+      if (changed) {
+        void hakimiLoopService.dispatchAction('effortCameo', tier);
+        if (hakimiLoopService.isEnabled()) {
+          if (tier === 'low') hakimiLoopService.triggerEasterEgg('effort_flash', 'loweffort');
+          else if (tier === 'high' || tier === 'xhigh' || tier === 'max') {
+            hakimiLoopService.triggerEasterEgg('effort_overclock', 'overclock');
+          }
+          if (seenEffortTiers.size >= 3) {
+            hakimiLoopService.triggerEasterEgg('effort_master', 'effort');
+          }
+        }
+      }
+    }
+  }
+
+  function buildHostClickOrKeyExpr(selectors, keyOpts) {
+    return `(function(){
+      var sels=${JSON.stringify(selectors)};
+      for(var i=0;i<sels.length;i++){
+        var el=document.querySelector(sels[i]);
+        if(el&&typeof el.click==='function'){el.click();return{via:'click',selector:sels[i]};}
+      }
+      var k=${JSON.stringify(keyOpts)};
+      window.dispatchEvent(new KeyboardEvent('keydown',Object.assign({bubbles:true,cancelable:true},k)));
+      document.dispatchEvent(new KeyboardEvent('keydown',Object.assign({bubbles:true,cancelable:true},k)));
+      return{via:'key',key:k.key};
+    })()`;
+  }
+
   const hubCfg0 = getHubCfg ? getHubCfg() : {};
   const hakimiLoopService = createPetServiceFn({
     dataDir,
@@ -67,7 +140,7 @@ function initHakimiLoopRuntime(ctx = {}) {
     onFocusHost: () => {
       try { openHub?.('pets'); } catch {}
     },
-    onHostAction: async (action) => {
+    onHostAction: async (action, payload = {}) => {
       const hc = getHostController?.();
       if (action === 'refresh_quota') {
         const res = await quotaService.refresh(true);
@@ -88,9 +161,62 @@ function initHakimiLoopRuntime(ctx = {}) {
         const res = await hc.replayHiveStartup('hakimi-live-coding');
         return { ok: true, result: res };
       }
-      if (action === 'new_chat' && hc?.evaluateInHost) {
-        await hc.evaluateInHost('window.dispatchEvent(new KeyboardEvent("keydown",{key:"i",ctrlKey:true,shiftKey:true,bubbles:true}))');
-        return { ok: true };
+      if (action === 'theme_fx') {
+        if (hc?.triggerHakimiThemeFx) {
+          return await hc.triggerHakimiThemeFx(payload?.fx, payload?.dur);
+        }
+        return { ok: false, disconnected: true };
+      }
+      if (action === 'focus_host') {
+        if (hc?.evaluateInHost) {
+          const r = await hc.evaluateInHost('window.focus();true');
+          if (r?.ok) return r;
+        }
+        try { openHub?.('pets'); } catch {}
+        return { ok: true, fallback: 'hub' };
+      }
+      if (action === 'new_chat') {
+        if (hc?.evaluateInHost) {
+          const r = await hc.evaluateInHost(buildHostClickOrKeyExpr(
+            ['[data-testid*="new-chat"]', '[data-testid*="new_chat"]', '[aria-label*="New Chat"]', '[aria-label*="新建对话"]', 'button[title*="New"]'],
+            { key: 'i', code: 'KeyI', ctrlKey: true, shiftKey: true }
+          ));
+          if (r?.ok) return r;
+        }
+        return { ok: false, disconnected: true };
+      }
+      if (action === 'settings') {
+        if (hc?.evaluateInHost) {
+          const r = await hc.evaluateInHost(buildHostClickOrKeyExpr(
+            ['[data-testid*="settings"]', '[aria-label*="Settings"]', '[aria-label*="设置"]', 'button[title*="Settings"]'],
+            { key: ',', code: 'Comma', ctrlKey: true }
+          ));
+          if (r?.ok) return r;
+        }
+        try { openHub?.('system'); } catch {}
+        return { ok: true, fallback: 'hub' };
+      }
+      if (action === 'plugins') {
+        if (hc?.evaluateInHost) {
+          const r = await hc.evaluateInHost(buildHostClickOrKeyExpr(
+            ['[data-testid*="extension"]', '[data-testid*="plugin"]', '[aria-label*="Plugins"]', '[aria-label*="Extensions"]', '[aria-label*="插件"]'],
+            { key: 'x', code: 'KeyX', ctrlKey: true, shiftKey: true }
+          ));
+          if (r?.ok) return r;
+        }
+        try { openHub?.('mcp'); } catch {}
+        return { ok: true, fallback: 'hub' };
+      }
+      if (action === 'automations') {
+        if (hc?.evaluateInHost) {
+          const r = await hc.evaluateInHost(buildHostClickOrKeyExpr(
+            ['[data-testid*="automation"]', '[data-testid*="schedule"]', '[aria-label*="Automation"]', '[aria-label*="Workflow"]', '[aria-label*="自动化"]'],
+            { key: 'k', code: 'KeyK', ctrlKey: true, shiftKey: true }
+          ));
+          if (r?.ok) return r;
+        }
+        try { openHub?.('enhance'); } catch {}
+        return { ok: true, fallback: 'hub' };
       }
       return { ok: false, error: `unsupported host shortcut: ${action}` };
     },
@@ -247,8 +373,28 @@ function initHakimiLoopRuntime(ctx = {}) {
 
   function handleHostAction(action) {
     if (!action || action.type !== 'hakimi-loop-action') return false;
+    if (action.action === 'railToggleDesktop') {
+      const curVisible = Boolean(hakimiLoopService.getState()?.visible);
+      void hakimiLoopService.dispatchAction(curVisible ? 'hide' : 'show');
+      return true;
+    }
+    if (action.action === 'hostModelEffort') {
+      handleModelEffortChange({
+        modelLabel: action.arg?.model || '',
+        effortLevel: action.arg?.effort || '',
+      });
+      return true;
+    }
     void hakimiLoopService.dispatchAction(action.action || 'pat', action.arg);
     return true;
+  }
+
+  function feedContext(snap) {
+    if (!snap || typeof snap !== 'object') return;
+    handleModelEffortChange({
+      modelLabel: snap.modelLabel || '',
+      effortLevel: snap.reasoningEffort || snap.effortLevel || snap.thinkingBudgetLabel || '',
+    });
   }
 
   function feedActivity(snap) {
@@ -292,6 +438,7 @@ function initHakimiLoopRuntime(ctx = {}) {
     syncEnabled,
     handleHostAction,
     feedActivity,
+    feedContext,
     getTraySigPart,
     getQuotaState: () => quotaService.getPublicState(),
     getQuotaService: () => quotaService,

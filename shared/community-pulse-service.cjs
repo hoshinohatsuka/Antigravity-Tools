@@ -288,6 +288,10 @@ function createCommunityPulseService(options = {}) {
   let cachedDb = null;
   let cachedDbPath = '';
   const transcriptMemo = new Map();
+  let pulseSettingsCache = { sig: '', data: null };
+  let historyViewCache = { ts: 0, sig: '', value: null };
+  const readStats = { fullReads: 0, incrementalReads: 0, cacheHits: 0, bytesRead: 0 };
+  const MAX_SSE_CLIENTS = 8;
   let staticOverheadCache = { ts: 0, key: '', rulesTokens: 1200, skillsTokens: 2400, mcpTokens: 2800 };
   let staticMetaCache = { ts: 0, lastTryTs: 0, modelCaps: {}, account: '' };
   let quotaCache = { ts: 0, lastTryTs: 0, lastForceTryTs: 0, pools: [], modelCaps: {}, account: '', error: null };
@@ -301,7 +305,19 @@ function createCommunityPulseService(options = {}) {
   let pollInFlight = false;
 
   function loadPulseSettings() {
-    const raw = readJson(settingsPath, {});
+    let raw = null;
+    try {
+      const st = fs.statSync(settingsPath);
+      const sig = `${st.mtimeMs}:${st.size}`;
+      if (pulseSettingsCache.sig === sig && pulseSettingsCache.data) {
+        raw = pulseSettingsCache.data;
+      } else {
+        raw = readJson(settingsPath, {});
+        pulseSettingsCache = { sig, data: raw };
+      }
+    } catch {
+      raw = {};
+    }
     const capMode = raw?.capMode === 'physical' ? 'physical' : 'compact';
     const overrideCap = getCapModeOverride ? getCapModeOverride() : null;
     const effectiveCap = overrideCap === 'physical' || overrideCap === 'compact' ? overrideCap : capMode;
@@ -330,6 +346,7 @@ function createCommunityPulseService(options = {}) {
       next.quotaSamples = patch.quotaSamples;
     }
     writeJson(settingsPath, next);
+    pulseSettingsCache = { sig: '', data: null };
     if (cleanPatch.capMode && onCapModePersist) {
       try {
         onCapModePersist(cleanPatch.capMode);
@@ -534,94 +551,154 @@ function createCommunityPulseService(options = {}) {
       return null;
     }
     const memoKey = `${logPath}:${capMode}`;
+    const capsSig = Object.keys(modelCaps || {}).sort().map((k) => `${k}=${modelCaps[k]?.contextLength || 0}`).join('|');
     const hit = transcriptMemo.get(memoKey);
-    const isHot = Math.abs(Date.now() - st.mtimeMs) < 2500;
-    if (!isHot && hit && hit.mtimeMs === st.mtimeMs && hit.ctimeMs === st.ctimeMs && hit.size === st.size) {
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.ctimeMs === st.ctimeMs && hit.size === st.size && hit.capsSig === capsSig) {
+      readStats.cacheHits += 1;
       return hit.data;
     }
 
-    let raw = '';
-    try {
-      raw = fs.readFileSync(logPath, 'utf8');
-    } catch {
-      return null;
-    }
-    const events = [];
-    for (const line of raw.split(/\r?\n/)) {
-      const t = line.trim();
-      if (!t) continue;
+    const canIncremental = Boolean(
+      hit &&
+      hit.acc &&
+      hit.ino === (st.ino || 0) &&
+      hit.capsSig === capsSig &&
+      st.size >= hit.offset
+    );
+
+    const acc = canIncremental
+      ? hit.acc
+      : {
+          offset: 0,
+          partialLine: '',
+          prevCreatedAt: 0,
+          pendingDurationStep: null,
+          turns: 0,
+          steps: 0,
+          totalInput: 0,
+          totalCacheRead: 0,
+          totalOutput: 0,
+          validDurationSec: 0,
+          validOutputTokens: 0,
+          latestContextTokens: 0,
+          latestInputTokens: 0,
+          latestCacheTokens: 0,
+          latestOutputTokens: 0,
+          latestCacheHitPct: 0,
+          latestStepTokPerSec: 0,
+          activeModel: '',
+          titlePreview: '',
+          userReplyChars: 0,
+          toolIoChars: 0,
+          thinkingChars: 0,
+          stepHistory: [],
+        };
+
+    const startOffset = canIncremental ? hit.offset : 0;
+    const toRead = Math.max(0, st.size - startOffset);
+    let appended = '';
+    if (toRead > 0) {
+      let fd = null;
       try {
-        events.push(JSON.parse(t));
-      } catch {}
+        fd = fs.openSync(logPath, 'r');
+        const buf = Buffer.allocUnsafe(toRead);
+        let got = 0;
+        while (got < toRead) {
+          const n = fs.readSync(fd, buf, got, toRead - got, startOffset + got);
+          if (n <= 0) break;
+          got += n;
+        }
+        readStats.bytesRead += got;
+        acc.offset = startOffset + got;
+        appended = buf.subarray(0, got).toString('utf8');
+      } catch {
+        return null;
+      } finally {
+        if (fd !== null) {
+          try { fs.closeSync(fd); } catch {}
+        }
+      }
+      if (canIncremental) readStats.incrementalReads += 1;
+      else readStats.fullReads += 1;
+    } else if (!canIncremental) {
+      readStats.fullReads += 1;
+    } else {
+      readStats.cacheHits += 1;
     }
 
-    let turns = 0;
-    let steps = 0;
-    let totalInput = 0;
-    let totalCacheRead = 0;
-    let totalOutput = 0;
-    let validDurationSec = 0;
-    let validOutputTokens = 0;
-    let latestContextTokens = 0;
-    let latestInputTokens = 0;
-    let latestCacheTokens = 0;
-    let latestOutputTokens = 0;
-    let latestCacheHitPct = 0;
-    let latestStepTokPerSec = 0;
-    let activeModel = '';
-    let titlePreview = '';
-    let userReplyChars = 0;
-    let toolIoChars = 0;
-    let thinkingChars = 0;
-    const stepHistory = [];
+    const combined = acc.partialLine + appended;
+    const lines = combined.split(/\r?\n/);
+    acc.partialLine = combined.endsWith('\n') ? '' : (lines.pop() || '');
 
-    for (let i = 0; i < events.length; i += 1) {
-      const ev = events[i];
+    for (let li = 0; li < lines.length; li += 1) {
+      const t = lines[li].trim();
+      if (!t) continue;
+      let ev;
+      try {
+        ev = JSON.parse(t);
+      } catch {
+        continue;
+      }
       if (!ev || typeof ev !== 'object') continue;
-      if (ev.source === 'USER_EXPLICIT' && ev.type === 'USER_INPUT') {
-        turns += 1;
-        const c = typeof ev.content === 'string' ? ev.content : JSON.stringify(ev.content || '');
-        userReplyChars += c.length;
-        if (!titlePreview && typeof ev.content === 'string') {
-          const m = ev.content.match(/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/);
-          titlePreview = (m ? m[1] : ev.content).replace(/\s+/g, ' ').trim().slice(0, 44);
+      const currTs = parseIsoMs(ev.created_at);
+
+      if (acc.pendingDurationStep && currTs > 0 && ev.type !== 'USER_INPUT') {
+        const dNext = (currTs - acc.pendingDurationStep.currTs) / 1000;
+        if (dNext >= 0.35 && dNext <= 180) {
+          const stepRec = acc.pendingDurationStep.stepRec;
+          const outTokPrev = stepRec.outputTokens;
+          if (dNext >= 1.2 && outTokPrev > 0) {
+            const cand = outTokPrev / dNext;
+            if (cand <= 320) {
+              stepRec.durationSec = Number(dNext.toFixed(1));
+              stepRec.tokPerSec = Number(cand.toFixed(1));
+              acc.validDurationSec += dNext;
+              acc.validOutputTokens += outTokPrev;
+              acc.latestStepTokPerSec = cand;
+            }
+          }
         }
+      }
+      acc.pendingDurationStep = null;
+
+      if (ev.source === 'USER_EXPLICIT' && ev.type === 'USER_INPUT') {
+        acc.turns += 1;
+        const cLen = typeof ev.content === 'string' ? ev.content.length : Math.min(8192, t.length);
+        acc.userReplyChars += cLen;
+        if (!acc.titlePreview && typeof ev.content === 'string') {
+          const m = ev.content.match(/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/);
+          acc.titlePreview = (m ? m[1] : ev.content).replace(/\s+/g, ' ').trim().slice(0, 44);
+        }
+        if (currTs > 0) acc.prevCreatedAt = currTs;
         continue;
       }
       if (ev.type === 'TOOL_RESULT' || ev.type === 'OBSERVATION' || ev.source === 'TOOL') {
-        toolIoChars += JSON.stringify(ev).length;
+        acc.toolIoChars += t.length;
       }
       if (ev.type === 'PLANNER_RESPONSE') {
-        steps += 1;
+        acc.steps += 1;
         const inTok = Number(ev.input_tokens || 0);
         const cacheTok = Number(ev.cache_read_tokens || 0);
         const outTok = Number(ev.output_tokens || 0);
-        if (ev.model) activeModel = String(ev.model);
-        if (ev.thinking) thinkingChars += String(ev.thinking).length;
-        if (ev.response || ev.content) userReplyChars += String(ev.response || ev.content).length;
-        if (ev.tool_calls) toolIoChars += JSON.stringify(ev.tool_calls).length * 2.2;
-        totalInput += inTok;
-        totalCacheRead += cacheTok;
-        totalOutput += outTok;
+        if (ev.model) acc.activeModel = String(ev.model);
+        if (ev.thinking) acc.thinkingChars += String(ev.thinking).length;
+        if (ev.response || ev.content) acc.userReplyChars += String(ev.response || ev.content).length;
+        if (ev.tool_calls) acc.toolIoChars += Math.min(8192, t.length) * 2.2;
+        acc.totalInput += inTok;
+        acc.totalCacheRead += cacheTok;
+        acc.totalOutput += outTok;
         const promptTok = inTok + cacheTok;
         const stepCachePct = promptTok > 0 ? (cacheTok / promptTok) * 100 : 0;
         if (promptTok + outTok > 0) {
-          latestContextTokens = promptTok + outTok;
-          latestInputTokens = inTok;
-          latestCacheTokens = cacheTok;
-          latestOutputTokens = outTok;
-          latestCacheHitPct = stepCachePct;
+          acc.latestContextTokens = promptTok + outTok;
+          acc.latestInputTokens = inTok;
+          acc.latestCacheTokens = cacheTok;
+          acc.latestOutputTokens = outTok;
+          acc.latestCacheHitPct = stepCachePct;
         }
         let durationSec = 0;
-        const currTs = parseIsoMs(ev.created_at);
-        const prevTs = i > 0 ? parseIsoMs(events[i - 1]?.created_at) : 0;
-        const nextTs = i + 1 < events.length && events[i + 1]?.type !== 'USER_INPUT' ? parseIsoMs(events[i + 1]?.created_at) : 0;
-        if (currTs > 0 && prevTs > 0) {
-          const d = (currTs - prevTs) / 1000;
-          if (d >= 0.35 && d <= 180) durationSec = d;
-        }
-        if (durationSec === 0 && currTs > 0 && nextTs > 0) {
-          const d = (nextTs - currTs) / 1000;
+        if (currTs > 0 && acc.prevCreatedAt > 0) {
+          const d = (currTs - acc.prevCreatedAt) / 1000;
           if (d >= 0.35 && d <= 180) durationSec = d;
         }
         let stepTokPerSec = 0;
@@ -629,15 +706,15 @@ function createCommunityPulseService(options = {}) {
           const cand = outTok / durationSec;
           if (cand <= 320) {
             stepTokPerSec = cand;
-            validDurationSec += durationSec;
-            validOutputTokens += outTok;
-            latestStepTokPerSec = stepTokPerSec;
+            acc.validDurationSec += durationSec;
+            acc.validOutputTokens += outTok;
+            acc.latestStepTokPerSec = stepTokPerSec;
           }
         }
-        stepHistory.push({
-          step: steps,
-          model: ev.model || activeModel || '',
-          modelShort: humanizeModelName(ev.model || activeModel || ''),
+        const stepRec = {
+          step: acc.steps,
+          model: ev.model || acc.activeModel || '',
+          modelShort: humanizeModelName(ev.model || acc.activeModel || ''),
           inputTokens: inTok,
           cacheReadTokens: cacheTok,
           outputTokens: outTok,
@@ -646,9 +723,39 @@ function createCommunityPulseService(options = {}) {
           durationSec: Number(durationSec.toFixed(1)),
           tokPerSec: Number(stepTokPerSec.toFixed(1)),
           createdAt: ev.created_at || null,
-        });
+        };
+        acc.stepHistory.push(stepRec);
+        if (acc.stepHistory.length > 64) {
+          acc.stepHistory = acc.stepHistory.slice(-24);
+        }
+        if (durationSec === 0 && currTs > 0) {
+          acc.pendingDurationStep = { currTs, stepRec };
+        }
       }
+      if (currTs > 0) acc.prevCreatedAt = currTs;
     }
+
+    const {
+      turns,
+      steps,
+      totalInput,
+      totalCacheRead,
+      totalOutput,
+      validDurationSec,
+      validOutputTokens,
+      latestContextTokens,
+      latestInputTokens,
+      latestCacheTokens,
+      latestOutputTokens,
+      latestCacheHitPct,
+      latestStepTokPerSec,
+      activeModel,
+      titlePreview,
+      userReplyChars,
+      toolIoChars,
+      thinkingChars,
+      stepHistory,
+    } = acc;
 
     const limits = resolveModelLimits(activeModel, modelCaps, capMode);
     const contextLimit = limits.effectiveLimit;
@@ -711,7 +818,16 @@ function createCommunityPulseService(options = {}) {
       const oldestKey = transcriptMemo.keys().next().value;
       if (oldestKey !== undefined) transcriptMemo.delete(oldestKey);
     }
-    transcriptMemo.set(memoKey, { mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, size: st.size, data: result });
+    transcriptMemo.set(memoKey, {
+      ino: st.ino || 0,
+      offset: acc.offset,
+      mtimeMs: st.mtimeMs,
+      ctimeMs: st.ctimeMs,
+      size: st.size,
+      capsSig,
+      acc,
+      data: result,
+    });
     return result;
   }
 
@@ -884,6 +1000,10 @@ function createCommunityPulseService(options = {}) {
         todayTokens: 0,
       };
     }
+    const now = Date.now();
+    if (historyViewCache.value && now - historyViewCache.ts < 10000) {
+      return historyViewCache.value;
+    }
     const ov = telemetryAggregator.getOverview({});
     const dailyRes = telemetryAggregator.getDaily ? telemetryAggregator.getDaily({ days: 7 }) : null;
     const daily7 = Array.isArray(dailyRes?.daily) ? dailyRes.daily : [];
@@ -982,7 +1102,7 @@ function createCommunityPulseService(options = {}) {
       else break;
     }
 
-    return {
+    const outHistory = {
       trend7d: {
         days,
         models,
@@ -1014,6 +1134,8 @@ function createCommunityPulseService(options = {}) {
       },
       todayTokens: ov?.today?.totalTokens || 0,
     };
+    historyViewCache = { ts: Date.now(), sig: '', value: outHistory };
+    return outHistory;
   }
 
   async function buildFullTelemetryPayload({ convId = 'auto', forceQuota = false, compact = false } = {}) {
@@ -1069,7 +1191,7 @@ function createCommunityPulseService(options = {}) {
       quota.pools,
       [fullMetrics?.activeModelLabel, fullMetrics?.activeModel].filter(Boolean).join(' ')
     );
-    const latestSettings = loadPulseSettings();
+    const latestSettings = settings;
     const samplesByPool = latestSettings.quotaSamples || {};
 
     if (compact) {
@@ -1185,6 +1307,12 @@ function createCommunityPulseService(options = {}) {
   }
 
   async function addSseClient(res, { convId = 'auto', compact = false } = {}) {
+    while (sseClients.size >= MAX_SSE_CLIENTS) {
+      const oldest = sseClients.values().next().value;
+      if (!oldest) break;
+      sseClients.delete(oldest);
+      try { oldest.res.end(); } catch {}
+    }
     const client = { res, convId, compact, lastSig: '' };
     sseClients.add(client);
     res.on('close', () => {
@@ -1219,9 +1347,19 @@ function createCommunityPulseService(options = {}) {
 
   function resetCaches() {
     transcriptMemo.clear();
+    pulseSettingsCache = { sig: '', data: null };
+    historyViewCache = { ts: 0, sig: '', value: null };
+    readStats.fullReads = 0;
+    readStats.incrementalReads = 0;
+    readStats.cacheHits = 0;
+    readStats.bytesRead = 0;
     staticOverheadCache = { ts: 0, key: '', rulesTokens: 1200, skillsTokens: 2400, mcpTokens: 2800 };
     staticMetaCache = { ts: 0, lastTryTs: 0, modelCaps: {}, account: '' };
     quotaCache = { ts: 0, lastTryTs: 0, lastForceTryTs: 0, pools: [], modelCaps: {}, account: '', error: null };
+  }
+
+  function _getReadStats() {
+    return { ...readStats };
   }
 
   function stop() {
@@ -1246,6 +1384,8 @@ function createCommunityPulseService(options = {}) {
     buildStructuralSignature,
     addSseClient,
     getQuotaHoverSummary,
+    parseConversationTranscript,
+    _getReadStats,
     resetCaches,
     stop,
   };

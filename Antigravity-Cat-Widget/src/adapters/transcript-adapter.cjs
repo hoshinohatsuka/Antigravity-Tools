@@ -7,10 +7,10 @@ class TranscriptAdapter extends EventEmitter{
   const sig=`${Boolean(online)}|${readable}|${lastUpdated||""}`;
   if(sig===this._lastStatusSig)return;
   this._lastStatusSig=sig;
-  this.emit("status",{online:Boolean(online),source:"本机 Antigravity 日志",coverage:"最近 64 份会话 · 模型步骤",files:readable,lastUpdated});
+  this.emit("status",{online:Boolean(online),source:"本机 Antigravity 日志",coverage:"最近 12 份会话 · 模型步骤",files:readable,lastUpdated});
  }
- files(){if(this.filePath)return fs.existsSync(this.filePath)?[this.filePath]:[];const brain=path.join(this.appDataDir,"brain");let files=[];try{for(const d of fs.readdirSync(brain,{withFileTypes:true})){if(!d.isDirectory())continue;const p=path.join(brain,d.name,".system_generated/logs/transcript_full.jsonl");try{files.push({p,mtime:fs.statSync(p).mtimeMs});}catch{}}}catch{}return files.sort((a,b)=>b.mtime-a.mtime).slice(0,64).map(f=>f.p);}
- async filesAsync(){if(this.filePath){try{await fsp.access(this.filePath);return [this.filePath];}catch{return [];}}const brain=path.join(this.appDataDir,"brain");let files=[];try{const entries=await fsp.readdir(brain,{withFileTypes:true});for(const d of entries){if(!d.isDirectory())continue;const p=path.join(brain,d.name,".system_generated/logs/transcript_full.jsonl");try{const st=await fsp.stat(p);files.push({p,mtime:st.mtimeMs});}catch{}}}catch{}return files.sort((a,b)=>b.mtime-a.mtime).slice(0,64).map(f=>f.p);}
+ files(){if(this.filePath)return fs.existsSync(this.filePath)?[this.filePath]:[];const brain=path.join(this.appDataDir,"brain");let files=[];try{for(const d of fs.readdirSync(brain,{withFileTypes:true})){if(!d.isDirectory())continue;const p=path.join(brain,d.name,".system_generated/logs/transcript_full.jsonl");try{files.push({p,mtime:fs.statSync(p).mtimeMs});}catch{}}}catch{}return files.sort((a,b)=>b.mtime-a.mtime).slice(0,12).map(f=>f.p);}
+ async filesAsync(){if(this.filePath){try{await fsp.access(this.filePath);return [this.filePath];}catch{return [];}}const brain=path.join(this.appDataDir,"brain");let files=[];try{const entries=await fsp.readdir(brain,{withFileTypes:true});for(const d of entries){if(!d.isDirectory())continue;const p=path.join(brain,d.name,".system_generated/logs/transcript_full.jsonl");try{const st=await fsp.stat(p);files.push({p,mtime:st.mtimeMs});}catch{}}}catch{}return files.sort((a,b)=>b.mtime-a.mtime).slice(0,12).map(f=>f.p);}
  resolveTranscriptPath(){return this.files()[0]||null;}
  _consumeChunk(file,c,chunk){
   c.pending=Buffer.concat([c.pending,chunk]);
@@ -18,7 +18,7 @@ class TranscriptAdapter extends EventEmitter{
    const line=c.pending.subarray(0,end);c.pending=c.pending.subarray(end+1);if(c.discarding){c.discarding=false;continue;}if(line.length>4194304)continue;let s;try{s=JSON.parse(line.toString("utf8"));}catch{continue;}
    if(!Number.isSafeInteger(s.step_index)||s.source!=="MODEL"||s.type!=="PLANNER_RESPONSE")continue;const signature=[s.status,s.input_tokens,s.cache_read_tokens,s.output_tokens,s.model].join("|");if(c.seen.get(s.step_index)===signature)continue;c.seen.set(s.step_index,signature);
    const sessionId=path.basename(path.resolve(file,"../../.."));
-   if(c.seen.size>10000)c.seen.delete(c.seen.keys().next().value);
+   if(c.seen.size>1500)c.seen.delete(c.seen.keys().next().value);
    const event={sessionId,model:s.model,step_index:s.step_index,created_at:s.created_at,status:s.status,source:s.source,type:s.type,input_tokens:s.input_tokens??null,cache_read_tokens:s.cache_read_tokens??null,output_tokens:s.output_tokens??null,historical:c.offset-c.pending.length<=c.baselineSize};
    if(s.source==="MODEL"&&s.type==="PLANNER_RESPONSE"){this.emit("step",event);if(s.status==="DONE")this.emit("turnDone",event);else if(s.status==="ERROR")this.emit("turnError",{sessionId,stepIndex:s.step_index,historical:event.historical});else if(s.status==="RUNNING")this.emit("turnRunning",{sessionId,stepIndex:s.step_index,historical:event.historical});}
   }if(c.pending.length>4194304){c.pending=Buffer.alloc(0);c.discarding=true;}

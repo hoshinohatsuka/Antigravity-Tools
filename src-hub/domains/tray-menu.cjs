@@ -798,6 +798,13 @@ function buildTrayMenuTemplate(ctx) {
             click: () => { void mcSvc?.setConfig?.({ mischiefEnabled: !mcMischief }); },
           },
           {
+            label: '🐾 真实抢鼠标（仅整蛊期生效 · 最长 2.5 秒）',
+            type: 'checkbox',
+            enabled: mcEnabled,
+            checked: Boolean(mcState?.realCursorSteal),
+            click: () => { void mcSvc?.setConfig?.({ realCursorSteal: !mcState?.realCursorSteal }); },
+          },
+          {
             label: '📦 关进瓦楞纸箱禁闭笼',
             type: 'checkbox',
             enabled: mcEnabled,
@@ -807,6 +814,7 @@ function buildTrayMenuTemplate(ctx) {
           { type: 'separator' },
           { label: '📝 立刻拽一条橘猫便签', enabled: mcEnabled, click: () => { void mcSvc?.dragPopup?.({ kind: 'note' }); } },
           { label: '🖼️ 立刻拽一张橘猫梗图', enabled: mcEnabled, click: () => { void mcSvc?.dragPopup?.({ kind: 'meme' }); } },
+          { label: '🖱️ 触发一次追光标恶作剧', enabled: mcEnabled, click: () => { mcSvc?.startCursorChasePrank?.({ manual: true }); } },
           { label: '🧹 一键清空全部弹窗 (Alt+Shift+E)', enabled: mcEnabled, click: () => { mcSvc?.clearPopups?.(); } },
           { label: '🐟 投喂星光小鱼干', enabled: mcEnabled, click: () => { mcSvc?.feedCrumbs?.(); } },
           {

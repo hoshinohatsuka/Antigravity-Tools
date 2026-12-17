@@ -211,6 +211,23 @@ try {
     { stdio: 'inherit' }
   );
 
+  // Compile MischiefCursorTug.exe for MischiefCat opt-in Win32 soft cursor tug
+  fs.mkdirSync(path.join(app, 'Antigravity-MischiefCat-Pet/native'), { recursive: true });
+  execFileSync(
+    csc,
+    [
+      '/nologo',
+      '/codepage:65001',
+      '/platform:x64',
+      '/target:exe',
+      '/optimize+',
+      '/r:System.Web.Extensions.dll',
+      '/out:' + path.join(app, 'Antigravity-MischiefCat-Pet/native/MischiefCursorTug.exe'),
+      path.join(root, 'Antigravity-MischiefCat-Pet/native/MischiefCursorTug.cs'),
+    ],
+    { stdio: 'inherit' }
+  );
+
   // Compile StartupSettings.exe with new brand icon
   const common = [
     '/nologo',

@@ -765,13 +765,26 @@ class PetRuntimeCoordinator {
 
     const win = this.ensurePetWindow();
     if (win) {
-      if (typeof win.setPosition === 'function') {
-        const curPos = typeof win.getPosition === 'function' ? win.getPosition() : null;
-        if (!curPos || Math.abs(curPos[0] - snapshot.windowPos.x) > 1 || Math.abs(curPos[1] - snapshot.windowPos.y) > 1) {
-          win.setPosition(snapshot.windowPos.x, snapshot.windowPos.y);
+      const sizeChanged = meta?.kind === 'size-change';
+      if (sizeChanged && typeof win.setBounds === 'function') {
+        win.setBounds({
+          x: Math.round(snapshot.windowPos.x),
+          y: Math.round(snapshot.windowPos.y),
+          width: Math.round(snapshot.windowSize.width),
+          height: Math.round(snapshot.windowSize.height),
+        });
+      } else {
+        if (sizeChanged && typeof win.setSize === 'function') {
+          win.setSize(Math.round(snapshot.windowSize.width), Math.round(snapshot.windowSize.height));
         }
-      } else if (typeof win.setBounds === 'function') {
-        win.setBounds({ ...snapshot.windowPos, ...snapshot.windowSize });
+        if (typeof win.setPosition === 'function') {
+          const curPos = typeof win.getPosition === 'function' ? win.getPosition() : null;
+          if (!curPos || Math.abs(curPos[0] - snapshot.windowPos.x) > 1 || Math.abs(curPos[1] - snapshot.windowPos.y) > 1) {
+            win.setPosition(Math.round(snapshot.windowPos.x), Math.round(snapshot.windowPos.y));
+          }
+        } else if (typeof win.setBounds === 'function') {
+          win.setBounds({ ...snapshot.windowPos, ...snapshot.windowSize });
+        }
       }
       if (snapshot.petWindowVisible) {
         if (!win.isVisible?.() && typeof win.showInactive === 'function') win.showInactive();

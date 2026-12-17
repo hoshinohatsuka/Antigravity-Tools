@@ -34,7 +34,9 @@ function installCommunityCodexQuote(cfg) {
   };
   let activeSentPopPill = null;
   let mo = null;
+  let unsubSharedMo = null;
   let enhanceRaf = 0;
+  const nonQuoteBubbleLen = new WeakMap();
 
   const CQ_EXCLUDED_SEL_ROOT =
     '.surface-composer, [contenteditable="true"], textarea, input, select, ' +
@@ -1141,8 +1143,13 @@ html.dark .agy-cq-edit-ta { background: #15171e; border-color: rgba(255, 255, 25
     for (let i = 0; i < bubbles.length; i++) {
       const bubble = bubbles[i];
       if (!bubble || bubble.getAttribute('data-agy-cq-sent') === '1') continue;
-      const raw = (bubble.textContent || '').trim();
-      if (!raw.includes('[引用注释]')) continue;
+      const rawText = bubble.textContent || '';
+      if (nonQuoteBubbleLen.get(bubble) === rawText.length) continue;
+      const raw = rawText.trim();
+      if (!raw.includes('[引用注释]')) {
+        nonQuoteBubbleLen.set(bubble, rawText.length);
+        continue;
+      }
       const parsed = parseSentCodexQuoteText(raw);
       if (!parsed) continue;
 
@@ -1254,7 +1261,11 @@ html.dark .agy-cq-edit-ta { background: #15171e; border-color: rgba(255, 255, 25
     if (cqState.cardOpen) positionCodexQuoteCard();
   }, sigOpt);
 
-  if (typeof MutationObserver !== 'undefined' && document.body) {
+  if (window.__agySharedObserverV1 && typeof window.__agySharedObserverV1.subscribe === 'function') {
+    unsubSharedMo = window.__agySharedObserverV1.subscribe('community-codex-quote', () => {
+      if (enabled) scheduleEnhance();
+    });
+  } else if (typeof MutationObserver !== 'undefined' && document.body) {
     mo = new MutationObserver(() => {
       if (enabled) scheduleEnhance();
     });
@@ -1287,6 +1298,10 @@ html.dark .agy-cq-edit-ta { background: #15171e; border-color: rgba(255, 255, 25
     }
     for (const id of timers) window.clearTimeout(id);
     timers.clear();
+    if (unsubSharedMo) {
+      try { unsubSharedMo(); } catch {}
+      unsubSharedMo = null;
+    }
     if (mo) {
       try { mo.disconnect(); } catch {}
       mo = null;

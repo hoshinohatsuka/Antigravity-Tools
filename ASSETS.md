@@ -8,6 +8,7 @@
 - 默认半身图：`Antigravity-Cat-Widget/assets/characters/gemini-bust-idle-v3.png`，运行副本为角色包内 `frames/idle.png`；AI 辅助生成，生成提示词随文件保留。
 - 表情：`proud-v3.png` / `sad-v3.png` 为默认图的局部衍生，生成脚本在 `tools/derive-expressions.cjs`；`bite-soft.png`、`hiss-soft.png`、`blink.png`、20 张 `Antigravity-Cat-Widget/assets/ui/sticker-reactions/*.png` 及 `Antigravity-Cat-Widget/assets/ui/effects/{bubble-mini-gemini-seated,bubble-star,click-star-candy,gemini-cue-tail,screen-crescent,screen-gemini}.png`、`sweat-drop.svg` 同步自上游 `Monokumakuki/Antigravity-Star-Suite@90c27e9e` (`v0.2.26`)，仅严格限用于 `gemini-star-v1`（不会串扰 `hive-*` 角色包）；均以独立媒体文件隔离存放并支持缺失优雅降级（不内联 base64）。
 - 壁纸：`Antigravity-Dream-Skin/assets/wallpapers/gemini-character-sheet-v1/wallpaper.png`，AI 辅助生成；提示词与 SHA-256 随包保留。
+- 内置可选壁纸（普瑞赛斯）：`Antigravity-Dream-Skin/assets/wallpapers/priestess-v1/wallpaper.jpg`（`1024×576`，随 `manifest.json` SHA-256 校验保存，由用户直接提供并授权随套件内置展示；同人衍生角色形象及对应作品权利仍归原权利人所有）。
 - 角色图、壁纸及其图标不授予独立的 MIT、CC0、CC BY 或商用素材再许可。仓库提供这些文件用于本项目展示和运行；原设及第三方权利仍归各权利人。需要独立使用或重新分发时，请自行核实相应权利。
 - 原作者设定参考图、截图和未使用的设计资料未随公开版发布。
 
@@ -89,5 +90,5 @@
 - **原创设计边界**：完全替换大鹅物种与第三方社区图片/音频，仅在交互机制层面概念致敬 *Desktop Goose*；所有视觉素材以独立物理隔离文件形式随第 6 桌宠发布（零内联进 `.cjs`，缺失时自动降级为内置 Emoji 占位显示）。
 - **物理隔离清单**：
   - `Antigravity-MischiefCat-Pet/assets/sprites/`：`8` 张经 `#00FF00` 绿幕抠透明与 `256×256` 居中裁切对齐的原创橘猫精灵帧（`idle_sit.png`、`walk_1.png`、`walk_2.png`、`run_pounce.png`、`drag_carry.png`、`nap_sleep.png`、`angry_puffed.png`、`box_peek.png`）。
-  - `Antigravity-MischiefCat-Pet/assets/memes/`：`6` 张 `512×512` 原创程序员橘猫梗图 WebP（`meme_friday_deploy.webp`、`meme_git_force.webp`、`meme_works_on_my_machine.webp`、`meme_spaghetti_code.webp`、`meme_compile_99.webp`、`meme_stole_semicolon.webp`）。
+  - `Antigravity-MischiefCat-Pet/assets/memes/`：`14` 张 `512×512` 原创程序员橘猫梗图 WebP（`meme_friday_deploy.webp`、`meme_git_force.webp`、`meme_works_on_my_machine.webp`、`meme_spaghetti_code.webp`、`meme_compile_99.webp`、`meme_stole_semicolon.webp`、`meme_hotfix_prod.webp`、`meme_scope_creep.webp`、`meme_ai_hallucination.webp`、`meme_css_center_div.webp`、`meme_mind_blown.webp`、`meme_paw_keyboard.webp`、`meme_lie_flat.webp`、`meme_midnight_debug.webp`）。
   - 交互音效由渲染进程 WebAudio 实时程序化合成，零外部采样音频文件。

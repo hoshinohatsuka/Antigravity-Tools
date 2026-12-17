@@ -445,6 +445,7 @@ function createHachimiPetService(options = {}) {
 
     bridge = createBridgeServer({
       port,
+      rejectOnPortInUse: true,
       onShowPanel: () => {},
       onQuit: () => {
         setEnabled(false);

@@ -97,8 +97,10 @@ function buildHostMemeRuntimeSource() {
   let mediaToken = String(opts.mediaToken || "");
   let stopped = false;
   let observer = null;
+  let sharedUnsub = null;
   let scanTimer = null;
   const activeGroups = new Set();
+  const scannedBubbleLen = new WeakMap();
 
   function spriteUrl(spriteName) {
     if (!mediaOrigin) return "";
@@ -193,7 +195,10 @@ function buildHostMemeRuntimeSource() {
   function scanBubble(box) {
     if (!box || !box.isConnected) return;
     const rawTxt = box.textContent || "";
-    if (!rawTxt || rawTxt.indexOf("[") === -1 || !QUICK_RE.test(rawTxt)) return;
+    if (!rawTxt) return;
+    if (scannedBubbleLen.get(box) === rawTxt.length) return;
+    scannedBubbleLen.set(box, rawTxt.length);
+    if (rawTxt.indexOf("[") === -1 || !QUICK_RE.test(rawTxt)) return;
     for (const run of collectRuns(box)) {
       let fullText = "";
       const segs = [];
@@ -243,20 +248,33 @@ function buildHostMemeRuntimeSource() {
     }
   }
 
+  function pruneDisconnectedGroups() {
+    for (const grp of activeGroups) {
+      const alive = grp.entries.some((e) => e.node?.isConnected) || grp.spawned.some((s) => s?.isConnected);
+      if (!alive) activeGroups.delete(grp);
+    }
+  }
+
   function scanNow() {
     if (stopped || !enabled || !document.body) return;
     ensureStyle();
+    pruneDisconnectedGroups();
     const boxes = document.querySelectorAll(BUBBLE_SEL);
     for (const box of boxes) scanBubble(box);
   }
 
   function startObserver() {
-    if (observer || typeof MutationObserver !== "function" || !document.body) return;
-    observer = new MutationObserver(() => {
-      if (stopped || !enabled) return;
-      if (scanTimer) return;
-      scanTimer = setTimeout(() => { scanTimer = null; scanNow(); }, 180);
-    });
+    if (sharedUnsub || observer || !document.body) return;
+    const sched = () => {
+      if (stopped || !enabled || scanTimer) return;
+      scanTimer = setTimeout(() => { scanTimer = null; scanNow(); }, 200);
+    };
+    if (window.__agySharedObserverV1 && typeof window.__agySharedObserverV1.subscribe === "function") {
+      sharedUnsub = window.__agySharedObserverV1.subscribe("host-meme:" + owner, sched);
+      return;
+    }
+    if (typeof MutationObserver !== "function") return;
+    observer = new MutationObserver(sched);
     observer.observe(document.body, { childList: true, subtree: true });
   }
 
@@ -278,6 +296,7 @@ function buildHostMemeRuntimeSource() {
   function destroy() {
     stopped = true;
     if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
+    if (sharedUnsub) { try { sharedUnsub(); } catch {} sharedUnsub = null; }
     if (observer) { try { observer.disconnect(); } catch {} observer = null; }
     restoreCards();
     document.getElementById(STYLE_ID)?.remove();
