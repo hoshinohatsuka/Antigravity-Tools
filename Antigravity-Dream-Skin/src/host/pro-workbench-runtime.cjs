@@ -50,6 +50,7 @@ function buildHostProWorkbenchRuntimeSource() {
   let resizeObs = null;
   let observedEl = null;
   let posRaf = 0;
+  let unsubSharedObs = null;
 
   const PRESET_LABELS = {
     "claude-code-desktop": "Claude Code",
@@ -130,22 +131,87 @@ function buildHostProWorkbenchRuntimeSource() {
     return null;
   }
 
-  function hasBlockingOverlayForStatusline(box) {
+  const OWN_UI_SEL = "#agy-pro-statusline,#agy-hive-home-stage,#agy-hive-composer-dock,[data-agy-hive-own='1'],[data-agy-tools-ui]";
+
+  function boxesOverlap(a, b, pad = 8) {
+    if (!a || !b) return false;
+    return b.left < a.right + pad && b.right > a.left - pad && b.top < a.bottom + pad && b.bottom > a.top - pad;
+  }
+
+  function isVisibleElement(el) {
+    if (!el || el.isConnected === false) return false;
     try {
-      const modals = document.querySelectorAll('[role="dialog"],[aria-modal="true"],[data-testid*="settings" i],[data-testid*="modal" i],#agy-cmd-palette-backdrop,#agy-periodic-modal-backdrop');
+      const cs = window.getComputedStyle?.(el);
+      if (cs && (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) <= 0.02)) return false;
+    } catch {}
+    return true;
+  }
+
+  function isOverlapCard(el, box, composerEl) {
+    if (!el || el.closest?.(OWN_UI_SEL)) return false;
+    if (composerEl && (el === composerEl || el.contains?.(composerEl) || composerEl.contains?.(el))) return false;
+    if (!isVisibleElement(el)) return false;
+    const r = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+    if (!r || r.width < 140 || r.height < 24 || !boxesOverlap(box, r, 8)) return false;
+    if (el.matches?.('[role="alertdialog"],[role="dialog"],[data-testid*="approval" i],[data-testid*="permission" i],[data-testid*="question" i],[data-testid*="confirm" i]')) {
+      return true;
+    }
+    const maxCardH = Math.min(360, (window.innerHeight || 800) * 0.45);
+    if (r.height > maxCardH) return false;
+    try {
+      const cs = window.getComputedStyle?.(el);
+      if (cs && (cs.overflowY === "auto" || cs.overflowY === "scroll") && Number(el.scrollHeight || 0) > Number(el.clientHeight || 0) + 24) {
+        return false;
+      }
+    } catch {}
+    if (el.querySelector?.("[data-message-author-role],[role='article'],article")) return false;
+    return Boolean(el.querySelector?.('button,[role="button"],[role="option"],[role="radio"],input,textarea'));
+  }
+
+  function hasBlockingOverlayForStatusline(box, composerEl) {
+    try {
+      const modals = document.querySelectorAll('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-testid*="settings" i],[data-testid*="modal" i],#agy-cmd-palette-backdrop,#agy-periodic-modal-backdrop');
       for (const el of modals) {
-        if (!el || el.id === STATUS_ID) continue;
+        if (!el || el.closest?.(OWN_UI_SEL) || !isVisibleElement(el)) continue;
         const r = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
-        if (r && r.width >= 180 && r.height >= 120) return true;
+        if (r && ((r.width >= 180 && r.height >= 120) || (el.getAttribute?.("role") === "alertdialog" && box && boxesOverlap(box, r, 10)))) return true;
       }
       if (!box) return false;
-      const popups = document.querySelectorAll('[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper],[data-floating-ui-portal],#agy-ms-popover,#agy-mr-popover');
+      const popups = document.querySelectorAll('[role="menu"],[role="listbox"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-floating-ui-portal],[data-base-ui-portal],[data-testid*="approval" i],[data-testid*="permission" i],[data-testid*="question" i],[data-testid*="confirm" i],#agy-ms-popover,#agy-mr-popover');
       for (const p of popups) {
-        if (!p || p.id === STATUS_ID) continue;
+        if (!p || p.closest?.(OWN_UI_SEL) || !isVisibleElement(p)) continue;
         const pr = typeof p.getBoundingClientRect === "function" ? p.getBoundingClientRect() : null;
         if (!pr || pr.width <= 0 || pr.height <= 0) continue;
-        if (pr.left < box.right + 8 && pr.right > box.left - 8 && pr.top < box.bottom + 8 && pr.bottom > box.top - 8) {
-          return true;
+        if (boxesOverlap(box, pr, 8)) return true;
+      }
+      if (composerEl) {
+        const sibs = [composerEl.previousElementSibling, composerEl.parentElement?.previousElementSibling];
+        for (const sib of sibs) {
+          if (isOverlapCard(sib, box, composerEl)) return true;
+        }
+      }
+      if (typeof document.elementsFromPoint === "function") {
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
+        const maxX = Math.max(0, vw - 1);
+        const maxY = Math.max(0, vh - 1);
+        const rawXs = (box.right - box.left) < 48
+          ? [(box.left + box.right) / 2]
+          : [box.left + 24, (box.left + box.right) / 2, box.right - 24];
+        const y = Math.max(0, Math.min(maxY, Math.round(box.top + 14)));
+        for (const rawX of rawXs) {
+          const x = Math.max(0, Math.min(maxX, Math.round(rawX)));
+          const hits = document.elementsFromPoint(x, y) || [];
+          for (const hit of hits) {
+            if (!hit || hit.closest?.(OWN_UI_SEL)) continue;
+            if (hit.closest?.("[data-message-author-role],[role='article'],article")) continue;
+            const ctrl = hit.matches?.('button,[role="button"],[role="option"],[role="radio"],input,textarea,[role="alertdialog"],[role="dialog"]')
+              ? hit
+              : hit.closest?.('button,[role="button"],[role="option"],[role="radio"],input,textarea,[role="alertdialog"],[role="dialog"]');
+            if (ctrl && !ctrl.closest?.(OWN_UI_SEL) && !(composerEl && (composerEl.contains?.(ctrl) || ctrl.contains?.(composerEl)))) {
+              return true;
+            }
+          }
         }
       }
     } catch {}
@@ -168,20 +234,22 @@ function buildHostProWorkbenchRuntimeSource() {
       const barW = Math.min(Math.max(320, r.width || 620), vw - 24);
       const clampedLeft = Math.max(12, Math.min(vw - barW - 12, r.left || 12));
       const topPx = Math.max(8, Math.round((r.top || 700) - 36));
+      const box = { left: clampedLeft, top: topPx, right: clampedLeft + barW, bottom: topPx + 32 };
+      const hidden = hasBlockingOverlayForStatusline(box, composer);
       bar.style.left = Math.round(clampedLeft) + "px";
       bar.style.top = topPx + "px";
       bar.style.bottom = "auto";
       bar.style.transform = "none";
       bar.style.maxWidth = Math.round(barW) + "px";
-      const box = { left: clampedLeft, top: topPx, right: clampedLeft + barW, bottom: topPx + 32 };
-      bar.classList?.toggle?.("is-hidden", hasBlockingOverlayForStatusline(box));
+      bar.classList?.toggle?.("is-hidden", hidden);
       return;
     }
+    const hidden = hasBlockingOverlayForStatusline(null, null);
     bar.style.left = "50%";
     bar.style.top = "auto";
     bar.style.bottom = "14px";
     bar.style.transform = "translateX(-50%)";
-    bar.classList?.toggle?.("is-hidden", hasBlockingOverlayForStatusline(null));
+    bar.classList?.toggle?.("is-hidden", hidden);
   }
 
   function schedulePositionUpdate() {
@@ -495,6 +563,9 @@ function buildHostProWorkbenchRuntimeSource() {
   document.addEventListener?.("pointerdown", onUiInteraction, true);
   window.addEventListener?.("resize", onResize, { passive: true });
   window.addEventListener?.("agy-composer-moved", onResize, { passive: true });
+  if (typeof window.__agySharedObserverV1?.subscribe === "function") {
+    try { unsubSharedObs = window.__agySharedObserverV1.subscribe("pro-workbench:" + cfg.owner, onUiInteraction); } catch {}
+  }
 
   function update(nextCfg) {
     if (stopped) return;
@@ -533,6 +604,8 @@ function buildHostProWorkbenchRuntimeSource() {
     }
     posRaf = 0;
     if (overlayCheckTimer) { clearTimeout(overlayCheckTimer); overlayCheckTimer = null; }
+    try { unsubSharedObs?.(); } catch {}
+    unsubSharedObs = null;
     document.removeEventListener?.("keydown", onKeyDown, true);
     document.removeEventListener?.("pointerdown", onUiInteraction, true);
     window.removeEventListener?.("resize", onResize);

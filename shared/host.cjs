@@ -4,10 +4,30 @@ function getJson(port,resource){return new Promise((resolve,reject)=>{const req=
 // filter must accept http and https on any loopback port (127.0.0.1, localhost, or IPv6 [::1]).
 const PAGE_URL=/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\//;
 const WS_URL=/^ws:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\//;
-async function discover(){
- const candidates=[path.join(process.env.APPDATA||path.join(os.homedir(),"AppData/Roaming"),"Antigravity/DevToolsActivePort"),path.join(os.homedir(),"Library/Application Support/Antigravity/DevToolsActivePort"),path.join(os.homedir(),".config/Antigravity/DevToolsActivePort")];
- for(const file of candidates)try{const port=Number(fs.readFileSync(file,"utf8").split("\n")[0]);if(!Number.isInteger(port)||port<1||port>65535)continue;const targets=await getJson(port,"/json/list");const target=targets.find(t=>t.type==="page"&&PAGE_URL.test(t.url)&&WS_URL.test(t.webSocketDebuggerUrl||""));if(target)return{port,target};}catch{}
- return null;
+async function discoverAll(options={}){
+ const limit=Number.isFinite(options?.limit)&&options.limit>0?options.limit:Infinity;
+ const candidates=Array.isArray(options?.candidates)&&options.candidates.length?options.candidates:[path.join(process.env.APPDATA||path.join(os.homedir(),"AppData/Roaming"),"Antigravity/DevToolsActivePort"),path.join(os.homedir(),"Library/Application Support/Antigravity/DevToolsActivePort"),path.join(os.homedir(),".config/Antigravity/DevToolsActivePort")];
+ const seen=new Set(),out=[];
+ for(const file of candidates){
+  if(out.length>=limit)break;
+  try{
+   const port=Number(fs.readFileSync(file,"utf8").split("\n")[0]);
+   if(!Number.isInteger(port)||port<1||port>65535)continue;
+   const targets=await getJson(port,"/json/list");
+   for(const target of Array.isArray(targets)?targets:[]){
+    if(target?.type==="page"&&PAGE_URL.test(target.url)&&WS_URL.test(target.webSocketDebuggerUrl||"")&&!seen.has(target.webSocketDebuggerUrl)){
+     seen.add(target.webSocketDebuggerUrl);
+     out.push({port,target});
+     if(out.length>=limit)return out;
+    }
+   }
+  }catch{}
+ }
+ return out;
+}
+async function discover(options={}){
+ const all=await discoverAll({...options,limit:1});
+ return all[0]||null;
 }
 class Cdp{
  constructor(url,options={}){
@@ -23,4 +43,4 @@ class Cdp{
  async evaluate(expression){const out=await this.send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(out.exceptionDetails)throw new Error(out.exceptionDetails.exception?.description||out.exceptionDetails.text||"宿主执行失败");return out.result?.value;}
  close(){this.closed=true;this.socket.close();}
 }
-module.exports={discover,Cdp,PAGE_URL,WS_URL};
+module.exports={discover,discoverAll,Cdp,PAGE_URL,WS_URL};

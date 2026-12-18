@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { discover, Cdp } = require("../../../shared/host.cjs");
+const { discover, discoverAll, Cdp } = require("../../../shared/host.cjs");
 
 function defaultDevToolsDir() {
   if (process.platform === "darwin") return path.join(os.homedir(), "Library/Application Support/Antigravity");
@@ -117,12 +117,18 @@ class HostController {
     this.loader = loader;
     this.onStatus = onStatus;
     this.discover = options.discover || discover;
+    this.disableExtraWindows = Boolean(options.disableExtraWindows);
+    this.discoverAll = this.disableExtraWindows ? null : (options.discoverAll || (!options.discover ? discoverAll : null));
     this.createClient = options.createClient || ((url, clientOpts) => new Cdp(url, clientOpts));
     this.hint = options.hint || (() => null);
-    this.onRotate = options.onRotate || null;
+    this.onRotate = this.disableExtraWindows ? null : (options.onRotate || null);
     this.onHostAction = options.onHostAction || null;
     this.fileAction = options.fileAction || null;
     this.optionsFileAction = Boolean(options.fileAction);
+    this.optionsGetFileActions = typeof options.getFileActions === "function" ? options.getFileActions : null;
+    this.extraControllers = new Map();
+    this.syncingExtraPromise = null;
+    this.primaryTargetUrl = null;
     this.getPromptCards = typeof options.getPromptCards === "function" ? options.getPromptCards : () => [];
     this.getForkTreeSummaryNodes = typeof options.getForkTreeSummaryNodes === "function" ? options.getForkTreeSummaryNodes : () => [];
     this.getProWorkbenchContext = typeof options.getProWorkbenchContext === "function" ? options.getProWorkbenchContext : () => ({});
@@ -198,6 +204,7 @@ class HostController {
   }
 
   getFileActions() {
+    if (this.optionsGetFileActions) return this.optionsGetFileActions();
     if (this.fileAction) return this.fileAction;
     try {
       const { createFileActions } = require("../main/file-preview.cjs");
@@ -633,9 +640,20 @@ class HostController {
       if (!this.client || this.client.closed) {
         const found = await this.discover();
         if (!found) {
+          this.primaryTargetUrl = null;
+          if (this.extraControllers?.size) {
+            await this.stopExtraControllers().catch(() => {});
+          }
           this.report({ connected: false, applied: false, message: this.hint() || "请先打开 Antigravity，检测到后自动连接" });
           return;
         }
+        const targetUrl = found.target?.webSocketDebuggerUrl || null;
+        if (targetUrl && this.extraControllers.has(targetUrl)) {
+          const promoted = this.extraControllers.get(targetUrl);
+          this.extraControllers.delete(targetUrl);
+          await promoted.stop().catch(() => {});
+        }
+        this.primaryTargetUrl = targetUrl;
         this.client = this.createClient(found.target.webSocketDebuggerUrl, {
           onEvent: (method, params) => this.handleCdpEvent(method, params),
         });
@@ -750,6 +768,10 @@ class HostController {
               ? "已连接 · 当前实例未启用，另一个改造实例正在运行"
               : "已连接 · 皮肤已关闭，宿主恢复原样",
         });
+        if (this.extraControllers?.size) {
+          await Promise.allSettled([...this.extraControllers.values()].map((c) => c.update(this.settings)));
+          await this.stopExtraControllers().catch(() => {});
+        }
         return;
       }
 
@@ -908,7 +930,11 @@ class HostController {
           });
         }
       }
+      if (this.discoverAll && !this.stopping) {
+        await this.syncExtraWindows(this.primaryTargetUrl).catch(() => {});
+      }
     } catch (error) {
+      this.primaryTargetUrl = null;
       this.client?.close();
       this.client = null;
       this.signature = null;
@@ -1693,6 +1719,87 @@ class HostController {
     this.timer = setInterval(() => this.tick(), 3500);
   }
 
+  async stopExtraControllers() {
+    if (!this.extraControllers?.size) return;
+    const list = [...this.extraControllers.values()];
+    this.extraControllers.clear();
+    await Promise.allSettled(list.map((c) => c.stop()));
+  }
+
+  async syncExtraWindows(primaryUrl) {
+    if (!this.discoverAll || this.disableExtraWindows || this.stopping) return;
+    if (this.syncingExtraPromise) return this.syncingExtraPromise;
+
+    this.syncingExtraPromise = (async () => {
+      const all = await this.discoverAll().catch(() => []);
+      if (this.stopping) return;
+      const secondary = [];
+      const nextUrls = new Set();
+      for (const entry of Array.isArray(all) ? all : []) {
+        const wsUrl = entry?.target?.webSocketDebuggerUrl;
+        if (!wsUrl || wsUrl === primaryUrl || nextUrls.has(wsUrl)) continue;
+        nextUrls.add(wsUrl);
+        secondary.push(entry);
+        if (secondary.length >= 6) break;
+      }
+
+      const staleStops = [];
+      for (const [wsUrl, child] of Array.from(this.extraControllers.entries())) {
+        if (!nextUrls.has(wsUrl)) {
+          this.extraControllers.delete(wsUrl);
+          staleStops.push(child.stop().catch(() => {}));
+        }
+      }
+      if (staleStops.length) {
+        await Promise.allSettled(staleStops);
+      }
+      if (this.stopping) return;
+
+      const snapshotSettings = { ...this.settings };
+      await Promise.allSettled(
+        secondary.map(async (entry) => {
+          if (this.stopping) return;
+          const wsUrl = entry.target.webSocketDebuggerUrl;
+          let child = this.extraControllers.get(wsUrl);
+          if (!child) {
+            child = new HostController(this.loader, () => {}, {
+              disableExtraWindows: true,
+              discover: async () => entry,
+              createClient: this.createClient,
+              mediaServer: this.mediaServer,
+              onHostAction: this.onHostAction,
+              fileAction: this.fileAction,
+              getFileActions: () => this.getFileActions(),
+              getPromptCards: this.getPromptCards,
+              getForkTreeSummaryNodes: this.getForkTreeSummaryNodes,
+              getProWorkbenchContext: this.getProWorkbenchContext,
+              getCyberLabs: this.getCyberLabs,
+              getHiveActivity: this.getHiveActivity,
+              getLinuxHostPets: this.getLinuxHostPets,
+              getByokPublicState: this.getByokPublicState,
+            });
+            if (this.stopping) {
+              await child.stop().catch(() => {});
+              return;
+            }
+            this.extraControllers.set(wsUrl, child);
+          }
+          await child.update(snapshotSettings).catch(() => {});
+          if (this.stopping) {
+            if (this.extraControllers.get(wsUrl) === child) {
+              this.extraControllers.delete(wsUrl);
+            }
+            await child.stop().catch(() => {});
+          }
+        })
+      );
+    })().finally(() => {
+      this.syncingExtraPromise = null;
+    });
+
+    return this.syncingExtraPromise;
+  }
+
   syncSilentSettings(patch = {}) {
     if (!patch || typeof patch !== "object") return;
     this.settings = { ...this.settings, ...patch };
@@ -1700,6 +1807,11 @@ class HostController {
       const labs = this.getCyberLabs?.() || null;
       const merged = labs ? { ...this.settings, ...labs } : { ...this.settings };
       this.signature = JSON.stringify(merged) + "|" + this.appliedPromptSig;
+    }
+    if (this.extraControllers?.size) {
+      for (const child of this.extraControllers.values()) {
+        child.syncSilentSettings(patch);
+      }
     }
   }
 
@@ -1724,6 +1836,9 @@ class HostController {
       await this.inflight;
     } catch {}
     try {
+      await this.syncingExtraPromise;
+    } catch {}
+    try {
       if (this.client && !this.client.closed) {
         const own = JSON.stringify(this.owner);
         await this.client.evaluate(
@@ -1732,8 +1847,12 @@ class HostController {
       }
     } catch {}
     this.appliedReplyStickersOrigin = null;
-    try { this.fileAction?.close?.(); } catch {}
-    if (!this.optionsFileAction) this.fileAction = null;
+    await this.stopExtraControllers().catch(() => {});
+    this.primaryTargetUrl = null;
+    if (!this.optionsFileAction) {
+      try { this.fileAction?.close?.(); } catch {}
+      this.fileAction = null;
+    }
     this.client?.close();
   }
 }

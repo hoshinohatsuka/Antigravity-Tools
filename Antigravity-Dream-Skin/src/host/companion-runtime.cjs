@@ -135,6 +135,7 @@ ${eggsSnippet}
   const docControllers = [];
   let mutatingOwnDom = false;
   let domObserver = null;
+  let unsubSharedDomObserver = null;
 
   function normalizeConfig(raw) {
     const c = raw && typeof raw === 'object' ? raw : {};
@@ -876,25 +877,88 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     return true;
   }
 
-  function hasBlockingNativeOverlay(box) {
-    const modals = document.querySelectorAll('[role="dialog"], [aria-modal="true"], [data-testid*="settings" i], [data-testid*="modal" i], #agy-cmd-palette-backdrop, #agy-periodic-modal-backdrop');
+  const OWN_OVERLAY_SEL = '#agy-pro-statusline,#agy-hive-home-stage,#agy-hive-composer-dock,[data-agy-hive-own="1"],[data-agy-tools-ui]';
+
+  function boxesOverlap(a, b, pad = 8) {
+    if (!a || !b) return false;
+    return b.left < a.right + pad && b.right > a.left - pad && b.top < a.bottom + pad && b.bottom > a.top - pad;
+  }
+
+  function isOverlapCardForStage(el, box, anchorEl) {
+    if (!el || el.closest?.(OWN_OVERLAY_SEL)) return false;
+    if (anchorEl && (el === anchorEl || el.contains?.(anchorEl) || anchorEl.contains?.(el))) return false;
+    if (!isVisibleBlockingEl(el)) return false;
+    const r = el.getBoundingClientRect?.();
+    if (!r || r.width < 140 || r.height < 24 || !boxesOverlap(box, r, 8)) return false;
+    if (el.matches?.('[role="alertdialog"],[role="dialog"],[data-testid*="approval" i],[data-testid*="permission" i],[data-testid*="question" i],[data-testid*="confirm" i]')) {
+      return true;
+    }
+    const maxCardH = Math.min(360, (window.innerHeight || 800) * 0.45);
+    if (r.height > maxCardH) return false;
+    try {
+      const cs = window.getComputedStyle?.(el);
+      if (cs && (cs.overflowY === 'auto' || cs.overflowY === 'scroll') && Number(el.scrollHeight || 0) > Number(el.clientHeight || 0) + 24) {
+        return false;
+      }
+    } catch {}
+    if (el.querySelector?.('[data-message-author-role],[role="article"],article')) return false;
+    return Boolean(el.querySelector?.('button,[role="button"],[role="option"],[role="radio"],input,textarea'));
+  }
+
+  function hasBlockingNativeOverlay(box, anchorEl) {
+    const modals = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-testid*="settings" i], [data-testid*="modal" i], #agy-cmd-palette-backdrop, #agy-periodic-modal-backdrop');
     for (const d of modals) {
-      if (!isVisibleBlockingEl(d)) continue;
+      if (!isVisibleBlockingEl(d) || d.closest?.(OWN_OVERLAY_SEL)) continue;
       const r = d.getBoundingClientRect();
       if (r.width >= 180 && r.height >= 120) {
         return true;
       }
-    }
-    if (!box) return false;
-    const menus = document.querySelectorAll('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-base-ui-portal], #agy-ms-popover, #agy-mr-popover, #agy-fork-popover, #agy-tools-composer-pop');
-    for (const m of menus) {
-      if (!isVisibleBlockingEl(m)) continue;
-      const r = m.getBoundingClientRect();
-      if (r.width < 20 || r.height < 20) continue;
-      if (r.right > box.left - 8 && r.left < box.right + 8 && r.bottom > box.top - 8 && r.top < box.bottom + 8) {
+      if (d.getAttribute?.('role') === 'alertdialog' && box && r.width >= 120 && r.height >= 24 && boxesOverlap(box, r, 10)) {
         return true;
       }
     }
+    if (!box) return false;
+    const menus = document.querySelectorAll('[role="menu"], [role="listbox"], [role="alertdialog"], [data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-base-ui-portal], [data-testid*="approval" i], [data-testid*="permission" i], [data-testid*="question" i], [data-testid*="confirm" i], #agy-ms-popover, #agy-mr-popover, #agy-fork-popover, #agy-tools-composer-pop');
+    for (const m of menus) {
+      if (!isVisibleBlockingEl(m) || m.closest?.(OWN_OVERLAY_SEL)) continue;
+      const r = m.getBoundingClientRect();
+      if (r.width < 20 || r.height < 20) continue;
+      if (boxesOverlap(box, r, 8)) {
+        return true;
+      }
+    }
+    if (anchorEl) {
+      const sibs = [anchorEl.previousElementSibling, anchorEl.parentElement?.previousElementSibling];
+      for (const sib of sibs) {
+        if (isOverlapCardForStage(sib, box, anchorEl)) return true;
+      }
+    }
+    try {
+      if (typeof document.elementsFromPoint === 'function') {
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
+        const maxX = Math.max(0, vw - 1);
+        const maxY = Math.max(0, vh - 1);
+        const rawXs = (box.right - box.left) < 48
+          ? [(box.left + box.right) / 2]
+          : [box.left + 24, (box.left + box.right) / 2, box.right - 24];
+        const y = Math.max(0, Math.min(maxY, Math.round((box.top + box.bottom) / 2)));
+        for (const rawX of rawXs) {
+          const x = Math.max(0, Math.min(maxX, Math.round(rawX)));
+          const hits = document.elementsFromPoint(x, y) || [];
+          for (const hit of hits) {
+            if (!hit || hit.closest?.(OWN_OVERLAY_SEL)) continue;
+            if (hit.closest?.('[data-message-author-role],[role="article"],article')) continue;
+            const ctrl = hit.matches?.('button,[role="button"],[role="option"],[role="radio"],input,textarea,[role="alertdialog"],[role="dialog"]')
+              ? hit
+              : hit.closest?.('button,[role="button"],[role="option"],[role="radio"],input,textarea,[role="alertdialog"],[role="dialog"]');
+            if (ctrl && !ctrl.closest?.(OWN_OVERLAY_SEL) && !(anchorEl && (anchorEl.contains?.(ctrl) || ctrl.contains?.(anchorEl)))) {
+              return true;
+            }
+          }
+        }
+      }
+    } catch {}
     return false;
   }
 
@@ -1276,7 +1340,7 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     }
 
     const box = { left: decoded.left, top: decoded.top, right: decoded.left + dw, bottom: decoded.top + dh };
-    if (hasBlockingNativeOverlay(box)) {
+    if (hasBlockingNativeOverlay(box, anchor)) {
       dock.classList.add('is-hidden');
       return;
     }
@@ -1434,6 +1498,23 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     const r = anchor.getBoundingClientRect();
     const barW = Math.max(260, Math.min(vw - 24, Math.round(r.width || 560)));
     const clampedLeft = Math.max(12, Math.min(vw - barW - 12, Math.round(r.left || 12)));
+    const stageH = Math.max(38, Math.ceil(stage.getBoundingClientRect?.().height || stage.offsetHeight || 44));
+    let anchorTop = Number(r.top || (vh - 140));
+    const statusBar = document.getElementById('agy-pro-statusline');
+    if (statusBar && statusBar.isConnected && !statusBar.classList.contains('is-hidden') && typeof statusBar.getBoundingClientRect === 'function') {
+      const sr = statusBar.getBoundingClientRect();
+      if (sr.width > 0 && sr.height > 0 && sr.top < anchorTop + 4) {
+        anchorTop = Math.min(anchorTop, sr.top);
+      }
+    }
+    const topPx = Math.max(8, Math.round(anchorTop - stageH - 6));
+    const stageHidden = hasBlockingNativeOverlay({
+      left: clampedLeft,
+      top: topPx,
+      right: clampedLeft + barW,
+      bottom: topPx + stageH,
+    }, anchor);
+
     const subEl = stage.querySelector('.agy-home-stage-sub');
     if (subEl) subEl.style.display = barW < 470 ? 'none' : '';
     const labels = stage.querySelectorAll('.agy-home-actor span');
@@ -1442,24 +1523,8 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
     stage.style.width = barW + 'px';
     stage.style.left = clampedLeft + 'px';
     stage.style.bottom = 'auto';
-
-    const stageH = Math.max(38, Math.ceil(stage.getBoundingClientRect?.().height || stage.offsetHeight || 44));
-    let anchorTop = Number(r.top || (vh - 140));
-    const statusBar = document.getElementById('agy-pro-statusline');
-    if (statusBar && statusBar.isConnected && typeof statusBar.getBoundingClientRect === 'function') {
-      const sr = statusBar.getBoundingClientRect();
-      if (sr.width > 0 && sr.height > 0 && sr.top < anchorTop + 4) {
-        anchorTop = Math.min(anchorTop, sr.top);
-      }
-    }
-    const topPx = Math.max(8, Math.round(anchorTop - stageH - 6));
     stage.style.top = topPx + 'px';
-    stage.classList.toggle('is-hidden', hasBlockingNativeOverlay({
-      left: clampedLeft,
-      top: topPx,
-      right: clampedLeft + barW,
-      bottom: topPx + stageH,
-    }));
+    stage.classList.toggle('is-hidden', stageHidden);
   }
 
   function scheduleStageReposition() {
@@ -1816,7 +1881,15 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
 
     if (ctrl) docControllers.push(ctrl);
 
-    if (typeof MutationObserver === 'function' && document.body) {
+    if (typeof window.__agySharedObserverV1?.subscribe === 'function') {
+      try {
+        unsubSharedDomObserver = window.__agySharedObserverV1.subscribe('hive-companion:' + owner, () => {
+          if (mutatingOwnDom || stopped) return;
+          scheduleStageReposition();
+          scheduleSync();
+        });
+      } catch {}
+    } else if (typeof MutationObserver === 'function' && document.body) {
       const IGNORE_SEL = '[data-agy-hive-own="1"],[data-agy-tools-ui="1"],#agy-dream-wallpaper-v2,[data-agy-mr-own="1"],[data-agy-td-own="1"],[data-agy-ps-own="1"]';
       domObserver = new MutationObserver((muts) => {
         if (mutatingOwnDom || stopped) return;
@@ -1906,6 +1979,8 @@ html[data-agy-hidden="1"] *, html[data-agy-hidden="1"] *::before, html[data-agy-
       try { c.abort(); } catch {}
     }
     docControllers.length = 0;
+    try { unsubSharedDomObserver?.(); } catch {}
+    unsubSharedDomObserver = null;
     try { domObserver?.disconnect(); } catch {}
     domObserver = null;
     try { composerObs?.disconnect(); } catch {}

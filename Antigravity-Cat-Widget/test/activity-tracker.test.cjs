@@ -8,7 +8,7 @@ const { AgentActivityTracker } = require("../src/domain/activity-tracker.cjs");
 const { SettingsManager } = require("../src/domain/settings.cjs");
 
 test("AgentActivityTracker accumulates thinking durations, ignores historical replays, caps stuck turns, and rolls over at midnight", () => {
-  let nowMs = new Date("2026-12-04T10:00:00+08:00").getTime();
+  let nowMs = new Date(2026, 11, 4, 10, 0, 0).getTime();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cat-act-"));
   const file = path.join(dir, "activity-today.json");
 
@@ -54,7 +54,7 @@ test("AgentActivityTracker accumulates thinking durations, ignores historical re
   assert.equal(restored.getSnapshot(3).todayThinkingMs, 45000 + 10 * 60 * 1000);
 
   // Next local day resets daily accumulator cleanly
-  nowMs = new Date("2026-12-05T00:05:00+08:00").getTime();
+  nowMs = new Date(2026, 11, 5, 0, 5, 0).getTime();
   const nextDay = restored.getSnapshot(0);
   assert.equal(nextDay.date, "2026-12-05");
   assert.equal(nextDay.todayThinkingMs, 0);
