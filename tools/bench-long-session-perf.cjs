@@ -33,7 +33,7 @@ async function benchPulseIncrementalIo() {
   const convId = '11111111-2222-4333-8444-555555555555';
   const logsDir = path.join(tmpDir, 'brain', convId, '.system_generated', 'logs');
   fs.mkdirSync(logsDir, { recursive: true });
-  const txPath = path.join(logsDir, 'transcript_full.jsonl');
+  const txPath = path.join(logsDir, 'transcript.jsonl');
 
   const pad = 'x'.repeat(2000);
   const lines = [];
@@ -49,9 +49,11 @@ async function benchPulseIncrementalIo() {
   const initialFileBytes = fs.statSync(txPath).size;
 
   const svc = createCommunityPulseService({
-    appDataDirs: [tmpDir],
-    pulseSettingsPath: path.join(tmpDir, 'pulse-settings.json'),
-    quotaSnapshotPath: path.join(tmpDir, 'quota.json'),
+    homeDir: tmpDir,
+    agyDir: tmpDir,
+    brainDir: path.join(tmpDir, 'brain'),
+    configDir: path.join(tmpDir, 'config'),
+    settingsPath: path.join(tmpDir, 'pulse-settings.json'),
     telemetryAggregator: {
       getOverview: () => ({ today: { totalTokens: 50000 }, quota: { activePool: { window5h: { remainingPct: 75 } } } }),
       getDaily: () => [],
@@ -78,8 +80,9 @@ async function benchPulseIncrementalIo() {
       await svc.buildFullTelemetryPayload({ convId, compact: true });
     }
     const incTotalMs = +(performance.now() - tInc0).toFixed(2);
-    const statsAfter = svc._getReadStats ? svc._getReadStats() : { bytesRead: 0, reads: 0 };
+    const statsAfter = svc._getReadStats ? svc._getReadStats() : { bytesRead: 0, reads: 0, incrementalReads: 0 };
     const deltaBytesRead = Math.max(0, Number(statsAfter.bytesRead || 0) - Number(statsBefore.bytesRead || 0));
+    const deltaIncrementalReads = Math.max(0, Number(statsAfter.incrementalReads || 0) - Number(statsBefore.incrementalReads || 0));
 
     return {
       initialFileBytes,
@@ -87,6 +90,7 @@ async function benchPulseIncrementalIo() {
       appendTicks: 20,
       appendedBytes,
       deltaBytesRead,
+      deltaIncrementalReads,
       avgAppendTickMs: +(incTotalMs / 20).toFixed(2),
       naiveFullReadBytes: initialFileBytes * 20,
     };
@@ -172,6 +176,10 @@ if (require.main === module) {
     .then((report) => {
       console.log(JSON.stringify({ benchmark: 'long-session-perf', report }, null, 2));
       if (assertGate) {
+        assert.ok(report.pulse.deltaBytesRead >= report.pulse.appendedBytes,
+          `Incremental transcript read missed appended bytes: read ${report.pulse.deltaBytesRead} for ${report.pulse.appendedBytes} appended`);
+        assert.ok(report.pulse.deltaIncrementalReads >= 20,
+          `Expected >= 20 incremental transcript reads, got ${report.pulse.deltaIncrementalReads}`);
         assert.ok(report.pulse.deltaBytesRead <= report.pulse.appendedBytes * 4 + 8192,
           `Incremental transcript read byte budget exceeded: read ${report.pulse.deltaBytesRead} for ${report.pulse.appendedBytes} appended`);
         assert.ok(report.pulse.avgAppendTickMs < 80,
