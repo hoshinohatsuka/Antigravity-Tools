@@ -479,6 +479,25 @@
 
       <!-- TAB 6: 会话增强 -->
       <div class="tab-panel" data-panel="enhance" hidden>
+        <section class="card" id="approval-card">
+          <div class="row-between"><h2>自动审批助手</h2><span class="badge" id="approval-state">已关闭</span></div>
+          <label>审批模式
+            <select id="approval-mode">
+              <option value="focus">仅进度更新</option>
+              <option value="tools">多项目后台审批 · 同类工具</option>
+            </select>
+          </label>
+          <p class="hint" id="approval-scope"></p>
+          <p class="hint">适用于所有已加载项目。识别地球、铃铛、文件和终端图标的待处理标记。操作窗口时暂停，空闲 8 秒后继续。仅支持 Windows，退出应用后关闭。</p>
+          <div class="row-between" style="flex-wrap:wrap;gap:8px">
+            <button type="button" class="btn" id="approval-check">只读检测</button>
+            <button type="button" class="btn-primary" id="approval-start">启动审批</button>
+            <button type="button" class="btn" id="approval-pause" disabled>暂停</button>
+            <button type="button" class="btn" id="approval-stop" disabled>停止</button>
+          </div>
+          <p class="hint" id="approval-summary" role="status">尚未启动</p>
+          <details><summary>最近活动</summary><ol id="approval-events" class="hint" style="max-height:180px;overflow:auto"></ol></details>
+        </section>
         <div class="card">
           <h2>宿主聊天区增强开关</h2>
           <label class="toggle"><span>开启长对话右侧时间线跳转导轨</span><input type="checkbox" id="enhance-timeline-enabled"></label>
@@ -1468,6 +1487,7 @@ export function greet(user: string) {
   <script src="hub-community-kit.cjs"></script>
   <script src="hub-hakimi-loop.cjs"></script>
   <script src="hub-mischief-cat.cjs"></script>
+  <script src="hub-approval.cjs"></script>
   <script src="renderer.cjs"></script>
 </body>
 </html>

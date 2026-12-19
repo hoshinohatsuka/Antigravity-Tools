@@ -1254,6 +1254,7 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   async function detachHostWithMemory() {
+    approval.stop();
     const hostKey = resolveCurrentHostKey();
     const candidate = captureHostProfile(skinSettings.getAll(), cyberLabs.getAll(), hubCfg);
     const existingMap = (hubCfg.hostProfiles && typeof hubCfg.hostProfiles === 'object') ? hubCfg.hostProfiles : {};
@@ -1380,6 +1381,7 @@ if (!app.requestSingleInstanceLock()) {
 
   const trustedHub = (e) => hubWin && !hubWin.isDestroyed() && e.sender === hubWin.webContents;
 
+  const approval = require('./domains/approval-service.cjs')({ ipcMain, trustedHub, dialog });
   ipcMain.handle('tools:get', (e) => (trustedHub(e) ? buildFullSnapshot() : null));
   ipcMain.handle('tools:set-tab', (e, tab) => {
     if (!trustedHub(e)) return null;
@@ -2749,6 +2751,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on('before-quit', (e) => {
+    approval.stop();
     if (quitting && app.__toolsCleaned) return;
     e.preventDefault();
     quitting = true;

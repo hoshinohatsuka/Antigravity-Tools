@@ -96,6 +96,33 @@ delete env.ELECTRON_RUN_AS_NODE;
       await page.locator('[data-preview-view="welcome"]').click();
       assert.equal(await page.locator('#mock-welcome').isVisible(), true);
 
+      // Verify the bundled approval UI and IPC without issuing any host actions.
+      await page.evaluate(() => document.querySelector('[data-tab="enhance"]').click());
+      await page.locator('#approval-card').waitFor({state: 'visible'});
+      assert.deepEqual(await page.locator('#approval-mode option').evaluateAll(options => options.map(o => o.value)), ['focus','tools']);
+      const approval = await page.evaluate(() => window.toolsApi.approval('status'));
+      assert.equal(approval.phase, 'off');
+      assert.equal(approval.count, 0);
+      for (const file of ['approval-panel.cjs','approval-service.cjs','approval-worker.cjs']) {
+        assert(fs.existsSync(path.join(dir, 'resources/app/src-hub/domains', file)));
+      }
+      await page.selectOption('#approval-mode', 'tools');
+      assert.match(await page.textContent('#approval-scope'), /终端|命令/);
+      await page.selectOption('#approval-mode', 'focus');
+      // Exercise the actual packaged thread against an empty profile, never a user's sessions.
+      const savedAppData = await app.evaluate(() => process.env.APPDATA);
+      try {
+        await app.evaluate((_, value) => { process.env.APPDATA = value; }, profileDir);
+        await page.click('#approval-check');
+        await page.waitForFunction(async () => {
+          const s = await window.toolsApi.approval('status');
+          return s.phase === 'off' && s.events.some(line => line.includes('无法验证宿主'));
+        }, null, { timeout: 12000 });
+      } finally {
+        await app.evaluate((_, value) => { process.env.APPDATA = value; }, savedAppData);
+      }
+      checks.push('Approval assistant: two modes, IPC, disabled by default, read-only worker on isolated profile');
+
       // Verify Hachimi bridge serves real HTML app (not 404 JSON "美观输出")
       const hRes = await fetch(`http://127.0.0.1:${verifyPort}/`);
       assert.equal(hRes.status, 200);

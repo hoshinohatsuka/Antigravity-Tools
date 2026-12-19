@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('toolsApi', {
   getPathForFile: (file) => {
     try { return webUtils?.getPathForFile ? webUtils.getPathForFile(file) : (file?.path || ''); } catch { return file?.path || ''; }
   },
+  approval: (action) => ipcRenderer.invoke('tools:approval', action),
   get: () => ipcRenderer.invoke('tools:get'),
   setTab: (tab) => ipcRenderer.invoke('tools:set-tab', tab),
   saveHubPrefs: (partial) => ipcRenderer.invoke('tools:hub-prefs', partial),
